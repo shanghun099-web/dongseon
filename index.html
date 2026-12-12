@@ -100,6 +100,8 @@ main{padding:12px 12px calc(170px + var(--safe-b))}
 .pin{min-width:26px;height:26px;padding:0 6px;border-radius:13px;background:var(--blue);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
 .pin.done{background:#94A3B8}
 .pin.stop{background:var(--dark);border-radius:6px}
+.pin .wb{margin-left:4px;padding:0 5px;border-radius:8px;background:#fff;color:var(--blue);font-size:11px;line-height:16px}
+.pin.done .wb{color:#475569}
 .me{width:18px;height:18px;border-radius:50%;background:#2563EB;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,.25)}
 
 /* 시트·알림 */
@@ -617,9 +619,40 @@ function nMap(box, c, zoom = 16) {
     logoControlOptions: { position: naver.maps.Position.BOTTOM_LEFT }
   });
 }
-function nPin(m, lat, lng, cls, txt, z = 1) {
+function nPin(m, lat, lng, cls, txt, z = 1, badge = '', onTap = null) {
   const el = document.createElement('div'); el.className = 'pin ' + cls; el.textContent = txt;
-  return new naver.maps.Marker({ position: LL(lat, lng), map: m, icon: { content: el, anchor: new naver.maps.Point(13, 13) }, zIndex: z });
+  if (badge) { const b = document.createElement('span'); b.className = 'wb'; b.textContent = badge; el.appendChild(b); }
+  const mk = new naver.maps.Marker({ position: LL(lat, lng), map: m, icon: { content: el, anchor: new naver.maps.Point(13, 13) }, zIndex: z, clickable: !!onTap });
+  if (onTap) naver.maps.Event.addListener(mk, 'click', onTap);
+  return mk;
+}
+
+/* ═════════ 묶음 핀 (말핀과 같은 생각) ═════════
+   같은 건물(같은 주소)에 배송이 여러 건이면 핀을 건수만큼 꽂지 않고 하나만 꽂는다.
+   아파트처럼 동이 적혀 있으면 같은 주소·같은 동끼리만 묶는다 (101동과 102동은 따로).
+   저장하는 기록은 그대로 "주소 하나 = 한 줄" — 묶는 건 지도에 그릴 때만 한다. */
+const dongOf = a => ((String(a.detail || '').match(/(\d+)\s*동/) || [])[1] || '');
+const gkey = a => key(a.addr) + '|' + dongOf(a);
+function groupsOf(r) {
+  const m = new Map();
+  r.addresses.forEach(a => {
+    if (a.lat == null) return;
+    const k = gkey(a);
+    if (!m.has(k)) m.set(k, { key: k, items: [] });
+    m.get(k).items.push(a);
+  });
+  return [...m.values()].map((g, i) => Object.assign(g, { no: i + 1 }));
+}
+function openGroup(r, g) {
+  const h = g.items[0], left = g.items.filter(a => !a.done).length;
+  const canEdit = r === curRound();
+  sheet(`<h3>${esc(h.addr)}${dongOf(h) ? ' ' + dongOf(h) + '동' : ''}</h3>
+    <p class="muted" style="margin:0 0 8px">${g.items.length}건 · 남은 ${left}건</p>
+    ${g.items.map(a => `<div class="li"><span class="dot ${a.done ? 'done' : ''}"></span>
+      <div class="grow"><div class="a">${esc(a.addr)}${a.detail ? ' <span class="muted">' + esc(a.detail) + '</span>' : ''}</div>
+      <div class="s">${a.done ? '배달완료 ' + hm(a.doneAt) : '남음'}</div></div>
+      ${canEdit ? `<button class="mini" data-ged="${a.id}">고치기</button>` : ''}</div>`).join('')}`);
+  document.querySelectorAll('[data-ged]').forEach(b => b.onclick = () => openEdit(b.dataset.ged));
 }
 const HOME = { lat: 37.4905, lng: 127.0830 };   /* 위치를 하나도 모를 때 보여 줄 곳 (일원동 근처) */
 
@@ -697,7 +730,10 @@ function openEdit(id) {
     const p = mk.getPosition();
     a.lat = p.lat(); a.lng = p.lng(); a.status = 'ok'; a.fixed = true; a.found = '손으로 고친 위치';
     MEM[key(a.addr)] = { lat: a.lat, lng: a.lng, at: Date.now() }; saveMem();
-    save(); closeSheet(); render(); toast('위치를 저장했어요. 다음부터 이 자리에 꽂혀요');
+    /* 같은 건물(같은 묶음)의 다른 주소도 같이 옮긴다 */
+    let n = 0;
+    r.addresses.forEach(x => { if (x !== a && gkey(x) === gkey(a)) { Object.assign(x, { lat: a.lat, lng: a.lng, status: 'ok', fixed: true, found: '손으로 고친 위치' }); n++; } });
+    save(); closeSheet(); render(); toast('위치를 저장했어요' + (n ? ' (같은 건물 ' + n + '건도 함께)' : '') + '. 다음부터 이 자리에 꽂혀요');
   };
 }
 
@@ -742,7 +778,13 @@ function drawRoute(box, rounds) {
     const pts = [];
     const add = (lat, lng, cls, txt, z) => { nPin(m, lat, lng, cls, txt, z); pts.push(LL(lat, lng)); };
     rounds.forEach(r => {
-      r.addresses.forEach((a, i) => { if (a.lat != null) add(a.lat, a.lng, a.done ? 'done' : '', a.done ? '✓' : String(i + 1), a.done ? 1 : 2); });
+      groupsOf(r).forEach(g => {
+        const h = g.items[0], n = g.items.length, left = g.items.filter(a => !a.done).length;
+        const badge = n === 1 ? '' : (left === n ? n + '건' : left ? '남은 ' + left : '완료');
+        const txt = left ? String(g.no) : '✓';
+        nPin(m, h.lat, h.lng, left ? '' : 'done', txt, left ? 2 : 1, badge, () => openGroup(r, g));
+        pts.push(LL(h.lat, h.lng));
+      });
       const path = r.stops.filter(s => s.lat != null).map(s => LL(s.lat, s.lng));
       if (path.length > 1) new naver.maps.Polyline({ map: m, path, strokeWeight: 4, strokeColor: '#0F172A', strokeOpacity: .7 });
       r.stops.forEach(s => { if (s.lat != null) add(s.lat, s.lng, 'stop', 'P' + s.no, 3); });
