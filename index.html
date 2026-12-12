@@ -124,8 +124,8 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 #mvWrap.dragging{transition:none}
 #mvMap{position:absolute !important;left:-50%;top:-50%;width:200%;height:200%;touch-action:none;will-change:transform}
 #mvMap *{touch-action:none}
-#mvMap .pin,#mvMap .me{transition:transform .22s cubic-bezier(.4,0,.2,1)}
-#mvMap.pinching .pin,#mvMap.pinching .me,#mvWrap.dragging .pin,#mvWrap.dragging .me{transition:none}
+#mvMap .pin,#mvMap .spin,#mvMap .me{transition:transform .22s cubic-bezier(.4,0,.2,1)}
+#mvMap.pinching .pin,#mvMap.pinching .spin,#mvMap.pinching .me,#mvWrap.dragging .pin,#mvWrap.dragging .spin,#mvWrap.dragging .me{transition:none}
 .mvbar{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top,0px)) 10px 8px;pointer-events:none}
 .mvbar>*{pointer-events:auto}
 .mvb{min-width:48px;min-height:48px;border-radius:14px;background:#fff;border:1px solid var(--line);box-shadow:0 2px 8px rgba(15,23,42,.18);display:flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;font-weight:700;font-size:15px;color:var(--ink)}
@@ -149,11 +149,28 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 #mvPick .btn.pri{flex:2}
 @media (max-height:500px){ #mvPick p{display:none} #mvPick .btn{min-height:48px} #mvLegend{display:none} }
 #mapbox{position:relative;z-index:0;isolation:isolate;height:52vh;min-height:300px;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#E2E8F0;display:flex;align-items:center;justify-content:center;color:var(--sub);text-align:center;padding:0}
-.pin{min-width:26px;height:26px;padding:0 6px;border-radius:13px;background:var(--blue);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
-.pin.done{background:#64748B}
-.pin.stop{background:var(--dark);border-radius:6px}
-.pin .wb{margin-left:4px;padding:0 5px;border-radius:8px;background:#fff;color:var(--blue);font-size:11px;line-height:16px}
-.pin.done .wb{color:#475569}
+/* 배송 핀: 말핀(factory1)과 같은 물방울 핀. 뾰족한 끝이 좌표에 닿고, 주황 = 남음, 초록 = 다 배달 */
+#mapbox div:has(> .pin),#mvMap div:has(> .pin){overflow:visible !important}
+.pin{position:relative;width:26px;height:40px;transform-origin:50% 100%;filter:drop-shadow(0 3px 4px rgba(0,0,0,.45))}
+.pin svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;display:block}
+.pin svg path{fill:#FFB020;stroke:#fff;stroke-width:2;stroke-linejoin:round}
+.pin b{position:absolute;left:0;right:0;top:3px;height:20px;line-height:20px;text-align:center;color:#241800;font-size:12px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.pin.done{opacity:.85}
+.pin.done svg path{fill:#3DD68C}
+.pin.done b{color:#0B2418}
+/* 묶음 핀 오른쪽 위 작은 숫자 = 그 자리에 남은 건수 */
+.pin .cnt{position:absolute;top:-8px;right:-13px;min-width:20px;height:20px;padding:0 4px;border-radius:10px;background:#5CA8FF;color:#0B1E33;border:1.5px solid #fff;font-size:11.5px;font-weight:900;line-height:17px;text-align:center;font-variant-numeric:tabular-nums}
+.pin.done .cnt{background:#3DD68C;color:#0B2418}
+/* 정차 순서 (P1, P2…) — 검은 네모 */
+.spin{min-width:26px;height:26px;padding:0 6px;border-radius:6px;background:var(--dark);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chip{min-height:44px;padding:6px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);font-weight:700;font-size:15px;text-align:left;line-height:1.25}
+.chip small{display:block;font-weight:500;font-size:12px;color:var(--sub)}
+.chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.chip.on small{color:#DBEAFE}
+.chip:active{transform:scale(.97)}
+.ho{display:inline-flex;align-items:center;gap:4px;min-height:48px;padding:0 2px 0 12px;border-radius:12px;background:var(--green-bg);border:1.5px solid #34D399;font-weight:800;font-size:16px}
+.ho button{min-width:44px;min-height:44px;border-radius:8px;font-size:18px;color:#065F46}
 .me{width:18px;height:18px;border-radius:50%;background:#2563EB;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,.25)}
 
 /* 시트·알림 */
@@ -214,7 +231,7 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
     <button class="mvb" id="mvFitB" aria-label="핀 전체 보기"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <button class="mvb" id="mvMeB" aria-label="내 위치로"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   </div>
-  <div id="mvLegend">파란 핀 = 남은 주소 · 회색 = 배달완료 · 검은 네모 = 정차 순서<br>두 손가락: 벌리면 확대 · 비틀면 회전 · 두 번 탭: 확대</div>
+  <div id="mvLegend">주황 핀 = 남은 주소 · 초록 = 다 배달 · 검은 네모 = 정차 순서<br>두 손가락: 벌리면 확대 · 비틀면 회전 · 두 번 탭: 확대</div>
   <div id="mvPick" hidden>
     <p>지도를 움직여 빨간 십자를 실제 배달하는 건물에 맞추세요</p>
     <div class="btns"><button class="btn" id="mvCancel">취소</button><button class="btn pri" id="mvSave">이 자리로 저장</button></div>
@@ -247,6 +264,10 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 
 /* ═════════ 시각 ═════════ */
 const pad = n => String(n).padStart(2, '0');
+/* 회차 시간은 시계 입력 대신 30분 단위 목록에서 고른다 (폰 시계 입력이 헷갈려서 16:00~12:00 처럼 들어갔음) */
+const TIMES = (() => { const a = []; for (let m = 5 * 60; m <= 24 * 60; m += 30) a.push(pad(Math.floor(m / 60)) + ':' + pad(m % 60)); return a; })();
+const timeSel = (id, val, label) => `<select id="${id}" aria-label="${label}"><option value="">시간 없음</option>${(val && !TIMES.includes(val) ? [val] : []).concat(TIMES).map(t => `<option ${t === val ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+const badTime = t => !!(t && t.start && t.end && t.end <= t.start);
 const dayKey = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
 const hm = t => { if (!t) return ''; const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 const hms = t => { if (!t) return ''; const d = new Date(t); return hm(t) + ':' + pad(d.getSeconds()); };
@@ -350,13 +371,13 @@ function renderHome() {
         <button class="rnd add" id="rAdd"><b>+</b><span>회차 추가</span></button>
       </div>
       <div class="row" style="margin-top:10px">
-        <span class="grow muted">${homeSel}회차 시간 ${t.start ? esc(t.start) + '~' + esc(t.end) : '(없음)'}</span>
+        <span class="grow ${badTime(t) ? '' : 'muted'}" ${badTime(t) ? 'style="color:var(--red);font-weight:700"' : ''}>${homeSel}회차 시간 ${t.start ? esc(t.start) + '~' + esc(t.end || '?') : '(없음)'}</span>
         <button class="mini" id="rTime" aria-expanded="${homeTime}">${homeTime ? '닫기' : '시간 바꾸기'}</button>
       </div>
       ${homeTime ? `<div class="row">
-        <div class="grow"><label class="f" for="rS">시작</label><input type="time" id="rS" value="${esc(t.start)}"></div>
-        <div class="grow"><label class="f" for="rE">끝</label><input type="time" id="rE" value="${esc(t.end)}"></div>
-      </div><p class="help">바꾼 시간은 기억돼서 다음에도 그대로 나와요.</p>
+        <div class="grow"><label class="f" for="rS">시작</label>${timeSel('rS', t.start, '시작 시간')}</div>
+        <div class="grow"><label class="f" for="rE">끝</label>${timeSel('rE', t.end, '끝 시간')}</div>
+      </div>${badTime(t) ? '<div class="note err">끝 시간이 시작보다 빨라요. 다시 골라 주세요.</div>' : ''}<p class="help">고른 시간은 기억돼서 다음에도 그대로 나와요. 모든 회차 시간은 ⚙ 설정에서도 한 번에 고칠 수 있어요.</p>
       ${homeSel > 2 && homeSel === CFG.rounds.length && !doneNo.has(homeSel) ? `<button class="btn full" id="rDel" style="margin-top:8px">${homeSel}회차 빼기 (잘못 추가했을 때)</button>` : ''}` : ''}
       ${carry ? `<div class="note">앞 회차에서 넘긴 주소 ${carry}건이 같이 들어가요.</div>` : ''}
     </div>
@@ -374,7 +395,7 @@ function renderHome() {
     saveCfg(); homeSel = null; homeTime = false; render(); toast('회차를 뺐어요');
   };
   const keepTime = () => { if ($('rS')) { CFG.rounds[homeSel - 1] = { start: $('rS').value, end: $('rE').value }; saveCfg(); } };
-  if ($('rS')) { $('rS').onchange = keepTime; $('rE').onchange = keepTime; }
+  if ($('rS')) { $('rS').onchange = () => { keepTime(); render(); }; $('rE').onchange = () => { keepTime(); render(); }; }
   $('dock').innerHTML = `<button class="big blue" id="goCap">${IC.up}<span>캡처 올리고 시작<small>${homeSel}회차 · 사진첩이 열려요</small></span></button>
     <div class="dock2"><button class="btn" id="goPaste">글자 붙여넣고 시작</button><button class="btn" id="goPlain">주소 없이 시작</button></div>`;
   $('goCap').onclick = () => { keepTime(); if (!aiKeyOk()) return; pendingStart = homeSel; $('fileIn').click(); };
@@ -582,33 +603,118 @@ function similar(r, text) {
   return r.addresses.filter(a => !a.done).map(a => ({ a, d: lev(k, key(a.addr)) / Math.max(k.length, key(a.addr).length, 1) }))
     .filter(x => x.d <= 0.35).sort((x, y) => x.d - y.d).slice(0, 3).map(x => x.a);
 }
+/* 지난 기록 전체에서 건물 모으기 (같은 건물은 하나로) — 한 번 간 곳은 다음부터 다시 떠서 안 쳐도 된다 */
+function histBuildings() {
+  const m = new Map();
+  Object.values(S.days).forEach(d => d.rounds.forEach(r => r.addresses.forEach(a => {
+    const k = baseOf(a.addr); if (!k) return;
+    let h = m.get(k);
+    if (!h) m.set(k, h = { k, addr: baseRaw(a.addr) || a.addr, name: '', lat: null, lng: null, n: 0, last: 0, dongs: new Map() });
+    h.n++; h.last = Math.max(h.last, a.doneAt || 0);
+    if (!h.name) h.name = bldName(a);
+    const dg = dongOf(a);
+    if (a.lat != null && (h.lat == null || !dg)) { h.lat = a.lat; h.lng = a.lng; }
+    if (dg) { const x = h.dongs.get(dg) || { n: 0, lat: null, lng: null }; x.n++; if (a.lat != null) { x.lat = a.lat; x.lng = a.lng; } h.dongs.set(dg, x); }
+  })));
+  return [...m.values()];
+}
+/* 주소 추가: 근처 건물을 누르거나(전에 간 곳) 몇 글자만 치면 지난 주소가 뜬다.
+   아파트는 동 한 번 + 호수를 여러 개 (106 → 넣기, 405 → 넣기) 넣고 한 번에 배달완료 */
 function openAddAddr(r, s) {
-  sheet(`<h3>목록에 없는 주소</h3>
-    <div class="row"><input id="naT" class="grow" aria-label="주소" placeholder="양재대로31길 12"><button class="ib mic" id="naMic" aria-label="말로 입력">${IC.mic}</button></div>
-    <div id="naSim"></div>
-    <button class="btn pri full" id="naGo" style="margin-top:12px">이 주소로 배달완료</button>`);
-  const showSim = () => {
-    const sim = similar(r, $('naT').value);
-    $('naSim').innerHTML = sim.length ? '<p class="help">오늘 목록에 비슷한 주소가 있어요. 맞으면 누르세요.</p>' + sim.map(a => `<button class="addr" data-pick="${a.id}"><span class="grow a">${esc(a.addr)}</span></button>`).join('') : '';
+  const H = histBuildings();
+  let sel = null, hos = [];
+  sheet(`<h3>주소 추가</h3>
+    <label class="f" for="naT" style="margin-top:0">건물 주소 (몇 글자만 쳐도 전에 간 곳이 떠요)</label>
+    <div class="row"><input id="naT" class="grow" placeholder="양재대로55길 12 / 수서아파트" autocomplete="off"><button class="ib mic" id="naMic" aria-label="말로 입력">${IC.mic}</button></div>
+    <div id="naSug"></div>
+    <div class="row" style="margin-top:4px;align-items:flex-end">
+      <div style="flex:0 0 34%"><label class="f" for="naD">동</label><input id="naD" inputmode="numeric" enterkeyhint="next" placeholder="121" autocomplete="off"></div>
+      <div class="grow"><label class="f" for="naH">호수</label><div class="row"><input id="naH" class="grow" inputmode="numeric" enterkeyhint="done" placeholder="106" autocomplete="off"><button class="btn" id="naHAdd" style="min-width:76px">넣기</button></div></div>
+    </div>
+    <div id="naDongs" class="chips"></div>
+    <div id="naHos" class="chips"></div>
+    <p class="help">호수가 여러 개면 하나 치고 [넣기], 또 치고 [넣기]. 동·호수가 없는 집은 비워 두세요.</p>
+    <button class="btn pri full" id="naGo" style="margin-top:12px">배달완료로 넣기</button>`);
+  const here = s && s.lat != null ? s : null;
+  const show = () => {
+    const q = $('naT').value.trim(), qk = key(q);
+    let html = '';
+    /* 오늘 목록에 있는 같은 주소 (누르면 바로 체크) */
+    const sim = q ? similar(r, q) : [];
+    if (sim.length) html += '<p class="help">오늘 목록에 있어요. 맞으면 누르세요.</p>' + sim.map(a => `<button class="addr" data-pick="${a.id}"><span class="grow"><span class="a">${esc(a.addr)}</span>${a.detail ? '<br><span class="d">' + esc(a.detail) + '</span>' : ''}</span></button>`).join('');
+    /* 지난 건물: 글자가 있으면 글자로, 없으면 이 정차 근처 순서로 */
+    let list = H.filter(h => h.lat != null || q);
+    if (q) list = list.filter(h => key(h.addr).includes(qk) || key(h.name).includes(qk) || lev(qk, key(h.addr)) / Math.max(qk.length, key(h.addr).length, 1) < 0.35).sort((x, y) => y.n - x.n);
+    else if (here) list = list.map(h => Object.assign(h, { _d: Math.round(dist(here, h)) })).filter(h => h._d <= 250).sort((x, y) => x._d - y._d);
+    else list = list.sort((x, y) => y.last - x.last);
+    list = list.slice(0, 8);
+    if (list.length) html += `<p class="help">${q ? '전에 간 곳' : here ? '여기 근처 전에 간 곳' : '최근 간 곳'}</p><div class="chips">` + list.map(h => `<button class="chip ${sel === h ? 'on' : ''}" data-hb="${esc(h.k)}">${esc(h.name || h.addr)}<small>${h.name ? esc(h.addr) + ' · ' : ''}${h._d != null && !q ? h._d + 'm · ' : ''}${h.n}번</small></button>`).join('') + '</div>';
+    $('naSug').innerHTML = html;
     document.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { closeSheet(); toggleDone(r, s, b.dataset.pick); });
+    document.querySelectorAll('[data-hb]').forEach(b => b.onclick = () => { sel = H.find(h => h.k === b.dataset.hb); $('naT').value = sel.addr; buzz(15); show(); showDongs(); if (sel.dongs.size) $('naD').focus(); });
   };
-  $('naT').oninput = showSim;
-  $('naMic').onclick = () => listen($('naMic'), t => { $('naT').value = normSpeech(t); showSim(); });
+  const showDongs = () => {
+    const ds = sel ? [...sel.dongs.entries()].sort((x, y) => y[1].n - x[1].n).slice(0, 12) : [];
+    $('naDongs').innerHTML = ds.length ? ds.map(([d]) => `<button class="chip ${$('naD').value === d ? 'on' : ''}" data-dg="${d}">${d}동</button>`).join('') : '';
+    document.querySelectorAll('[data-dg]').forEach(b => b.onclick = () => { $('naD').value = b.dataset.dg; showDongs(); $('naH').focus(); });
+  };
+  const showHos = () => {
+    $('naHos').innerHTML = hos.map((h, i) => `<span class="ho">${h}호<button data-hx="${i}" aria-label="${h}호 빼기">✕</button></span>`).join('');
+    document.querySelectorAll('[data-hx]').forEach(b => b.onclick = () => { hos.splice(+b.dataset.hx, 1); showHos(); });
+    const n = Math.max(1, hos.length + ($('naH').value.trim() ? 1 : 0));
+    $('naGo').textContent = n + '건 배달완료로 넣기';
+  };
+  const addHo = () => { const v = $('naH').value.replace(/\D/g, ''); if (!v) return; if (!hos.includes(v)) hos.push(v); $('naH').value = ''; buzz(15); showHos(); $('naH').focus(); };
+  $('naT').oninput = () => { if (sel && $('naT').value !== sel.addr) sel = null; show(); showDongs(); };
+  $('naMic').onclick = () => listen($('naMic'), t => { $('naT').value = normSpeech(t); sel = null; show(); });
+  $('naD').oninput = showDongs;
+  $('naD').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('naH').focus(); } };
+  $('naH').oninput = showHos;
+  $('naH').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addHo(); } };
+  $('naHAdd').onclick = addHo;
   $('naGo').onclick = () => {
-    const t = $('naT').value.trim(); if (!t) return toast('주소를 넣어 주세요', 'err');
-    const a = newAddr(t, '', 'voice'); r.addresses.push(a);
-    a.done = true; a.doneAt = Date.now(); a.stopId = s.id;
-    if (s.lat != null) { a.lat = s.lat; a.lng = s.lng; a.status = 'ok'; a.found = '정차 위치로 저장'; }
-    save(); closeSheet(); render(); geocodeAll(r);
+    const t = $('naT').value.trim(); if (!t) return toast('건물 주소를 넣어 주세요', 'err');
+    const dg = $('naD').value.replace(/\D/g, ''), last = $('naH').value.replace(/\D/g, '');
+    const list = hos.slice(); if (last && !list.includes(last)) list.push(last);
+    const details = list.length ? list.map(h => (dg ? dg + '동 ' : '') + h + '호') : [dg ? dg + '동' : ''];
+    /* 위치: 이 건물의 그 동 → 이 건물 → 정차 위치 */
+    const dp = sel && dg && sel.dongs.get(dg), pos = (dp && dp.lat != null) ? dp : (sel && sel.lat != null ? sel : (here || null));
+    snap();
+    let made = 0, checked = 0;
+    details.forEach(d => {
+      const tmp = { addr: t, detail: d };
+      /* 오늘 목록에 이미 있으면(같은 건물·같은 동·같은 호) 그걸 체크 */
+      const ho = (d.match(/(\d+)호/) || [])[1];
+      const ex = r.addresses.find(a => !a.done && baseOf(a.addr) === baseOf(t) && dongOf(a) === dongOf(tmp) && (ho ? new RegExp('(^|\\D)' + ho + '\\s*호').test(a.addr + ' ' + a.detail) : !dongOf(a)));
+      if (ex) { ex.done = true; ex.doneAt = Date.now(); ex.stopId = s.id; checked++; return; }
+      const a = newAddr(t, d, 'manual'); r.addresses.push(a);
+      a.done = true; a.doneAt = Date.now(); a.stopId = s.id;
+      if (pos) { a.lat = pos.lat; a.lng = pos.lng; a.status = 'ok'; a.found = sel ? '전에 간 위치' : '정차 위치로 저장'; if (dg) a.dongTry = !!dp; }
+      made++;
+    });
+    save(); closeSheet(); render(); buzz(40); geocodeAll(r);
+    toast(`${made + checked}건 배달완료` + (checked ? ` (목록에 있던 ${checked}건 체크)` : ''), '', undo);
   };
+  show(); showHos();
 }
 
 /* ═════════ 주소 넣기 ═════════ */
 function newAddr(addr, detail, src) {
   return { id: uid(), addr: addr.trim(), detail: (detail || '').trim(), src, status: 'wait', lat: null, lng: null, found: '', done: false, doneAt: null, stopId: null };
 }
+/* "수서아파트 121동 106호 405호" 처럼 한 줄에 호수가 여러 개면 집마다 한 줄로 나눈다 */
+function expandUnits(x) {
+  const addr = String(x.addr || x).trim(), detail = String(x.detail || '').trim(), full = addr + ' ' + detail;
+  const dm = full.match(/\d+\s*동(?![가-힣])/g) || [], hos = [...full.matchAll(/(\d+)\s*호/g)].map(m => m[1]);
+  if (dm.length !== 1 || hos.length < 2) return [{ addr, detail }];
+  const dong = dm[0].match(/\d+/)[0];
+  const strip = t => t.replace(/\d+\s*동(?![가-힣])/g, ' ').replace(/\d+\s*호/g, ' ').replace(/[,·/]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const a2 = strip(addr) || addr, d2 = strip(detail);
+  return hos.map(h => ({ addr: a2, detail: (dong + '동 ' + h + '호' + (d2 ? ' ' + d2 : '')).trim() }));
+}
 function addAddresses(list, src) {
   const r = curRound(); if (!r) return 0;
+  list = list.flatMap(expandUnits);
   const have = new Set(r.addresses.map(a => key(a.addr) + '|' + key(a.detail)));
   let n = 0;
   list.forEach(x => {
@@ -641,7 +747,8 @@ $('fileIn').onchange = async e => {
     <p class="help">받는 분 이름·전화번호는 버리고 주소만 가져와요. 가능하면 캡처할 때 가려 주세요.</p>`);
   try {
     const imgs = [];
-    for (const f of files) imgs.push(await shrink(f));
+    for (const f of files) imgs.push(...await shrinkSlices(f));
+    if (imgs.length > files.length) $('capMsg').textContent = `길게 찍은 캡처를 ${imgs.length}조각으로 나눴어요…`;
     const out = [];
     let order = aiOrder(), switched = '';
     for (let i = 0; i < imgs.length; i += 4) {
@@ -665,6 +772,27 @@ $('fileIn').onchange = async e => {
     $('capMsg').innerHTML = '<span class="note err" style="display:block">' + esc(netMsg(err)) + '</span>';
   }
 };
+/* 스크롤 캡처(길게 이어 찍은 한 장)는 통째로 줄이면 글씨가 뭉개져서, 폭의 2배 높이씩 15% 겹쳐 잘라 따로 읽는다.
+   겹친 곳에서 두 번 읽힌 주소는 넣을 때 한 번만 들어간다 */
+function shrinkSlices(file, max = 1600) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const W = img.width, H = img.height, sh = Math.round(W * 2), step = Math.round(sh * 0.85), parts = [];
+      if (H <= W * 2.4) parts.push([0, H]);
+      else for (let y = 0; ; y += step) { const h = Math.min(sh, H - y); parts.push([y, h]); if (y + h >= H) break; }
+      res(parts.map(([y, h]) => {
+        const s = Math.min(1, max / Math.max(W, h)), c = document.createElement('canvas');
+        c.width = Math.round(W * s); c.height = Math.round(h * s);
+        c.getContext('2d').drawImage(img, 0, y, W, h, 0, 0, c.width, c.height);
+        return c.toDataURL('image/jpeg', 0.85);
+      }));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('사진을 열 수 없어요')); };
+    img.src = url;
+  });
+}
 function shrink(file, max = 1600) {
   return new Promise((res, rej) => {
     const img = new Image(), url = URL.createObjectURL(file);
@@ -683,7 +811,7 @@ const PROMPT = `너는 택배 배송앱 화면 캡처에서 배송 주소만 뽑
 - addr: 건물까지의 주소(도로명 또는 지번). 예) "양재대로31길 12", "일원동 615-1", "개포로 310".
 - detail: 동·호수, 건물 이름 등 나머지. 없으면 "".
 - 받는 사람 이름, 전화번호, 상품명, 요청사항, 송장번호는 절대 넣지 않는다.
-- 같은 캡처가 겹쳐 같은 줄이 두 번 보이면 한 번만 넣는다.
+- 같은 캡처가 겹쳐 같은 줄이 두 번 보이면 한 번만 넣는다. 긴 캡처를 잘라 보낸 것이라 맨 위·맨 아래 줄이 잘려 있으면 그 줄은 넣지 않는다.
 - 글자가 잘려 확실하지 않으면 보이는 만큼만 넣는다. 지어내지 않는다.
 JSON 으로만 답한다: {"addresses":[{"addr":"...","detail":"..."}]}`;
 function aiErr(status, msg) {
@@ -773,10 +901,19 @@ function nMap(box, c, zoom = 16) {
     logoControlOptions: { position: naver.maps.Position.BOTTOM_LEFT }
   });
 }
-function nPin(m, lat, lng, cls, txt, z = 1, badge = '', onTap = null) {
-  const el = document.createElement('div'); el.className = 'pin ' + cls; el.textContent = txt;
-  if (badge) { const b = document.createElement('span'); b.className = 'wb'; b.textContent = badge; el.appendChild(b); }
-  const mk = new naver.maps.Marker({ position: LL(lat, lng), map: m, icon: { content: el, anchor: new naver.maps.Point(13, 13) }, zIndex: z, clickable: !!onTap });
+function nPin(m, lat, lng, cls, txt, z = 1, cnt = '', onTap = null) {
+  const el = document.createElement('div');
+  let anchor;
+  if (cls === 'stop') { el.className = 'spin'; el.textContent = txt; anchor = new naver.maps.Point(13, 13); }
+  else {
+    /* 말핀 핀: 원(중심 13,13 · 반지름 11) 아래로 짧은 꼬리가 (13,39)까지 — 끝점이 좌표 */
+    el.className = 'pin ' + cls;
+    el.innerHTML = '<svg viewBox="0 0 26 40" aria-hidden="true"><path d="M5.64 21.17A11 11 0 1 1 20.36 21.17L13 39Z"/></svg><b></b>';
+    el.querySelector('b').textContent = txt;
+    if (cnt) { const c = document.createElement('span'); c.className = 'cnt'; c.textContent = cnt; el.appendChild(c); }
+    anchor = new naver.maps.Point(13, 40);
+  }
+  const mk = new naver.maps.Marker({ position: LL(lat, lng), map: m, icon: { content: el, anchor }, zIndex: z, clickable: !!onTap });
   mk._el = el;
   /* 말핀처럼 핀 그림 자체가 눌림을 받는다 (지도 쪽 클릭 이벤트는 HTML 핀에서 놓칠 때가 있다) */
   if (onTap) { el.style.cursor = 'pointer'; el.addEventListener('click', e => { e.stopPropagation(); onTap(); }); }
@@ -787,8 +924,23 @@ function nPin(m, lat, lng, cls, txt, z = 1, badge = '', onTap = null) {
    같은 건물(같은 주소)에 배송이 여러 건이면 핀을 건수만큼 꽂지 않고 하나만 꽂는다.
    아파트처럼 동이 적혀 있으면 같은 주소·같은 동끼리만 묶는다 (101동과 102동은 따로).
    저장하는 기록은 그대로 "주소 하나 = 한 줄" — 묶는 건 지도에 그릴 때만 한다. */
-const dongOf = a => ((String(a.detail || '').match(/(\d+)\s*동/) || [])[1] || '');
-const gkey = a => key(a.addr) + '|' + dongOf(a);
+/* 동 번호: 동·호수 칸에 없으면 주소 글자에서도 찾는다 ("영동대로 22 803동 206호"). "일원동"처럼 숫자 없는 동은 아님 */
+const dongOf = a => ((String(a.detail || '').match(/(\d+)\s*동(?![가-힣])/) || String(a.addr || '').match(/(\d+)\s*동(?![가-힣])/) || [])[1] || '');
+/* 건물 주소 뼈대: "서울특별시 강남구 영동대로 22 디에이치 자이 개포" 와 "영동대로 22" 를 같은 건물로 본다 */
+function baseRaw(addr) {
+  const t = String(addr || '');
+  return (t.match(/[가-힣0-9]+(?:로|길)\s*\d+(?:-\d+)?/) || t.match(/[가-힣]+동\s*\d+(?:-\d+)?/) || [''])[0];
+}
+const baseOf = addr => { const b = baseRaw(addr); return b ? b.replace(/\s+/g, '') : key(addr); };
+const gkey = a => baseOf(a.addr) + '|' + dongOf(a);
+/* 단지·건물 이름 ("수서아파트", "디에이치 자이 개포") — 동 위치 찾기와 화면 표시에 쓴다 */
+function bldName(a) {
+  let t = (String(a.addr || '') + ' ' + String(a.detail || '')).replace(/서울(특별시)?|강남구/g, ' ');
+  const b = baseRaw(a.addr); if (b) t = t.replace(b, ' ');
+  t = t.replace(/\((일원|개포|수서|대치|자곡|세곡)동[^)]*\)/g, ' ').replace(/[(),]/g, ' ')
+    .replace(/(지하)?\s*\d+\s*(동|호|층)(?![가-힣])/g, ' ').replace(/지하층?|다세대주택|단독주택|\d+(-\d+)?/g, ' ').replace(/\s+/g, ' ').trim();
+  return t.length >= 2 ? t : '';
+}
 function groupsOf(r) {
   const m = new Map();
   r.addresses.forEach(a => {
@@ -832,7 +984,7 @@ function searchOne(text) {
   return new Promise(res => {
     const q = hasRegion(text) ? text : (CFG.region ? CFG.region + ' ' + text : text);
     geocoder.addressSearch(q, (r, st) => {
-      if (st === kakao.maps.services.Status.OK && r.length) return res({ lat: +r[0].y, lng: +r[0].x, found: r[0].address_name });
+      if (st === kakao.maps.services.Status.OK && r.length) return res({ lat: +r[0].y, lng: +r[0].x, found: r[0].address_name, bname: (r[0].road_address && r[0].road_address.building_name) || '' });
       places.keywordSearch(q, (r2, s2) => {
         if (s2 === kakao.maps.services.Status.OK && r2.length) return res({ lat: +r2[0].y, lng: +r2[0].x, found: r2[0].place_name + ' (' + (r2[0].road_address_name || r2[0].address_name) + ')' });
         res(null);
@@ -840,18 +992,39 @@ function searchOne(text) {
     });
   });
 }
+const kw = (q, o) => new Promise(res => places.keywordSearch(q, (r, s) => res(s === kakao.maps.services.Status.OK ? r : []), o || {}));
+/* 아파트 동 위치: "단지이름 121동" 으로 카카오 장소를 찾는다. 단지 점에서 1.2km 안, 이름에 그 동 번호가 있는 것만 */
+async function dongPos(a, dg) {
+  const names = [...new Set([a.bname, bldName(a)].filter(Boolean).flatMap(n => [n, n.replace(/\s+/g, '')]))];
+  const near = a.lat != null ? { location: new kakao.maps.LatLng(a.lat, a.lng), radius: 2000 } : {};
+  const re = new RegExp('(^|[^0-9])' + dg + '동');
+  for (const n of names) {
+    const hit = (await kw(n + ' ' + dg + '동', near)).find(x => re.test(x.place_name) && (a.lat == null || dist(a, { lat: +x.y, lng: +x.x }) < 1200));
+    if (hit) return { lat: +hit.y, lng: +hit.x, found: hit.place_name };
+  }
+  return null;
+}
 let geoBusy = false;
 async function geocodeAll(r) {
   if (geoBusy) return; geoBusy = true;
   try {
-    const todo = r.addresses.filter(a => a.status === 'wait');
+    /* 새 주소 + 아직 동 위치를 안 찾아본 아파트 주소 */
+    const todo = r.addresses.filter(a => a.status === 'wait' || (a.status === 'ok' && !a.fixed && !a.dongTry && dongOf(a)));
     if (!todo.length) return;
-    try { await kakao_(); } catch (e) { todo.forEach(a => { a.status = 'fail'; a.found = ''; }); save(); render(); toast('주소 위치를 못 찾았어요 — 설정에서 카카오 키를 확인해 주세요', 'err'); return; }
+    try { await kakao_(); } catch (e) { todo.forEach(a => { if (a.status === 'wait') { a.status = 'fail'; a.found = ''; } }); save(); render(); toast('주소 위치를 못 찾았어요 — 설정에서 카카오 키를 확인해 주세요', 'err'); return; }
     for (const a of todo) {
-      const m = MEM[key(a.addr)];
-      if (m) { Object.assign(a, { lat: m.lat, lng: m.lng, status: 'ok', found: '기억해 둔 위치', fixed: true }); continue; }
-      const g = await searchOne(a.addr);
-      if (g) Object.assign(a, g, { status: 'ok' }); else a.status = 'fail';
+      const dg = dongOf(a), dk = 'd:' + baseOf(a.addr) + '|' + dg;
+      const md = dg && MEM[dk], m = MEM[key(a.addr)];
+      if (md) { Object.assign(a, { lat: md.lat, lng: md.lng, status: 'ok', found: md.found || '기억해 둔 위치', fixed: !md.auto, dongTry: true }); save(); continue; }
+      if (a.status === 'wait') {
+        if (m) Object.assign(a, { lat: m.lat, lng: m.lng, status: 'ok', found: '기억해 둔 위치', fixed: true });
+        else { const g = await searchOne(a.addr); if (g) Object.assign(a, g, { status: 'ok' }); else a.status = 'fail'; }
+      }
+      if (dg && a.status === 'ok' && !a.fixed) {
+        a.dongTry = true;
+        const p = await dongPos(a, dg);
+        if (p) { Object.assign(a, p); MEM[dk] = { lat: p.lat, lng: p.lng, found: p.found, auto: true, at: Date.now() }; saveMem(); }
+      }
       save();
     }
     render();
@@ -911,9 +1084,8 @@ function drawRoute(box, rounds) {
     rounds.forEach(r => {
       groupsOf(r).forEach(g => {
         const h = g.items[0], n = g.items.length, left = g.items.filter(a => !a.done).length;
-        const badge = n === 1 ? '' : (left === n ? n + '건' : left ? '남은 ' + left : '완료');
-        const txt = left ? String(g.no) : '✓';
-        nPin(m, h.lat, h.lng, left ? '' : 'done', txt, left ? 2 : 1, badge, () => openGroup(r, g));
+        const cnt = n === 1 ? '' : (left ? String(left) : '✓');
+        nPin(m, h.lat, h.lng, left ? '' : 'done', String(g.no), left ? 2 : 1, cnt, () => openGroup(r, g));
         pts.push(LL(h.lat, h.lng));
       });
       const path = r.stops.filter(s => s.lat != null).map(s => LL(s.lat, s.lng));
@@ -964,8 +1136,8 @@ function mvOpen(o) {
     (o.rounds || []).forEach(r => {
       groupsOf(r).forEach(g => {
         const h = g.items[0], n = g.items.length, left = g.items.filter(a => !a.done).length;
-        const badge = n === 1 ? '' : (left === n ? n + '건' : left ? '남은 ' + left : '완료');
-        mvObjs.push(nPin(VM, h.lat, h.lng, left ? '' : 'done', left ? String(g.no) : '✓', left ? 2 : 1, badge, () => openGroup(r, g)));
+        const cnt = n === 1 ? '' : (left ? String(left) : '✓');
+        mvObjs.push(nPin(VM, h.lat, h.lng, left ? '' : 'done', String(g.no), left ? 2 : 1, cnt, () => openGroup(r, g)));
         mvPts.push({ lat: h.lat, lng: h.lng });
       });
       const path = r.stops.filter(s => s.lat != null).map(s => LL(s.lat, s.lng));
@@ -1005,7 +1177,8 @@ function mvLocate(go) {
 }
 function savePinFix(r, a, lat, lng) {
   a.lat = lat; a.lng = lng; a.status = 'ok'; a.fixed = true; a.found = '손으로 고친 위치';
-  MEM[key(a.addr)] = { lat, lng, at: Date.now() }; saveMem();
+  /* 아파트면 그 동만 기억 (단지 전체가 따라 움직이지 않게) */
+  MEM[dongOf(a) ? 'd:' + baseOf(a.addr) + '|' + dongOf(a) : key(a.addr)] = { lat, lng, at: Date.now() }; saveMem();
   /* 같은 건물(같은 묶음)의 다른 주소도 같이 옮긴다 */
   let n = 0;
   r.addresses.forEach(x => { if (x !== a && gkey(x) === gkey(a)) { Object.assign(x, { lat, lng, status: 'ok', fixed: true, found: '손으로 고친 위치' }); n++; } });
@@ -1291,6 +1464,7 @@ function renderRec() {
       <div class="btns"><button class="btn" id="cDay">${IC.down}이 날 CSV</button><button class="btn" id="cAll">${IC.down}전체 CSV</button></div></div>
     <div id="mapbox" style="height:38vh">지도 불러오는 중…</div>
     <button class="btn full" id="rBig" style="margin-top:8px">지도 크게 보기 (확대·회전)</button>
+    ${dayReport(d)}
     <div class="card" style="margin-top:12px"><h2>정차 ${stops.length}번</h2>
       ${stops.map(({ r, s }) => { const n = r.addresses.filter(a => a.stopId === s.id).length; return `<div class="li"><div class="grow">
         <div class="a">${r.no}-${s.no} · ${hm(s.arriveAt)}~${hm(s.departAt) || '…'} · ${n}건 ${s.auto ? '<span class="pill">자동 마감</span>' : ''}</div>
@@ -1302,6 +1476,30 @@ function renderRec() {
   $('rBig').onclick = () => mvOpen({ title: recDay + ' 지도', rounds: d.rounds });
   $('cAll').onclick = () => exportCSV(days.slice().reverse());
   drawRoute($('mapbox'), d.rounds);
+}
+
+/* 이 날 분석: 회차마다 걸린 시간·시간당 배송·정차에서 머문 시간·체크 없는 정차 */
+function dayReport(d) {
+  const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10 : '-';
+  const body = d.rounds.map(r => {
+    const st = r.stops.filter(x => x.arriveAt);
+    if (!st.length) return `<div class="li"><div class="grow"><div class="a">${r.no}회차</div><div class="s">정차 기록 없음 · 주소 ${r.addresses.length}건</div></div></div>`;
+    const first = st[0].arriveAt, lastS = st[st.length - 1], end = lastS.departAt || lastS.walkAt || lastS.arriveAt;
+    const span = Math.max(1, Math.round((end - first) / 60000));
+    const del = r.addresses.filter(a => a.done).length;
+    const zero = st.filter(x => !r.addresses.some(a => a.stopId === x.id));
+    const dwell = st.filter(x => x.departAt).map(x => (x.departAt - x.arriveAt) / 60000);
+    const drive = st.slice(1).map((x, i) => st[i].departAt ? (x.arriveAt - st[i].departAt) / 60000 : null).filter(x => x != null && x >= 0);
+    const long = st.filter(x => x.departAt).sort((a, b) => (b.departAt - b.arriveAt) - (a.departAt - a.arriveAt)).slice(0, 3);
+    return `<div style="padding:10px 0;border-top:1px solid var(--line)">
+      <div class="a" style="font-weight:800">${r.no}회차 · ${hm(first)} ~ ${hm(end)} (${span}분)</div>
+      <div class="metric" style="margin-top:8px"><div><b>${del}</b><span>배송</span></div><div><b>${st.length}</b><span>정차</span></div><div><b>${Math.round(del / span * 600) / 10}</b><span>시간당 배송</span></div></div>
+      <p class="help">정차 한 번 평균 ${avg(dwell)}분 머묾 · 정차 사이 운전 평균 ${avg(drive)}분 · 못 한 주소 ${r.addresses.length - del}건</p>
+      ${zero.length ? `<div class="note">배달 체크가 없는 정차 ${zero.length}번 (${zero.map(x => 'P' + x.no).join(', ')}) — 근처 목록에 주소가 안 떠서 못 눌렀거나, 목록 밖 물건이었을 수 있어요.</div>` : ''}
+      ${long.length ? `<p class="help">오래 머문 정차: ${long.map(x => `P${x.no} ${mins(x.arriveAt, x.departAt)}분(${r.addresses.filter(a => a.stopId === x.id).length}건)`).join(' · ')}</p>` : ''}
+    </div>`;
+  }).join('');
+  return `<div class="card" style="margin-top:12px"><h2>이 날 분석</h2>${body}</div>`;
 }
 
 /* ═════════ CSV (주소 하나당 한 줄) ═════════ */
@@ -1344,6 +1542,9 @@ function openSettings() {
     <label class="f" for="sN">네이버 지도 Client ID (지도 화면)</label><input id="sN" type="password" autocomplete="off" value="${esc(CFG.naverKey)}" placeholder="비워 두면 말핀과 같은 키">
     <p class="help">보통은 비워 두면 돼요.</p>
     <label class="f" for="sR">기본 지역 (주소 앞에 붙여 찾기)</label><input id="sR" value="${esc(CFG.region)}">
+    <label class="f">회차 시간</label>
+    ${CFG.rounds.map((t, i) => { t = t || {}; return `<div class="row" style="margin-top:6px"><b style="min-width:54px">${i + 1}회차</b><div class="grow">${timeSel('sT' + i + 's', t.start || '', (i + 1) + '회차 시작')}</div><span>~</span><div class="grow">${timeSel('sT' + i + 'e', t.end || '', (i + 1) + '회차 끝')}</div></div>${badTime(t) ? '<p class="help" style="color:var(--red)">' + (i + 1) + '회차: 끝 시간이 시작보다 빨라요</p>' : ''}`; }).join('')}
+    <p class="help">회차를 더 넣거나 빼는 건 첫 화면에서 해요. 지금 하는 회차 시간도 같이 바뀌어요.</p>
     <label class="f" for="sRad">근처 주소 반경 (m)</label><input id="sRad" type="number" min="30" max="500" step="10" value="${CFG.radius}">
     <button class="btn pri full" id="sSave" style="margin-top:16px">저장</button>
     <div class="btns"><button class="btn" id="sBk">${IC.down}백업 파일</button><button class="btn" id="sRs">${IC.up}백업 불러오기</button></div>
@@ -1361,6 +1562,8 @@ function openSettings() {
     CFG.gemKey = $('sMk').value.trim(); CFG.gemModel = $('sMm').value.trim() || 'gemini-flash-latest';
     CFG.kakaoKey = $('sK').value.trim(); CFG.region = $('sR').value.trim();
     CFG.radius = Math.min(500, Math.max(30, parseInt($('sRad').value, 10) || 100));
+    CFG.rounds = CFG.rounds.map((t, i) => ({ start: $('sT' + i + 's').value, end: $('sT' + i + 'e').value }));
+    const cr = curRound(); if (cr && CFG.rounds[cr.no - 1]) { cr.start = CFG.rounds[cr.no - 1].start; cr.end = CFG.rounds[cr.no - 1].end; save(); }
     saveCfg(); closeSheet(); toast('설정을 저장했어요');
     if (oldK !== CFG.kakaoKey + '|' + CFG.naverKey) location.reload(); else render();
   };
