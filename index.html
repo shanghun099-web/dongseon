@@ -406,26 +406,57 @@ async function addTrack(pts) {
   }
   return Object.keys(by);
 }
-/* ① 앱이 화면에 떠 있는 동안 길 저장 (회차 중일 때만). 화면이 꺼지거나 다른 앱이 앞에 오면 폰이 위치를 안 줘서 끊긴다 */
-let trkWatch = null, trkBuf = [], trkLast = null, trkTimer = null;
+/* 동선기록 APK 안에서 열렸는지 (APK 면 뒤에서도 GPS 를 받을 수 있다) */
+const APP = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
+const NP = name => APP ? Capacitor.registerPlugin(name) : null;
+const BG = NP('BackgroundGeolocation'), SHARE_IN = NP('ShareIn'), FSYS = NP('Filesystem'), SHARE = NP('Share');
+/* ① 회차 중에 길 저장.
+   웹앱: 화면에 떠 있을 때만 (다른 앱이 앞에 오면 폰이 위치를 안 줘서 끊긴다)
+   APK : [회차 시작] ~ [회차 마감] 내내, 화면이 꺼져도·배송앱을 써도 ("동선기록 길 기록 중" 알림이 뜬다) */
+let trkWatch = null, trkBuf = [], trkLast = null, trkTimer = null, trkLive = null, trkBusy = false;
 function trkFlush() { if (!trkBuf.length) return; const b = trkBuf; trkBuf = []; addTrack(b).catch(() => {}); }
-function trkSync() {
-  const want = !!curRound() && document.visibilityState === 'visible' && 'geolocation' in navigator;
-  if (want && trkWatch == null) {
-    trkWatch = navigator.geolocation.watchPosition(p => {
-      const c = p.coords, t = Date.now();
-      if (c.accuracy > 60) return;
-      if (trkLast && t - trkLast[0] < 60000 && dist({ lat: trkLast[1], lng: trkLast[2] }, { lat: c.latitude, lng: c.longitude }) < 20) return;
-      trkLast = [t, r5(c.latitude), r5(c.longitude)]; trkBuf.push(trkLast);
-      if (trkBuf.length >= 20) trkFlush();
-    }, () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
-    trkTimer = setInterval(trkFlush, 30000);
-  } else if (!want && trkWatch != null) {
-    navigator.geolocation.clearWatch(trkWatch); trkWatch = null; clearInterval(trkTimer); trkFlush();
-  }
+function trkPoint(lat, lng, acc, t) {
+  if (acc > 60) return;
+  if (trkLast && t - trkLast[0] < 60000 && dist({ lat: trkLast[1], lng: trkLast[2] }, { lat, lng }) < 20) return;
+  trkLast = [t, r5(lat), r5(lng)]; trkBuf.push(trkLast);
+  if (trkBuf.length >= (APP ? 5 : 20)) trkFlush();
+  try { if (trkLive && trkLive.getMap()) trkLive.getPath().push(LL(trkLast[1], trkLast[2])); } catch (e) {}   /* 열린 지도에 실시간으로 선 잇기 */
+}
+async function trkSync() {
+  if (trkBusy) return; trkBusy = true;
+  try {
+    const want = !!curRound() && (APP || document.visibilityState === 'visible') && (APP || 'geolocation' in navigator);
+    if (want && trkWatch == null) {
+      if (APP) {
+        trkWatch = await BG.addWatcher({ backgroundTitle: '동선기록 길 기록 중', backgroundMessage: '회차를 마감하면 저절로 멈춰요', requestPermissions: true, stale: false, distanceFilter: 15 },
+          (loc, err) => { if (err) { if (err.code === 'NOT_AUTHORIZED') toast('위치 권한을 "허용"해야 길을 기록해요', 'err'); return; } trkPoint(loc.latitude, loc.longitude, loc.accuracy, loc.time || Date.now()); });
+      } else {
+        trkWatch = navigator.geolocation.watchPosition(p => trkPoint(p.coords.latitude, p.coords.longitude, p.coords.accuracy, Date.now()),
+          () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+      }
+      trkTimer = setInterval(trkFlush, 30000);
+    } else if (!want && trkWatch != null) {
+      if (APP) await BG.removeWatcher({ id: trkWatch }); else navigator.geolocation.clearWatch(trkWatch);
+      trkWatch = null; clearInterval(trkTimer); trkFlush();
+    }
+  } catch (e) { trkWatch = null; } finally { trkBusy = false; }
 }
 document.addEventListener('visibilitychange', trkSync);
 window.addEventListener('pagehide', trkFlush);
+document.addEventListener('visibilitychange', () => { if (document.hidden) trkFlush(); });
+/* 파일 저장: 웹은 내려받기, APK 는 공유 창 (드라이브·내 파일·카톡 나에게 등으로 보관) */
+async function saveFile(name, text, type) {
+  if (APP && FSYS && SHARE) {
+    try {
+      const w = await FSYS.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
+      await SHARE.share({ title: name, files: [w.uri], dialogTitle: name + ' 저장할 곳 고르기' });
+    } catch (e) { if (!/cancel/i.test(String(e && e.message))) toast('파일을 저장하지 못했어요', 'err'); }
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
 /* ③ GPS 기록 앱의 GPX 파일 읽기 */
 async function importGpx(files) {
   let pts = [];
@@ -458,11 +489,12 @@ async function roadPath(a, b) {
 async function routeLines(r, map, keep, alive = () => true) {
   const k = Object.keys(S.days).find(d => S.days[d].rounds.includes(r)); if (!k) return;
   const t0 = (r.leftAt || r.startedAt) - 60000, t1 = (r.closedAt || Date.now()) + 60000;
-  const tr = ((await IDB.get('trk:' + k).catch(() => null)) || []).filter(p => p[0] >= t0 && p[0] <= t1);
+  const tr = ((await IDB.get('trk:' + k).catch(() => null)) || []).concat(trkBuf).filter(p => p[0] >= t0 && p[0] <= t1).sort((a, b) => a[0] - b[0]);
   if (!alive()) return;
-  let seg = [];
-  const flush = () => { if (seg.length > 1) keep(new naver.maps.Polyline({ map, path: seg.map(p => LL(p[1], p[2])), strokeWeight: 5, strokeColor: '#2563EB', strokeOpacity: .85 })); seg = []; };
-  tr.forEach((p, i) => { if (i && p[0] - tr[i - 1][0] > 240000) flush(); seg.push(p); }); flush();
+  let seg = [], last = null;
+  const flush = (end) => { if (seg.length > 1 || (end && r === curRound())) { last = new naver.maps.Polyline({ map, path: seg.map(p => LL(p[1], p[2])), strokeWeight: 5, strokeColor: '#2563EB', strokeOpacity: .85 }); keep(last); } seg = []; };
+  tr.forEach((p, i) => { if (i && p[0] - tr[i - 1][0] > 240000) flush(); seg.push(p); }); flush(true);
+  if (r === curRound() && last) trkLive = last;   /* 새 위치가 오면 이 선 끝에 이어 붙인다 */
   const sp = startPt(r);
   const seq = (sp ? [{ lat: sp.lat, lng: sp.lng, t: r.leftAt || r.startedAt, d: r.leftAt || r.startedAt }] : [])
     .concat(r.stops.filter(s => s.lat != null).map(s => ({ lat: s.lat, lng: s.lng, t: s.arriveAt, d: s.departAt || s.arriveAt })));
@@ -1054,16 +1086,32 @@ async function takeShared() {
   history.replaceState(history.state, '', location.pathname);     /* 새로고침해도 두 번 안 읽게 주소에서 뺀다 */
   if (!('caches' in window)) return;
   const cache = await caches.open('dongseon-share'), keys = await cache.keys();
-  const files = [], texts = [], gpx = [];
+  const blobs = [], texts = [];
   for (const k of keys) {
     const res = await cache.match(k);
     if (/\/shared\/text$/.test(k.url)) texts.push(await res.text());
-    else {
-      const b = await res.blob(), name = decodeURIComponent(res.headers.get('X-Name') || '');
-      if (/^image\//.test(b.type) && !/\.gpx$/i.test(name)) files.push(new File([b], name || 'shared.jpg', { type: b.type }));
-      else if (/<gpx[\s>]/.test(await b.slice(0, 4000).text())) gpx.push(new File([b], name || 'track.gpx'));   /* GPS 기록 앱에서 공유한 길 */
-    }
+    else blobs.push({ b: await res.blob(), name: decodeURIComponent(res.headers.get('X-Name') || '') });
     await cache.delete(k);
+  }
+  return takeIncoming(blobs, texts);
+}
+/* APK: 다른 앱에서 [공유 → 동선기록] 으로 온 것 */
+async function takeNative() {
+  if (!SHARE_IN) return;
+  let r; try { r = await SHARE_IN.take(); } catch (e) { return; }
+  const blobs = [], texts = [];
+  (r.items || []).forEach(o => {
+    if (o.kind === 'text') { texts.push(o.text); return; }
+    const bin = atob(o.data), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    blobs.push({ b: new Blob([u], { type: o.type || '' }), name: o.name || '' });
+  });
+  if (blobs.length || texts.length) takeIncoming(blobs, texts);
+}
+async function takeIncoming(blobs, texts) {
+  const files = [], gpx = [];
+  for (const { b, name } of blobs) {
+    if (/^image\//.test(b.type) && !/\.gpx$/i.test(name)) files.push(new File([b], name || 'shared.jpg', { type: b.type }));
+    else if (/<gpx[\s>]/.test(await b.slice(0, 4000).text())) gpx.push(new File([b], name || 'track.gpx'));   /* GPS 기록 앱에서 공유한 길 */
   }
   if (gpx.length) {   /* 길 파일만 왔으면 회차는 열지 않고 저장 후 그 날 기록 화면으로 */
     const ds = await importGpx(gpx);
@@ -1991,7 +2039,7 @@ function dayReport(d) {
 }
 
 /* ═════════ CSV (주소 하나당 한 줄) ═════════ */
-function exportCSV(dayKeys) {
+async function exportCSV(dayKeys) {
   const head = ['날짜', '회차', '정차번호', '도착', '도보출발', '배달완료', '차출발', '위도', '경도', 'GPS오차m', '배송주소', '동호수', '메모', '자동마감'];
   const rows = [head];
   dayKeys.forEach(k => (S.days[k] ? S.days[k].rounds : []).forEach(r => {
@@ -2005,9 +2053,7 @@ function exportCSV(dayKeys) {
   }); }));
   const csv = '﻿' + rows.map(r => r.map(v => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\r\n');
   const name = '동선기록_' + (dayKeys.length === 1 ? dayKeys[0] : dayKeys[0] + '~' + dayKeys[dayKeys.length - 1]) + '.csv';
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  await saveFile(name, csv, 'text/csv;charset=utf-8');
   toast(name + ' 저장 (' + (rows.length - 1) + '줄)');
 }
 
@@ -2077,8 +2123,7 @@ function openSettings() {
   };
   $('sBk').onclick = async () => {
     const TRK = {}; try { for (const k of await IDB.keys()) if (String(k).startsWith('trk:')) TRK[k] = await IDB.get(k); } catch (e) {}
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ S, MEM, TRK, at: Date.now() })], { type: 'application/json' }));
-    const a = document.createElement('a'); a.href = url; a.download = '동선기록_백업_' + dayKey() + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+    await saveFile('동선기록_백업_' + dayKey() + '.json', JSON.stringify({ S, MEM, TRK, at: Date.now() }), 'application/json');
   };
   $('sRs').onclick = () => $('sRf').click();
   $('sRf').onchange = async e => {
@@ -2173,8 +2218,9 @@ saveCfg();
 render();
 const r0 = curRound(); if (r0) { reSame(r0); geocodeAll(r0); }
 /* 공유 받기용 서비스 워커 (화면 파일은 저장하지 않음) */
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+if ('serviceWorker' in navigator && !APP) navigator.serviceWorker.register('./sw.js').catch(() => {});
 takeShared();
+if (APP) { takeNative(); SHARE_IN.addListener('shared', takeNative); }
 </script>
 </body>
 </html>
