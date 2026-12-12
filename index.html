@@ -92,6 +92,17 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 .li.fail .s{color:var(--red)}
 .mini{min-height:44px;padding:6px 10px;border-radius:10px;border:1.5px solid var(--line);background:#fff;font-size:14px;font-weight:600}
 
+/* 회차 버튼 */
+.rounds{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px}
+.rnd{min-height:64px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px}
+.rnd b{font-size:18px}
+.rnd span{font-size:13px;color:var(--sub)}
+.rnd.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.rnd.on span{color:#DBEAFE}
+.rnd.fin{background:#E2E8F0;border-style:dashed}
+.rnd.fin b{color:var(--sub)}
+.rnd.add{border-style:dashed}
+.rnd:active{transform:scale(.98)}
 .tabs{display:flex;gap:6px;margin-bottom:12px}
 .tabs button{flex:1;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);font-weight:600;font-size:15px}
 .tabs button.on{background:var(--dark);border-color:var(--dark);color:#fff}
@@ -266,36 +277,72 @@ function render() {
 }
 
 /* ── 회차 시작 전 ── */
+/* 첫 화면: 회차 버튼을 고르고 → [캡처 올리고 시작] 한 번이면 회차가 시작되고 바로 사진첩이 열린다 */
+let homeSel = null, homeTime = false;
 function renderHome() {
   const day = S.days[dayKey()];
   const done = day ? day.rounds : [];
-  const nextNo = done.length + 1;
-  const sug = CFG.rounds[nextNo - 1] || { start: '', end: '' };
+  const doneNo = new Set(done.map(r => r.no));
+  const count = Math.max(2, CFG.rounds.length, done.reduce((m, r) => Math.max(m, r.no), 0));
+  const nos = Array.from({ length: count }, (_, i) => i + 1);
+  if (!homeSel || doneNo.has(homeSel)) homeSel = nos.find(n => !doneNo.has(n)) || count + 1;
+  if (homeSel > count) nos.push(homeSel);
+  const t = CFG.rounds[homeSel - 1] || { start: '', end: '' };
+  const carry = (S.carry || []).length;
   $('main').innerHTML = `
     <div class="card">
-      <h2>${nextNo}회차 시작</h2>
-      <div class="row">
-        <div class="grow"><label class="f" for="rS">시작</label><input type="time" id="rS" value="${esc(sug.start)}"></div>
-        <div class="grow"><label class="f" for="rE">끝</label><input type="time" id="rE" value="${esc(sug.end)}"></div>
+      <h2>오늘 회차</h2>
+      <div class="rounds">${nos.map(n => { const tt = CFG.rounds[n - 1] || {}; const fin = doneNo.has(n);
+        return `<button class="rnd ${n === homeSel ? 'on' : ''} ${fin ? 'fin' : ''}" data-rn="${n}" ${fin ? 'aria-disabled="true"' : ''} aria-pressed="${n === homeSel}">
+          <b>${n}회차</b><span>${fin ? '끝남' : (tt.start ? esc(tt.start) + '~' + esc(tt.end) : '시간 없음')}</span></button>`; }).join('')}
+        <button class="rnd add" id="rAdd"><b>+</b><span>회차 추가</span></button>
       </div>
-      <p class="help">회차 시간은 설정에 기억돼서 다음에도 그대로 나와요.</p>
+      <div class="row" style="margin-top:10px">
+        <span class="grow muted">${homeSel}회차 시간 ${t.start ? esc(t.start) + '~' + esc(t.end) : '(없음)'}</span>
+        <button class="mini" id="rTime" aria-expanded="${homeTime}">${homeTime ? '닫기' : '시간 바꾸기'}</button>
+      </div>
+      ${homeTime ? `<div class="row">
+        <div class="grow"><label class="f" for="rS">시작</label><input type="time" id="rS" value="${esc(t.start)}"></div>
+        <div class="grow"><label class="f" for="rE">끝</label><input type="time" id="rE" value="${esc(t.end)}"></div>
+      </div><p class="help">바꾼 시간은 기억돼서 다음에도 그대로 나와요.</p>` : ''}
+      ${carry ? `<div class="note">앞 회차에서 넘긴 주소 ${carry}건이 같이 들어가요.</div>` : ''}
     </div>
     ${done.length ? `<div class="card"><h2>오늘 한 회차</h2>${done.map(r => `<div class="li"><div class="grow"><div class="a">${r.no}회차 · ${esc(r.start)}~${esc(r.end)}</div><div class="s">정차 ${r.stops.length} · 배송 ${r.addresses.filter(a => a.done).length}건${r.closedAt ? ' · ' + hm(r.closedAt) + ' 마감' : ''}</div></div></div>`).join('')}</div>` : ''}`;
-  $('dock').innerHTML = `<button class="big blue" id="goRound">${IC.flag}<span>${nextNo}회차 시작</span></button>`;
-  $('goRound').onclick = () => {
-    const st = $('rS').value, en = $('rE').value;
-    const k = dayKey();
-    S.days[k] = S.days[k] || { rounds: [] };
-    const r = { id: uid(), no: S.days[k].rounds.length + 1, start: st, end: en, startedAt: Date.now(), addresses: [], stops: [] };
-    S.days[k].rounds.push(r);
-    S.cur = { date: k, roundId: r.id };
-    CFG.rounds[r.no - 1] = { start: st, end: en }; saveCfg();
-    /* 앞 회차에서 넘겨 둔 주소 */
-    const carry = S.carry || []; S.carry = [];
-    carry.forEach(a => r.addresses.push(Object.assign({}, a, { id: uid(), done: false, doneAt: null, stopId: null })));
-    save(); reviewOpen = true; render(); buzz();
-    if (carry.length) toast('앞 회차 주소 ' + carry.length + '건을 넣었어요');
-  };
+  document.querySelectorAll('[data-rn]').forEach(b => b.onclick = () => {
+    const n = +b.dataset.rn;
+    if (doneNo.has(n)) return toast(n + '회차는 이미 끝났어요');
+    homeSel = n; render();
+  });
+  $('rAdd').onclick = () => { const n = count + 1; CFG.rounds[n - 1] = CFG.rounds[n - 1] || { start: '', end: '' }; saveCfg(); homeSel = n; homeTime = true; render(); };
+  $('rTime').onclick = () => { homeTime = !homeTime; render(); };
+  const keepTime = () => { if ($('rS')) { CFG.rounds[homeSel - 1] = { start: $('rS').value, end: $('rE').value }; saveCfg(); } };
+  if ($('rS')) { $('rS').onchange = keepTime; $('rE').onchange = keepTime; }
+  $('dock').innerHTML = `<button class="big blue" id="goCap">${IC.up}<span>캡처 올리고 시작<small>${homeSel}회차 · 사진첩이 열려요</small></span></button>
+    <div class="dock2"><button class="btn" id="goPaste">글자 붙여넣고 시작</button><button class="btn" id="goPlain">주소 없이 시작</button></div>`;
+  $('goCap').onclick = () => { keepTime(); if (!aiKeyOk()) return; pendingStart = homeSel; $('fileIn').click(); };
+  $('goPaste').onclick = () => { keepTime(); startRound(homeSel); openPaste(); };
+  $('goPlain').onclick = () => { keepTime(); startRound(homeSel); };
+}
+let pendingStart = null;   /* 캡처를 고르면 그때 회차를 시작한다 (사진첩에서 취소하면 시작 안 함) */
+function aiKeyOk() {
+  const k = CFG.ai === 'gpt' ? CFG.gptKey : CFG.gemKey;
+  if (k) return true;
+  toast((CFG.ai === 'gpt' ? 'GPT' : '제미나이') + ' 키가 없어요 — 설정에서 넣어 주세요', 'err'); openSettings(); return false;
+}
+function startRound(no) {
+  const k = dayKey();
+  S.days[k] = S.days[k] || { rounds: [] };
+  const t = CFG.rounds[no - 1] || { start: '', end: '' };
+  const r = { id: uid(), no, start: t.start, end: t.end, startedAt: Date.now(), addresses: [], stops: [] };
+  S.days[k].rounds.push(r);
+  S.cur = { date: k, roundId: r.id };
+  /* 앞 회차에서 넘겨 둔 주소 */
+  const carry = S.carry || []; S.carry = [];
+  carry.forEach(a => r.addresses.push(Object.assign({}, a, { id: uid(), done: false, doneAt: null, stopId: null })));
+  homeSel = null; homeTime = false;
+  save(); reviewOpen = true; render(); buzz();
+  if (carry.length) toast('앞 회차 주소 ' + carry.length + '건을 넣었어요');
+  return r;
 }
 
 /* ── 운전 중: 도착 ── */
@@ -319,7 +366,7 @@ function renderDrive(r) {
     <div class="card">
       <button class="btn full warn" id="bClose">${IC.flag}${r.no}회차 마감</button>
     </div>`;
-  $('bCap').onclick = () => $('fileIn').click();
+  $('bCap').onclick = () => { if (aiKeyOk()) $('fileIn').click(); };
   $('bPaste').onclick = openPaste;
   $('bRev').onclick = () => { reviewOpen = !reviewOpen; render(); };
   $('bClose').onclick = openCloseRound;
@@ -529,9 +576,10 @@ function openPaste() {
 /* ── 캡처 → AI가 주소만 뽑기 ── */
 $('fileIn').onchange = async e => {
   const files = [...e.target.files]; e.target.value = '';
+  const ps = pendingStart; pendingStart = null;
   if (!files.length) return;
-  const k = CFG.ai === 'gpt' ? CFG.gptKey : CFG.gemKey;
-  if (!k) { toast((CFG.ai === 'gpt' ? 'GPT' : '제미나이') + ' 키가 없어요 — 설정에서 넣어 주세요', 'err'); return openSettings(); }
+  if (!aiKeyOk()) return;
+  if (!curRound() && ps) startRound(ps);
   sheet(`<h3>캡처 읽는 중</h3><p id="capMsg" class="muted">사진 ${files.length}장 준비 중…</p>
     <p class="help">받는 분 이름·전화번호는 버리고 주소만 가져와요. 가능하면 캡처할 때 가려 주세요.</p>`);
   try {
