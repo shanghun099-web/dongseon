@@ -523,7 +523,8 @@ function complexes(list) {
 /* 단지 제목: "디에이치자이개포" + 작은 글씨로 번지 */
 function complexTitle(items) {
   const a = items[0], nm = items.map(bldName).concat([knownName(baseOf(a.addr))]).filter(Boolean).sort((x, y) => x.length - y.length)[0] || '';
-  const base = [...new Set(items.map(x => baseRaw(x.addr) || x.addr))].join(' · ');
+  const bm = new Map(); items.forEach(x => { const b = baseRaw(x.addr) || x.addr, k = b.replace(/\s+/g, ''); if (!bm.has(k) || /\s/.test(b)) bm.set(k, b); });   /* 띄어쓰기만 다른 건 하나로 */
+  const base = [...bm.values()].join(' · ');
   return { big: nm || base, small: nm ? base : '' };
 }
 /* 동 소제목 아래 한 줄: 호수만 ("206호"), 없으면 동·호 글자 */
