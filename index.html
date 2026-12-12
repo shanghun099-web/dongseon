@@ -316,6 +316,7 @@ let view = 'main';      /* main | map | rec */
 let wide = 0;           /* 근처 범위 넓히기 단계 */
 let reviewOpen = false;
 function render() {
+  syncBack();
   const r = curRound(), ph = phase();
   $('tRound').textContent = r ? r.no + '회차 · ' + r.start + '~' + r.end : '동선기록';
   $('tProg').textContent = r ? (r.addresses.filter(a => a.done).length + ' / ' + r.addresses.length + '건 · 정차 ' + r.stops.length) : dayKey();
@@ -354,7 +355,8 @@ function renderHome() {
       ${homeTime ? `<div class="row">
         <div class="grow"><label class="f" for="rS">시작</label><input type="time" id="rS" value="${esc(t.start)}"></div>
         <div class="grow"><label class="f" for="rE">끝</label><input type="time" id="rE" value="${esc(t.end)}"></div>
-      </div><p class="help">바꾼 시간은 기억돼서 다음에도 그대로 나와요.</p>` : ''}
+      </div><p class="help">바꾼 시간은 기억돼서 다음에도 그대로 나와요.</p>
+      ${homeSel > 2 && homeSel === CFG.rounds.length && !doneNo.has(homeSel) ? `<button class="btn full" id="rDel" style="margin-top:8px">${homeSel}회차 빼기 (잘못 추가했을 때)</button>` : ''}` : ''}
       ${carry ? `<div class="note">앞 회차에서 넘긴 주소 ${carry}건이 같이 들어가요.</div>` : ''}
     </div>
     ${done.length ? `<div class="card"><h2>오늘 한 회차</h2>${done.map(r => `<div class="li"><div class="grow"><div class="a">${r.no}회차 · ${esc(r.start)}~${esc(r.end)}</div><div class="s">정차 ${r.stops.length} · 배송 ${r.addresses.filter(a => a.done).length}건${r.closedAt ? ' · ' + hm(r.closedAt) + ' 마감' : ''}</div></div></div>`).join('')}</div>` : ''}`;
@@ -363,8 +365,13 @@ function renderHome() {
     if (doneNo.has(n)) return toast(n + '회차는 이미 끝났어요');
     homeSel = n; render();
   });
-  $('rAdd').onclick = () => { const n = count + 1; CFG.rounds[n - 1] = CFG.rounds[n - 1] || { start: '', end: '' }; saveCfg(); homeSel = n; homeTime = true; render(); };
+  $('rAdd').onclick = () => { const n = nos[nos.length - 1] + 1; for (let i = 0; i < n; i++) CFG.rounds[i] = CFG.rounds[i] || { start: '', end: '' }; saveCfg(); homeSel = n; homeTime = true; render(); };
   $('rTime').onclick = () => { homeTime = !homeTime; render(); };
+  if ($('rDel')) $('rDel').onclick = () => {
+    CFG.rounds.length = Math.min(CFG.rounds.length, homeSel - 1);
+    while (CFG.rounds.length > 2 && !(CFG.rounds[CFG.rounds.length - 1] || {}).start) CFG.rounds.pop();   /* 뒤에 남은 빈 회차도 정리 */
+    saveCfg(); homeSel = null; homeTime = false; render(); toast('회차를 뺐어요');
+  };
   const keepTime = () => { if ($('rS')) { CFG.rounds[homeSel - 1] = { start: $('rS').value, end: $('rE').value }; saveCfg(); } };
   if ($('rS')) { $('rS').onchange = keepTime; $('rE').onchange = keepTime; }
   $('dock').innerHTML = `<button class="big blue" id="goCap">${IC.up}<span>캡처 올리고 시작<small>${homeSel}회차 · 사진첩이 열려요</small></span></button>
@@ -907,7 +914,7 @@ function drawRoute(box, rounds) {
    - 위치 고치기: 가운데 십자를 실제 자리에 맞추고 저장 (돌린 상태에서도 그대로 된다) */
 let VM = null, mvObjs = [], mvMe = null, mvPts = [], mvPickA = null, mvPickR = null, follow = false;
 function mvOpen(o) {
-  $('mv').hidden = false; document.body.style.overflow = 'hidden';
+  $('mv').hidden = false; syncBack(); document.body.style.overflow = 'hidden';
   $('mvTitle').textContent = o.title || '';
   mvPickA = o.pick || null; mvPickR = o.round || null;
   $('mvCross').hidden = $('mvPick').hidden = !mvPickA; $('mvLegend').hidden = !!mvPickA;
@@ -948,7 +955,7 @@ function mvOpen(o) {
     mvLocate(false);
   }).catch(e => { toast(e.message, 'err'); });
 }
-function mvClose() { stopInertia(); stopFly(); gest = null; $('mv').hidden = true; document.body.style.overflow = ''; mvPickA = null; }
+function mvClose() { stopInertia(); stopFly(); gest = null; $('mv').hidden = true; document.body.style.overflow = ''; mvPickA = null; syncBack(); }
 function mvResize() { const me = $('mvMap'); me.style.width = ''; me.style.height = ''; VM.setSize(new naver.maps.Size(me.offsetWidth, me.offsetHeight)); applyVScale(); }
 /* 핀 전부가 보이게 — 네이버 fitBounds 는 지도 상자가 화면보다 크고(200%) 돌아가 있어 못 쓴다. 돌려도 들어가게 대각선으로 맞춘다 */
 function mvFit(anim = true) {
@@ -1370,12 +1377,36 @@ async function loadModels(which) {
 
 /* ═════════ 아래 시트 ═════════ */
 function sheet(html) {
-  $('sheet').innerHTML = html; $('sheet').classList.add('open'); $('dim').classList.add('show');
+  $('sheet').innerHTML = html; $('sheet').classList.add('open'); $('dim').classList.add('show'); syncBack();
   /* 화면 읽기 순서를 시트로 옮긴다 (입력 칸에 바로 가면 폰 키보드가 튀어나와서 시트 자체에 둔다) */
   $('sheet').setAttribute('tabindex', '-1'); setTimeout(() => $('sheet').focus({ preventScroll: true }), 220);
 }
 document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if ($('sheet').classList.contains('open')) closeSheet(); else if (!$('mv').hidden) mvClose(); });
-function closeSheet() { $('sheet').classList.remove('open'); $('dim').classList.remove('show'); }
+function closeSheet() { $('sheet').classList.remove('open'); $('dim').classList.remove('show'); syncBack(); }
+
+/* ═════════ 폰 뒤로가기 ═════════
+   시트·큰 지도·기록 화면이 열려 있으면 뒤로가기 = 그것만 닫고 앞 화면으로.
+   아무것도 안 열린 첫 화면(운전·도보 화면 포함)에서는 뒤로가기를 막지 않는다 → 앱이 닫힌다.
+   방법: 무언가 열려 있는 동안만 "가짜 한 칸"을 방문 기록에 넣어 두고, 뒤로가기가 그 칸을 쓰면 맨 위 것을 닫는다.
+   버튼으로 닫아서 아무것도 안 남으면 그 칸을 스스로 지운다 (그래야 첫 화면에서 한 번에 닫힘). */
+var backGuard = !!(history.state && history.state.ds), backSkip = 0, backTimer = 0;
+const layerOpen = () => $('sheet').classList.contains('open') || !$('mv').hidden || view !== 'main';
+function syncBack() {
+  clearTimeout(backTimer);
+  backTimer = setTimeout(() => {   /* 닫고 바로 여는 경우(시트 → 큰 지도)를 한 번에 판단하려고 잠깐 뒤에 */
+    const want = layerOpen();
+    if (want && !backGuard) { history.pushState({ ds: 1 }, ''); backGuard = true; }
+    else if (!want && backGuard) { backGuard = false; backSkip++; history.back(); }
+  }, 0);
+}
+addEventListener('popstate', () => {
+  backGuard = false;
+  if (backSkip) { backSkip--; syncBack(); return; }
+  if ($('sheet').classList.contains('open')) closeSheet();
+  else if (!$('mv').hidden) mvClose();
+  else if (view !== 'main') { view = 'main'; render(); }
+  syncBack();
+});
 $('dim').onclick = closeSheet;
 
 /* ═════════ 위 버튼 ═════════ */
