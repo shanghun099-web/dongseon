@@ -496,12 +496,15 @@ function bundle(list) {
 }
 /* 묶음 제목: "수서아파트 121동" + 작은 글씨로 건물 주소 */
 function bundleTitle(items) {
-  const a = items[0], dg = dongOf(a), nm = items.map(bldName).find(Boolean) || '';
+  const a = items[0], dg = dongOf(a), nm = items.map(bldName).concat([knownName(baseOf(a.addr))]).filter(Boolean).sort((x, y) => x.length - y.length)[0] || '';
   const bases = [...new Set(items.map(x => baseRaw(x.addr) || x.addr))], base = bases.join(' · ');
   return { big: (nm || base) + (dg ? ' ' + dg + '동' : ''), small: nm ? base : '' };
 }
 /* 묶음 안 한 줄: 같은 건물 글자를 빼고 호수 등만 */
 function unitText(a) {
+  const all = (String(a.detail || '') + ' ' + String(a.addr || '').replace(baseRaw(a.addr), ' ')).replace(/\s+/g, ' ');
+  const m = all.match(/(\d+\s*동\s*)?(지하\s*)?\d+\s*호/) || all.match(/\d{3,4}-\d{3,4}/);
+  if (m) return m[0].trim();
   const t = (a.detail || '').trim() || (String(a.addr).replace(baseRaw(a.addr), '').replace(/서울(특별시)?|강남구/g, '').trim());
   return t || a.addr;
 }
@@ -1013,7 +1016,11 @@ function nPin(m, lat, lng, cls, txt, z = 1, cnt = '', onTap = null) {
    아파트처럼 동이 적혀 있으면 같은 주소·같은 동끼리만 묶는다 (101동과 102동은 따로).
    저장하는 기록은 그대로 "주소 하나 = 한 줄" — 묶는 건 지도에 그릴 때만 한다. */
 /* 동 번호: 동·호수 칸에 없으면 주소 글자에서도 찾는다 ("영동대로 22 803동 206호"). "일원동"처럼 숫자 없는 동은 아님 */
-const dongOf = a => ((String(a.detail || '').match(/(\d+)\s*동(?![가-힣])/) || String(a.addr || '').match(/(\d+)\s*동(?![가-힣])/) || [])[1] || '');
+const DH = /(?:^|[^\d-])(\d{3,4})-\d{3,4}(?![\d-])/;   /* "110-900" = 110동 900호 */
+const dongOf = a => {
+  const d = String(a.detail || ''), t = String(a.addr || ''), rest = t.replace(baseRaw(t), ' ');
+  return ((d.match(/(\d+)\s*동(?![가-힣])/) || t.match(/(\d+)\s*동(?![가-힣])/) || d.match(DH) || rest.match(DH) || [])[1] || '');
+};
 /* 건물 주소 뼈대: "서울특별시 강남구 영동대로 22 디에이치 자이 개포" 와 "영동대로 22" 를 같은 건물로 본다 */
 function baseRaw(addr) {
   const t = String(addr || '');
@@ -1041,8 +1048,22 @@ function bldName(a) {
   let t = (String(a.addr || '') + ' ' + String(a.detail || '')).replace(/서울(특별시)?|강남구/g, ' ');
   const b = baseRaw(a.addr); if (b) t = t.replace(b, ' ');
   t = t.replace(/\((일원|개포|수서|대치|자곡|세곡)동[^)]*\)/g, ' ').replace(/[(),]/g, ' ')
-    .replace(/(지하)?\s*\d+\s*(동|호|층)(?![가-힣])/g, ' ').replace(/지하층?|다세대주택|단독주택|\d+(-\d+)?/g, ' ').replace(/\s+/g, ' ').trim();
+    .replace(/(지하)?\s*\d+\s*(동|호|층)(?![가-힣])/g, ' ').replace(/지하층?|다세대주택|단독주택/g, ' ').replace(/(^|\s)\d+(-\d+)?(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
   return t.length >= 2 ? t : '';
+}
+/* 이 건물의 단지 이름을 다른 주소·기억에서 배운다 ("영동대로 22 803동" → 디에이치 자이 개포) */
+function knownName(base) {
+  const names = [];
+  Object.values(S.days).forEach(d => d.rounds.forEach(r => r.addresses.forEach(a => { if (baseOf(a.addr) === base) { const n = bldName(a); if (n) names.push(n); } })));
+  if (names.length) return names.sort((x, y) => x.length - y.length)[0];
+  const m = Object.keys(MEM).find(k => k.startsWith('d:' + base + '|') && MEM[k].found);
+  return m ? MEM[m].found.replace(/\s*\d+동.*$/, '').trim() : '';
+}
+/* 동 위치 찾을 때 쓸 단지 이름들 */
+function dongNames(a) {
+  const base = baseOf(a.addr), m = Object.keys(MEM).find(k => k.startsWith('d:' + base + '|') && MEM[k].found);
+  const kn = m ? MEM[m].found.replace(/\s*\d+동.*$/, '').trim() : '';
+  return [...new Set([a.bname, bldName(a), knownName(base), kn].filter(Boolean).flatMap(n => [n, n.replace(/\s+/g, '')]))];
 }
 function groupsOf(r) {
   const m = new Map();
@@ -1099,7 +1120,7 @@ function searchOne(text) {
 const kw = (q, o) => new Promise(res => places.keywordSearch(q, (r, s) => res(s === kakao.maps.services.Status.OK ? r : []), o || {}));
 /* 아파트 동 위치: "단지이름 121동" 으로 카카오 장소를 찾는다. 단지 점에서 1.2km 안, 이름에 그 동 번호가 있는 것만 */
 async function dongPos(a, dg) {
-  const names = [...new Set([a.bname, bldName(a)].filter(Boolean).flatMap(n => [n, n.replace(/\s+/g, '')]))];
+  const names = dongNames(a);
   const near = a.lat != null ? { location: new kakao.maps.LatLng(a.lat, a.lng), radius: 2000 } : {};
   const re = new RegExp('(^|[^0-9])' + dg + '동');
   for (const n of names) {
@@ -1113,7 +1134,8 @@ async function geocodeAll(r) {
   if (geoBusy) return; geoBusy = true;
   try {
     /* 새 주소 + 아직 동 위치를 안 찾아본 아파트 주소 */
-    const todo = r.addresses.filter(a => a.status === 'wait' || (a.status === 'ok' && !a.fixed && !a.dongTry && dongOf(a)));
+    const again = a => a.status === 'ok' && !a.fixed && a.dongTry && dongOf(a) && !/\d+동/.test(a.found || '') && a.dongNm !== dongNames(a).join('|');
+    const todo = r.addresses.filter(a => a.status === 'wait' || (a.status === 'ok' && !a.fixed && !a.dongTry && dongOf(a)) || again(a));
     if (!todo.length) return;
     try { await kakao_(); } catch (e) { todo.forEach(a => { if (a.status === 'wait') { a.status = 'fail'; a.found = ''; } }); save(); render(); toast('주소 위치를 못 찾았어요 — 설정에서 카카오 키를 확인해 주세요', 'err'); return; }
     for (const a of todo) {
@@ -1125,7 +1147,7 @@ async function geocodeAll(r) {
         else { const se = sameOf(a.addr); if (se) a.sameTo = se.to; const g = await searchOne(geoText(a.addr)); if (g) Object.assign(a, g, { status: 'ok' }); else a.status = 'fail'; }
       }
       if (dg && a.status === 'ok' && !a.fixed) {
-        a.dongTry = true;
+        a.dongTry = true; a.dongNm = dongNames(a).join('|');
         const p = await dongPos(a, dg);
         if (p) { Object.assign(a, p); MEM[dk] = { lat: p.lat, lng: p.lng, found: p.found, auto: true, at: Date.now() }; saveMem(); }
       }
