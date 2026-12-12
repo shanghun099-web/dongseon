@@ -259,7 +259,7 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
     <button class="mvb" id="mvFitB" aria-label="핀 전체 보기"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <button class="mvb" id="mvMeB" aria-label="내 위치로"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   </div>
-  <div id="mvLegend">주황 핀 = 남은 주소 · 초록 = 다 배달 · 검은 네모 = 정차 순서<br>두 손가락: 벌리면 확대 · 비틀면 회전 · 두 번 탭: 확대</div>
+  <div id="mvLegend">주황 핀 = 남은 주소 · 초록 = 다 배달 · 검은 네모 = 정차 순서<br>파란 실선 = 실제 간 길 · 회색 점선 = 도로로 추정한 길<br>두 손가락: 벌리면 확대 · 비틀면 회전 · 두 번 탭: 확대</div>
   <div id="mvPick" hidden>
     <p>지도를 움직여 빨간 십자를 실제 배달하는 건물에 맞추세요</p>
     <div class="btns"><button class="btn" id="mvCancel">취소</button><button class="btn pri" id="mvSave">이 자리로 저장</button></div>
@@ -379,8 +379,105 @@ const IC = {
 let view = 'main';      /* main | map | rec */
 let wide = 0;           /* 이번 정차에서 고른 근처 반경(m). 0 = 설정값, 99999 = 전체 */
 let reviewOpen = false;
+/* ═════════ 실제 간 길 ═════════
+   길 점들은 양이 많아서 localStorage 대신 IndexedDB('dongseon' → kv) 에 날짜별로 둔다.
+   'trk:2026-12-13' = [[시각ms, 위도, 경도], …]   ·   'road:위도,경도>위도,경도' = 도로 추정 길 (한 번 찾으면 기억) */
+const IDB = (() => {
+  let p;
+  const db = () => p || (p = new Promise((res, rej) => { const q = indexedDB.open('dongseon', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }));
+  const tx = (mode, f) => db().then(d => new Promise((res, rej) => { const t = d.transaction('kv', mode), q = f(t.objectStore('kv')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }));
+  return { get: k => tx('readonly', s => s.get(k)), set: (k, v) => tx('readwrite', s => s.put(v, k)), del: k => tx('readwrite', s => s.delete(k)), keys: () => tx('readonly', s => s.getAllKeys()) };
+})();
+const r5 = x => Math.round(x * 1e5) / 1e5;
+/* 점 줄이기: 20m 넘게 움직였거나 60초 지난 점만 남긴다 */
+function thin(pts) {
+  const out = [];
+  pts.forEach(p => { const q = out[out.length - 1]; if (!q || p[0] - q[0] >= 60000 || dist({ lat: q[1], lng: q[2] }, { lat: p[1], lng: p[2] }) >= 20) out.push(p); });
+  return out;
+}
+/* 날짜별로 합쳐 저장 (시각 순, 1초 안에 겹치는 점은 하나) */
+async function addTrack(pts) {
+  const by = {};
+  pts.forEach(p => { (by[dayKey(p[0])] = by[dayKey(p[0])] || []).push(p); });
+  for (const k of Object.keys(by)) {
+    const old = (await IDB.get('trk:' + k)) || [];
+    const all = old.concat(by[k]).sort((a, b) => a[0] - b[0]).filter((p, i, a) => !i || p[0] - a[i - 1][0] >= 1000);   /* 같은 파일을 두 번 올려도 겹치지 않게 */
+    await IDB.set('trk:' + k, thin(all));
+  }
+  return Object.keys(by);
+}
+/* ① 앱이 화면에 떠 있는 동안 길 저장 (회차 중일 때만). 화면이 꺼지거나 다른 앱이 앞에 오면 폰이 위치를 안 줘서 끊긴다 */
+let trkWatch = null, trkBuf = [], trkLast = null, trkTimer = null;
+function trkFlush() { if (!trkBuf.length) return; const b = trkBuf; trkBuf = []; addTrack(b).catch(() => {}); }
+function trkSync() {
+  const want = !!curRound() && document.visibilityState === 'visible' && 'geolocation' in navigator;
+  if (want && trkWatch == null) {
+    trkWatch = navigator.geolocation.watchPosition(p => {
+      const c = p.coords, t = Date.now();
+      if (c.accuracy > 60) return;
+      if (trkLast && t - trkLast[0] < 60000 && dist({ lat: trkLast[1], lng: trkLast[2] }, { lat: c.latitude, lng: c.longitude }) < 20) return;
+      trkLast = [t, r5(c.latitude), r5(c.longitude)]; trkBuf.push(trkLast);
+      if (trkBuf.length >= 20) trkFlush();
+    }, () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+    trkTimer = setInterval(trkFlush, 30000);
+  } else if (!want && trkWatch != null) {
+    navigator.geolocation.clearWatch(trkWatch); trkWatch = null; clearInterval(trkTimer); trkFlush();
+  }
+}
+document.addEventListener('visibilitychange', trkSync);
+window.addEventListener('pagehide', trkFlush);
+/* ③ GPS 기록 앱의 GPX 파일 읽기 */
+async function importGpx(files) {
+  let pts = [];
+  for (const f of files) {
+    const x = new DOMParser().parseFromString(await f.text(), 'application/xml');
+    x.querySelectorAll('trkpt, rtept').forEach(e => {
+      const t = Date.parse((e.querySelector('time') || {}).textContent || ''), lat = +e.getAttribute('lat'), lng = +e.getAttribute('lon');
+      if (t && lat && lng) pts.push([t, r5(lat), r5(lng)]);
+    });
+  }
+  if (!pts.length) { toast('길 점을 못 찾았어요 — GPX 파일이 맞는지 봐 주세요', 'err'); return []; }
+  pts.sort((a, b) => a[0] - b[0]);
+  const days = await addTrack(thin(pts));
+  toast('실제 길 ' + days.join(', ') + ' 저장 (' + hm(pts[0][0]) + '~' + hm(pts[pts.length - 1][0]) + ')');
+  return days;
+}
+/* ② 도로를 따라 추정한 길 (공개 길찾기 OSRM). 한 번 찾은 건 기억해 다시 묻지 않는다 */
+async function roadPath(a, b) {
+  const k = 'road:' + r5(a.lat) + ',' + r5(a.lng) + '>' + r5(b.lat) + ',' + r5(b.lng);
+  const hit = await IDB.get(k).catch(() => null); if (hit) return hit;
+  try {
+    const u = `https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=simplified&geometries=geojson`;
+    const j = await (await fetch(u)).json();
+    const c = j.code === 'Ok' && j.routes[0].geometry.coordinates.map(([x, y]) => [r5(y), r5(x)]);
+    if (c && c.length > 1) { IDB.set(k, c).catch(() => {}); return c; }
+  } catch (e) {}
+  return null;
+}
+/* 한 회차의 선 그리기: 실제 길 = 파란 실선, 실제 길이 없는 구간 = 도로 추정 회색 점선 (추정도 안 되면 직선 점선) */
+async function routeLines(r, map, keep, alive = () => true) {
+  const k = Object.keys(S.days).find(d => S.days[d].rounds.includes(r)); if (!k) return;
+  const t0 = (r.leftAt || r.startedAt) - 60000, t1 = (r.closedAt || Date.now()) + 60000;
+  const tr = ((await IDB.get('trk:' + k).catch(() => null)) || []).filter(p => p[0] >= t0 && p[0] <= t1);
+  if (!alive()) return;
+  let seg = [];
+  const flush = () => { if (seg.length > 1) keep(new naver.maps.Polyline({ map, path: seg.map(p => LL(p[1], p[2])), strokeWeight: 5, strokeColor: '#2563EB', strokeOpacity: .85 })); seg = []; };
+  tr.forEach((p, i) => { if (i && p[0] - tr[i - 1][0] > 240000) flush(); seg.push(p); }); flush();
+  const sp = startPt(r);
+  const seq = (sp ? [{ lat: sp.lat, lng: sp.lng, t: r.leftAt || r.startedAt, d: r.leftAt || r.startedAt }] : [])
+    .concat(r.stops.filter(s => s.lat != null).map(s => ({ lat: s.lat, lng: s.lng, t: s.arriveAt, d: s.departAt || s.arriveAt })));
+  for (let i = 0; i + 1 < seq.length; i++) {
+    const a = seq[i], b = seq[i + 1];
+    if (tr.filter(p => p[0] >= a.d && p[0] <= b.t).length >= 3) continue;     /* 이 구간은 실제 길이 있음 */
+    if (dist(a, b) < 30) continue;
+    const c = (await roadPath(a, b)) || [[a.lat, a.lng], [b.lat, b.lng]];
+    if (!alive()) return;
+    keep(new naver.maps.Polyline({ map, path: c.map(([y, x]) => LL(y, x)), strokeWeight: 4, strokeColor: '#475569', strokeOpacity: .75, strokeStyle: 'shortdash' }));
+  }
+}
+
 function render() {
-  syncBack();
+  syncBack(); trkSync();
   const r = curRound(), ph = phase();
   $('tRound').textContent = r ? r.no + '회차 · ' + (r.start ? r.start + '~' + (r.end || '') : '출발 전') : '동선기록';
   $('tProg').textContent = r ? (r.addresses.filter(a => a.done).length + ' / ' + r.addresses.length + '건 · 정차 ' + r.stops.length) : dayKey();
@@ -1403,9 +1500,9 @@ function drawRoute(box, rounds) {
         nPin(m, h.lat, h.lng, left ? '' : 'done', String(g.no), left ? 2 : 1, cnt, () => openGroup(r, g));
         pts.push(LL(h.lat, h.lng));
       });
-      const sp = startPt(r), path = (sp ? [sp] : []).concat(r.stops.filter(s => s.lat != null)).map(s => LL(s.lat, s.lng));
+      const sp = startPt(r);
       if (sp) add(sp.lat, sp.lng, 'stop', '출발', 3);
-      if (path.length > 1) new naver.maps.Polyline({ map: m, path, strokeWeight: 4, strokeColor: '#0F172A', strokeOpacity: .7 });
+      routeLines(r, m, () => {});
       r.stops.forEach(s => { if (s.lat != null) add(s.lat, s.lng, 'stop', 'P' + s.no, 3); });
     });
     if (pts.length === 1) m.setCenter(pts[0]);
@@ -1427,6 +1524,7 @@ function drawRoute(box, rounds) {
    - 돌린 각도는 왼쪽 위 배지에 보이고, 누르면 북쪽으로 돌아온다
    - 위치 고치기: 가운데 십자를 실제 자리에 맞추고 저장 (돌린 상태에서도 그대로 된다) */
 let VM = null, mvObjs = [], mvMe = null, mvPts = [], mvPickA = null, mvPickR = null, follow = false;
+let mvGen = 0;   /* 지도를 다시 그리면 늦게 도착한 선은 버린다 */
 function mvOpen(o) {
   $('mv').hidden = false; syncBack(); document.body.style.overflow = 'hidden';
   $('mvTitle').textContent = o.title || '';
@@ -1448,7 +1546,7 @@ function mvOpen(o) {
       }
     }
     mapAngle = 0; vScale = 1; applyMapRotation(); mvResize();
-    mvObjs.forEach(x => x.setMap(null)); mvObjs = []; mvPts = [];
+    mvObjs.forEach(x => x.setMap(null)); mvObjs = []; mvPts = []; mvGen++;
     (o.rounds || []).forEach(r => {
       groupsOf(r).forEach(g => {
         const h = g.items[0], n = g.items.length, left = g.items.filter(a => !a.done).length;
@@ -1456,9 +1554,9 @@ function mvOpen(o) {
         mvObjs.push(nPin(VM, h.lat, h.lng, left ? '' : 'done', String(g.no), left ? 2 : 1, cnt, () => openGroup(r, g)));
         mvPts.push({ lat: h.lat, lng: h.lng });
       });
-      const sp = startPt(r), path = (sp ? [sp] : []).concat(r.stops.filter(s => s.lat != null)).map(s => LL(s.lat, s.lng));
+      const sp = startPt(r);
       if (sp) { mvObjs.push(nPin(VM, sp.lat, sp.lng, 'stop', '출발', 3)); mvPts.push({ lat: sp.lat, lng: sp.lng }); }
-      if (path.length > 1) mvObjs.push(new naver.maps.Polyline({ map: VM, path, strokeWeight: 4, strokeColor: '#0F172A', strokeOpacity: .7 }));
+      const gen = mvGen; routeLines(r, VM, o => mvObjs.push(o), () => gen === mvGen);
       r.stops.forEach(s => { if (s.lat != null) { mvObjs.push(nPin(VM, s.lat, s.lng, 'stop', 'P' + s.no, 3)); mvPts.push({ lat: s.lat, lng: s.lng }); } });
     });
     pinsUpright();
@@ -1780,7 +1878,13 @@ function renderRec() {
       <select id="rDay">${days.map(k => `<option ${k === recDay ? 'selected' : ''}>${k}</option>`).join('')}</select>
       <div class="btns"><button class="btn" id="cDay">${IC.down}이 날 CSV</button><button class="btn" id="cAll">${IC.down}전체 CSV</button></div></div>
     <div id="mapbox" style="height:38vh">지도 불러오는 중…</div>
+    <p class="help" style="margin:6px 0 0">파란 실선 = 실제 간 길 · 회색 점선 = 실제 길이 없어 도로로 추정한 길</p>
     <button class="btn full" id="rBig" style="margin-top:8px">지도 크게 보기 (확대·회전)</button>
+    <div class="card" style="margin-top:12px"><h2>실제 간 길</h2>
+      <p class="muted" id="trkInfo" style="margin:0">확인 중…</p>
+      <button class="btn full" id="gpxBtn" style="margin-top:10px">${IC.up}GPS 기록 앱 파일(GPX) 올리기</button>
+      <input type="file" id="gpxIn" accept=".gpx,application/gpx+xml,application/xml,text/xml" multiple hidden>
+      <p class="help">동선기록이 화면에 떠 있는 동안은 저절로 저장돼요. 배송앱을 볼 때·화면이 꺼졌을 때의 길은 GPS 기록 앱 파일로 채워요.</p></div>
     ${dayReport(d)}
     <div class="card" style="margin-top:12px"><h2>정차 ${stops.length}번</h2>
       ${stops.map(({ r, s }) => { const n = r.addresses.filter(a => a.stopId === s.id).length; return `<div class="li"><div class="grow">
@@ -1793,6 +1897,9 @@ function renderRec() {
       <button class="mini" data-rd="${r.id}" style="color:var(--red)">지우기</button></div>`).join('')}
       <p class="help">잘못 시작한 회차·시험 기록을 지울 때 써요. 지운 직후에는 알림에서 되돌릴 수 있어요.</p></div>`;
   $('mBack').onclick = () => { view = 'main'; render(); };
+  IDB.get('trk:' + recDay).then(t => { if ($('trkInfo')) $('trkInfo').textContent = t && t.length ? `이 날 길 점 ${t.length}개 · ${hm(t[0][0])}~${hm(t[t.length - 1][0])}` : '이 날 저장된 실제 길이 없어요.'; }).catch(() => {});
+  $('gpxBtn').onclick = () => $('gpxIn').click();
+  $('gpxIn').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return; const ds = await importGpx(fs); if (ds.length) { if (ds.includes(recDay) || !S.days[ds[0]]) render(); else { recDay = ds[0]; render(); } } };
   document.querySelectorAll('[data-se]').forEach(b => b.onclick = () => { const [rid, sid] = b.dataset.se.split('|'); const r = d.rounds.find(x => x.id === rid); openStopEdit(r, r && r.stops.find(x => x.id === sid)); });
   document.querySelectorAll('[data-rd]').forEach(b => b.onclick = () => {
     const r = d.rounds.find(x => x.id === b.dataset.rd); if (!r) return;
@@ -1941,8 +2048,9 @@ function openSettings() {
   $('sDelAll').onclick = () => {
     const ks = Object.keys(S.days), c = cnt(ks);
     if (!ks.length) return toast('지울 기록이 없어요');
-    if (!confirm(`모든 기록을 지울까요?\n${ks.length}일 · 회차 ${c.r}개 · 주소 ${c.a}건 · 정차 ${c.s}번\n\n먼저 [백업 파일]을 받아 두기를 권해요.`)) return;
+    if (!confirm(`모든 기록을 지울까요?\n${ks.length}일 · 회차 ${c.r}개 · 주소 ${c.a}건 · 정차 ${c.s}번\n\n실제 간 길 기록도 지워지고, 그건 되돌릴 수 없어요.\n먼저 [백업 파일]을 받아 두기를 권해요.`)) return;
     snap(); S.days = {}; S.cur = null; S.carry = [];
+    IDB.keys().then(ks => ks.filter(k => String(k).startsWith('trk:')).forEach(k => IDB.del(k))).catch(() => {});   /* 실제 길 점도 지움 (되돌리기로는 안 돌아옴) */
     save(); closeSheet(); view = 'main'; homeSel = null; render(); toast('모든 기록을 지웠어요', '', undo);
   };
   $('sGl').onclick = () => loadModels('gpt');
@@ -1958,8 +2066,9 @@ function openSettings() {
     saveCfg(); closeSheet(); toast('설정을 저장했어요');
     if (oldK !== CFG.kakaoKey + '|' + CFG.naverKey) location.reload(); else render();
   };
-  $('sBk').onclick = () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ S, MEM, at: Date.now() })], { type: 'application/json' }));
+  $('sBk').onclick = async () => {
+    const TRK = {}; try { for (const k of await IDB.keys()) if (String(k).startsWith('trk:')) TRK[k] = await IDB.get(k); } catch (e) {}
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ S, MEM, TRK, at: Date.now() })], { type: 'application/json' }));
     const a = document.createElement('a'); a.href = url; a.download = '동선기록_백업_' + dayKey() + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
   $('sRs').onclick = () => $('sRf').click();
@@ -1967,7 +2076,9 @@ function openSettings() {
     const f = e.target.files[0]; if (!f) return;
     try { const j = JSON.parse(await f.text()); if (!j.S || !j.S.days) throw 0;
       if (!confirm('지금 기록을 백업 파일 내용으로 바꿀까요?')) return;
-      S = j.S; MEM = j.MEM || {}; save(); saveMem(); closeSheet(); render(); toast('백업을 불러왔어요');
+      S = j.S; MEM = j.MEM || {}; save(); saveMem();
+      if (j.TRK) for (const k of Object.keys(j.TRK)) await IDB.set(k, j.TRK[k]).catch(() => {});
+      closeSheet(); render(); toast('백업을 불러왔어요');
     } catch (err) { toast('백업 파일이 아니에요', 'err'); }
   };
 }
