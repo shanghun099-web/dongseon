@@ -117,6 +117,37 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 .err{background:var(--red-bg);color:#7F1D1D}
 
 /* 지도 */
+/* 지도 크게 보기: 화면 전체. 손가락 조작은 앱이 직접 받는다 (말핀 factory1 과 같은 방식) */
+#mv{position:fixed;inset:0;z-index:350;background:#E2E8F0;overflow:hidden;touch-action:none}
+#mv[hidden]{display:none}
+#mvWrap{position:absolute;left:50%;top:50%;width:100%;height:100%;transform:translate(-50%,-50%) rotate(0deg);transform-origin:center;transition:transform .22s cubic-bezier(.4,0,.2,1)}
+#mvWrap.dragging{transition:none}
+#mvMap{position:absolute !important;left:-50%;top:-50%;width:200%;height:200%;touch-action:none;will-change:transform}
+#mvMap *{touch-action:none}
+#mvMap .pin,#mvMap .me{transition:transform .22s cubic-bezier(.4,0,.2,1)}
+#mvMap.pinching .pin,#mvMap.pinching .me,#mvWrap.dragging .pin,#mvWrap.dragging .me{transition:none}
+.mvbar{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top,0px)) 10px 8px;pointer-events:none}
+.mvbar>*{pointer-events:auto}
+.mvb{min-width:48px;min-height:48px;border-radius:14px;background:#fff;border:1px solid var(--line);box-shadow:0 2px 8px rgba(15,23,42,.18);display:flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;font-weight:700;font-size:15px;color:var(--ink)}
+.mvb:active{transform:scale(.96);background:#F1F5F9}
+.mvb svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#mvTitle{font-weight:800;font-size:16px;background:rgba(255,255,255,.92);border-radius:10px;padding:6px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40vw}
+.mvb[hidden]{display:none}
+#mvAngle{margin-left:auto;background:var(--dark);color:#fff;border-color:var(--dark)}
+#mvAngle svg{width:18px;height:18px}
+.mvside{position:absolute;right:10px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px}
+.mvside .mvb{width:52px;height:52px;padding:0}
+#mvLegend{position:absolute;left:10px;right:76px;bottom:calc(10px + var(--safe-b));background:rgba(255,255,255,.94);border-radius:12px;padding:8px 10px;font-size:13px;color:var(--sub);box-shadow:0 1px 4px rgba(15,23,42,.15)}
+#mvCross{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none}
+#mvCross::before,#mvCross::after{content:'';position:absolute;background:var(--red);border-radius:2px;box-shadow:0 0 0 2px #fff}
+#mvCross::before{left:21px;top:0;width:3px;height:44px}
+#mvCross::after{top:21px;left:0;height:3px;width:44px}
+#mvPick{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:18px 18px 0 0;padding:12px 14px calc(12px + var(--safe-b));box-shadow:0 -4px 16px rgba(15,23,42,.18)}
+#mvPick p{margin:0 0 10px;font-size:15px;font-weight:600}
+#mvPick .btns{display:flex;gap:8px}
+#mvPick .btn{flex:1;min-height:56px}
+#mvPick .btn.pri{flex:2}
+@media (max-height:500px){ #mvPick p{display:none} #mvPick .btn{min-height:48px} }
 #mapbox{position:relative;z-index:0;isolation:isolate;height:52vh;min-height:300px;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#E2E8F0;display:flex;align-items:center;justify-content:center;color:var(--sub);text-align:center;padding:0}
 .pin{min-width:26px;height:26px;padding:0 6px;border-radius:13px;background:var(--blue);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
 .pin.done{background:#64748B}
@@ -169,6 +200,26 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 <div id="dim"></div>
 <div id="sheet" role="dialog" aria-modal="true"></div>
 <div id="toast" role="status" aria-live="polite"><span id="toastT"></span><button id="toastB" hidden>되돌리기</button></div>
+<div id="mv" hidden role="dialog" aria-label="지도 크게 보기">
+  <div id="mvWrap"><div id="mvMap"></div></div>
+  <div id="mvCross" hidden></div>
+  <div class="mvbar">
+    <button class="mvb" id="mvBack" aria-label="지도 닫기"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>닫기</button>
+    <div id="mvTitle"></div>
+    <button class="mvb" id="mvAngle" hidden aria-label="지도를 북쪽으로 돌리기"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 3l4 9h-8z" fill="currentColor"/><path d="M12 12v9"/></svg><span id="mvAngleT">0°</span> 북쪽으로</button>
+  </div>
+  <div class="mvside">
+    <button class="mvb" id="mvIn" aria-label="확대"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button class="mvb" id="mvOut" aria-label="축소"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button class="mvb" id="mvFitB" aria-label="핀 전체 보기"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button class="mvb" id="mvMeB" aria-label="내 위치로"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+  </div>
+  <div id="mvLegend">파란 핀 = 남은 주소 · 회색 = 배달완료 · 검은 네모 = 정차 순서<br>두 손가락: 벌리면 확대 · 비틀면 회전 · 두 번 탭: 확대</div>
+  <div id="mvPick" hidden>
+    <p>지도를 움직여 빨간 십자를 실제 배달하는 건물에 맞추세요</p>
+    <div class="btns"><button class="btn" id="mvCancel">취소</button><button class="btn pri" id="mvSave">이 자리로 저장</button></div>
+  </div>
+</div>
 <input type="file" id="fileIn" accept="image/*" multiple hidden>
 
 <script>
@@ -268,7 +319,6 @@ function render() {
   const r = curRound(), ph = phase();
   $('tRound').textContent = r ? r.no + '회차 · ' + r.start + '~' + r.end : '동선기록';
   $('tProg').textContent = r ? (r.addresses.filter(a => a.done).length + ' / ' + r.addresses.length + '건 · 정차 ' + r.stops.length) : dayKey();
-  if (view === 'map') return renderMap();
   if (view === 'rec') return renderRec();
   if (ph === 'none') return renderHome();
   if (ph === 'drive') return renderDrive(r);
@@ -694,6 +744,7 @@ function nPin(m, lat, lng, cls, txt, z = 1, badge = '', onTap = null) {
   const el = document.createElement('div'); el.className = 'pin ' + cls; el.textContent = txt;
   if (badge) { const b = document.createElement('span'); b.className = 'wb'; b.textContent = badge; el.appendChild(b); }
   const mk = new naver.maps.Marker({ position: LL(lat, lng), map: m, icon: { content: el, anchor: new naver.maps.Point(13, 13) }, zIndex: z, clickable: !!onTap });
+  mk._el = el;
   /* 말핀처럼 핀 그림 자체가 눌림을 받는다 (지도 쪽 클릭 이벤트는 HTML 핀에서 놓칠 때가 있다) */
   if (onTap) { el.style.cursor = 'pointer'; el.addEventListener('click', e => { e.stopPropagation(); onTap(); }); }
   return mk;
@@ -781,32 +832,12 @@ function openEdit(id) {
     <label class="f" for="eA">주소</label><input id="eA" value="${esc(a.addr)}">
     <label class="f" for="eD">동·호수 등</label><input id="eD" value="${esc(a.detail)}">
     <button class="btn pri full" id="eGo" style="margin-top:12px">글자 고치고 다시 찾기</button>
-    <label class="f">지도에서 핀 옮기기</label>
-    <div id="eMap" style="position:relative;z-index:0;isolation:isolate;height:260px;border-radius:12px;overflow:hidden;background:#E2E8F0;display:flex;align-items:center;justify-content:center" class="muted">지도 불러오는 중…</div>
-    <p class="help">핀을 끌어서 실제 배달하는 건물(또는 주차 자리)에 놓으세요. 이 주소는 다음부터 이 자리에 꽂혀요.</p>
-    <button class="btn full" id="ePin" style="margin-top:8px">이 자리로 저장</button>
+    <button class="btn full" id="ePin" style="margin-top:8px">${IC.map || ''}지도에서 위치 고치기</button>
+    <p class="help">지도를 크게 열고 십자를 실제 건물에 맞춰 저장해요. 이 주소는 다음부터 그 자리에 꽂혀요.</p>
     <button class="btn del full" id="eDel" style="margin-top:8px">이 주소 지우기</button>`);
   $('eGo').onclick = () => { snap(); a.addr = $('eA').value.trim(); a.detail = $('eD').value.trim(); a.status = 'wait'; a.fixed = false; save(); closeSheet(); render(); geocodeAll(r); };
   $('eDel').onclick = () => { snap(); r.addresses = r.addresses.filter(x => x !== a); save(); closeSheet(); render(); toast('지웠어요', '', undo); };
-  let mk = null;
-  naver_().then(() => {
-    $('eMap').textContent = '';
-    const s = curStop(r);
-    const c = a.lat != null ? a : (s && s.lat != null ? s : (r.addresses.find(x => x.lat != null) || HOME));
-    const m = nMap($('eMap'), c, 17);
-    mk = new naver.maps.Marker({ position: LL(c.lat, c.lng), map: m, draggable: true, zIndex: 5 });
-    naver.maps.Event.addListener(m, 'click', ev => mk.setPosition(ev.coord));
-  }).catch(e => { $('eMap').textContent = e.message; });
-  $('ePin').onclick = () => {
-    if (!mk) return toast('지도가 없어서 저장할 수 없어요', 'err');
-    const p = mk.getPosition();
-    a.lat = p.lat(); a.lng = p.lng(); a.status = 'ok'; a.fixed = true; a.found = '손으로 고친 위치';
-    MEM[key(a.addr)] = { lat: a.lat, lng: a.lng, at: Date.now() }; saveMem();
-    /* 같은 건물(같은 묶음)의 다른 주소도 같이 옮긴다 */
-    let n = 0;
-    r.addresses.forEach(x => { if (x !== a && gkey(x) === gkey(a)) { Object.assign(x, { lat: a.lat, lng: a.lng, status: 'ok', fixed: true, found: '손으로 고친 위치' }); n++; } });
-    save(); closeSheet(); render(); toast('위치를 저장했어요' + (n ? ' (같은 건물 ' + n + '건도 함께)' : '') + '. 다음부터 이 자리에 꽂혀요');
-  };
+  $('ePin').onclick = () => { closeSheet(); mvOpen({ title: '위치 고치기', pick: a, round: r, rounds: [r] }); };
 }
 
 /* ═════════ 회차 마감 ═════════ */
@@ -832,16 +863,11 @@ function openCloseRound() {
 }
 
 /* ═════════ 지도 보기 ═════════ */
-function renderMap() {
+function openMapView() {
   const r = curRound();
   const days = Object.keys(S.days).sort().reverse();
-  $('main').innerHTML = `<div class="tabs"><button id="mBack">← 돌아가기</button></div>
-    <div id="mapbox">지도 불러오는 중…</div>
-    <p class="help">파란 핀 = 남은 주소 · 회색 핀 = 배달완료 · 검은 네모 = 정차 순서</p>`;
-  $('dock').innerHTML = '';
-  $('mBack').onclick = () => { view = 'main'; render(); };
   const rounds = r ? [r] : (days[0] ? S.days[days[0]].rounds : []);
-  drawRoute($('mapbox'), rounds);
+  mvOpen({ title: r ? r.no + '회차 지도' : (days[0] ? days[0] + ' 지도' : '지도'), rounds });
 }
 function drawRoute(box, rounds) {
   naver_().then(() => {
@@ -873,6 +899,346 @@ function drawRoute(box, rounds) {
   }).catch(e => { box.textContent = e.message; });
 }
 
+/* ═════════ 지도 보기 — 화면 전체 + 손가락 조작 (말핀 factory1 과 같은 방식) ═════════
+   네이버 지도는 손가락 회전이 없고, 확대도 정수 단계로만 따라와서 말핀처럼 앱이 손가락을 직접 받는다.
+   - 한 손가락: 끌기(+관성) · 두 손가락: 벌리면 확대/축소, 비틀면 회전 (둘 다 가운데를 따라 끌림)
+   - 두 번 탭: 확대 · 두 손가락 탭: 축소 · 두 번째 탭에서 위아래로 끌기: 한 손 확대
+   - 돌린 각도는 왼쪽 위 배지에 보이고, 누르면 북쪽으로 돌아온다
+   - 위치 고치기: 가운데 십자를 실제 자리에 맞추고 저장 (돌린 상태에서도 그대로 된다) */
+let VM = null, mvObjs = [], mvMe = null, mvPts = [], mvPickA = null, mvPickR = null, follow = false;
+function mvOpen(o) {
+  $('mv').hidden = false; document.body.style.overflow = 'hidden';
+  $('mvTitle').textContent = o.title || '';
+  mvPickA = o.pick || null; mvPickR = o.round || null;
+  $('mvCross').hidden = $('mvPick').hidden = !mvPickA; $('mvLegend').hidden = !!mvPickA;
+  naver_().then(() => {
+    if (!VM) {
+      VM = new naver.maps.Map('mvMap', {
+        center: LL(HOME.lat, HOME.lng), zoom: 15, minZoom: 7,
+        draggable: true, scrollWheel: true, pinchZoom: false, disableTwoFingerTapZoom: true, keyboardShortcuts: false,
+        zoomControl: false, mapDataControl: false, scaleControl: false
+      });
+      if (TOUCH) {
+        const m = $('mvMap');
+        m.addEventListener('touchstart', onTouchStart, { passive: true, capture: true });
+        m.addEventListener('touchmove', onTouchMove, { passive: false, capture: true });
+        m.addEventListener('touchend', onTouchEnd, { passive: false, capture: true });
+        m.addEventListener('touchcancel', onTouchCancel, { capture: true });
+      }
+    }
+    mapAngle = 0; vScale = 1; applyMapRotation(); mvResize();
+    mvObjs.forEach(x => x.setMap(null)); mvObjs = []; mvPts = [];
+    (o.rounds || []).forEach(r => {
+      groupsOf(r).forEach(g => {
+        const h = g.items[0], n = g.items.length, left = g.items.filter(a => !a.done).length;
+        const badge = n === 1 ? '' : (left === n ? n + '건' : left ? '남은 ' + left : '완료');
+        mvObjs.push(nPin(VM, h.lat, h.lng, left ? '' : 'done', left ? String(g.no) : '✓', left ? 2 : 1, badge, () => openGroup(r, g)));
+        mvPts.push({ lat: h.lat, lng: h.lng });
+      });
+      const path = r.stops.filter(s => s.lat != null).map(s => LL(s.lat, s.lng));
+      if (path.length > 1) mvObjs.push(new naver.maps.Polyline({ map: VM, path, strokeWeight: 4, strokeColor: '#0F172A', strokeOpacity: .7 }));
+      r.stops.forEach(s => { if (s.lat != null) { mvObjs.push(nPin(VM, s.lat, s.lng, 'stop', 'P' + s.no, 3)); mvPts.push({ lat: s.lat, lng: s.lng }); } });
+    });
+    pinsUpright();
+    if (mvPickA) {
+      const s = mvPickR && curStop(mvPickR);
+      const c = mvPickA.lat != null ? mvPickA : (s && s.lat != null ? s : (mvPts[0] || HOME));
+      VM.setZoom(18, false); VM.setCenter(LL(c.lat, c.lng));
+    } else mvFit(false);
+    mvLocate(false);
+  }).catch(e => { toast(e.message, 'err'); });
+}
+function mvClose() { stopInertia(); stopFly(); gest = null; $('mv').hidden = true; document.body.style.overflow = ''; mvPickA = null; }
+function mvResize() { const me = $('mvMap'); me.style.width = ''; me.style.height = ''; VM.setSize(new naver.maps.Size(me.offsetWidth, me.offsetHeight)); applyVScale(); }
+/* 핀 전부가 보이게 — 네이버 fitBounds 는 지도 상자가 화면보다 크고(200%) 돌아가 있어 못 쓴다. 돌려도 들어가게 대각선으로 맞춘다 */
+function mvFit(anim = true) {
+  if (!mvPts.length) return;
+  const la = mvPts.map(p => p.lat), ln = mvPts.map(p => p.lng);
+  const c = LL((Math.min(...la) + Math.max(...la)) / 2, (Math.min(...ln) + Math.max(...ln)) / 2);
+  const room = Math.min(innerWidth, innerHeight - 160) * 0.85;
+  let z = 18;
+  for (; z > 7; z--) { const a = mercPx(Math.max(...la), Math.min(...ln), z), b = mercPx(Math.min(...la), Math.max(...ln), z); if (Math.hypot(b.x - a.x, b.y - a.y) <= room) break; }
+  if (anim) flyTo(c, z); else { vScale = 1; VM.setZoom(z, false); VM.setCenter(c); applyVScale(); }
+}
+function mvLocate(go) {
+  getPos(go ? 9000 : 6000).then(p => {
+    if (!p) { if (go) toast('GPS를 못 잡았어요', 'err'); return; }
+    if (!mvMe) { const el = document.createElement('div'); el.className = 'me'; mvMe = new naver.maps.Marker({ position: LL(p.lat, p.lng), map: VM, icon: { content: el, anchor: new naver.maps.Point(9, 9) }, zIndex: 9 }); mvMe._el = el; }
+    else mvMe.setPosition(LL(p.lat, p.lng));
+    pinsUpright();
+    if (go) flyTo(LL(p.lat, p.lng), Math.max(17, VM.getZoom()));
+    else if (!mvPts.length && !mvPickA) VM.setCenter(LL(p.lat, p.lng));
+  });
+}
+function savePinFix(r, a, lat, lng) {
+  a.lat = lat; a.lng = lng; a.status = 'ok'; a.fixed = true; a.found = '손으로 고친 위치';
+  MEM[key(a.addr)] = { lat, lng, at: Date.now() }; saveMem();
+  /* 같은 건물(같은 묶음)의 다른 주소도 같이 옮긴다 */
+  let n = 0;
+  r.addresses.forEach(x => { if (x !== a && gkey(x) === gkey(a)) { Object.assign(x, { lat, lng, status: 'ok', fixed: true, found: '손으로 고친 위치' }); n++; } });
+  save(); render(); toast('위치를 저장했어요' + (n ? ' (같은 건물 ' + n + '건도 함께)' : '') + '. 다음부터 이 자리에 꽂혀요');
+}
+
+/* ── 지도 돌리기 ── */
+let mapAngle = 0;
+function normAngle(a) { a = a % 360; if (a > 180) a -= 360; if (a < -180) a += 360; return a; }
+function applyMapRotation() {
+  const rotated = Math.round(mapAngle) % 360 !== 0;
+  fitWrapForRotation(rotated);
+  $('mvWrap').style.transform = 'translate(-50%,-50%) rotate(' + mapAngle + 'deg)';
+  pinsUpright();
+  $('mvAngle').hidden = !rotated;
+  $('mvAngleT').textContent = ((Math.round(mapAngle) % 360) + 360) % 360 + '°';
+}
+/* 돌렸을 때 모서리가 비지 않게 지도 래퍼를 "화면 대각선" 정사각형으로 키운다 */
+function fitWrapForRotation(rotated) {
+  const wrap = $('mvWrap');
+  const want = rotated ? Math.ceil(Math.hypot(innerWidth, innerHeight)) + 'px' : '100%';
+  if (wrap.style.width === want) return;
+  wrap.style.width = want; wrap.style.height = want;
+  if (VM) { const c = VM.getCenter(); mvResize(); VM.setCenter(c); }
+}
+addEventListener('resize', () => { if (VM && !$('mv').hidden) { fitWrapForRotation(Math.round(mapAngle) % 360 !== 0); mvResize(); } });
+/* 핀·내 위치는 지도와 반대로 돌려 늘 똑바로, 손가락 배율(--ps)도 되돌려 크기 유지 */
+function pinsUpright() { mvObjs.concat(mvMe ? [mvMe] : []).forEach(o => { if (o._el) o._el.style.transform = 'rotate(' + (-mapAngle) + 'deg) scale(calc(1/var(--ps,1)))'; }); }
+function resetRotation() { mapAngle = 0; applyMapRotation(); buzz(20); toast('북쪽으로 돌렸어요'); }
+
+/* ── 손가락 제스처 (말핀 factory1 의 것을 그대로 옮김) ── */
+const TOUCH = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+const PAN_PX = 5, TAP_MS = 300, TAP_PX = 28;
+const MAP_OVER = 0.5;       /* #mvMap 이 래퍼 밖으로 나가 있는 비율 (CSS left/top:-50%) */
+const REST_MIN = 0.595;     /* 손을 뗀 뒤 남기는 배율 범위 [0.6, 1.19) */
+let vScale = 1, gest = null, inertiaId = 0, flyId = 0, flyActive = false;
+function mercPx(lat, lng, z) { const n = 256 * Math.pow(2, z), la = lat * Math.PI / 180; return { x: (lng + 180) / 360 * n, y: (1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2 * n }; }
+function mercLL(x, y, z) { const n = 256 * Math.pow(2, z); return LL(Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) * 180 / Math.PI, x / n * 360 - 180); }
+const mapC = () => { const m = $('mvMap'); return { x: m.offsetWidth / 2, y: m.offsetHeight / 2 }; };
+const midOf = t => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 });
+const touchPairAngle = t => Math.atan2(t[1].clientY - t[0].clientY, t[1].clientX - t[0].clientX) * 180 / Math.PI;
+const touchPairDist = t => Math.hypot(t[1].clientX - t[0].clientX, t[1].clientY - t[0].clientY);
+const easeInOut = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+function screenVecToMap(dx, dy) { const r = -mapAngle * Math.PI / 180; return { x: dx * Math.cos(r) - dy * Math.sin(r), y: dx * Math.sin(r) + dy * Math.cos(r) }; }
+function screenToMap(x, y) { const w = $('mvWrap'), W = w.offsetWidth, H = w.offsetHeight; const v = screenVecToMap(x - innerWidth / 2, y - innerHeight / 2); return { x: v.x + W / 2 + W * MAP_OVER, y: v.y + H / 2 + H * MAP_OVER }; }
+function mapPxToLL(p) { const c = VM.getCenter(), z = VM.getZoom(), cp = mercPx(c.lat(), c.lng(), z), C = mapC(); return mercLL(cp.x + p.x - C.x, cp.y + p.y - C.y, z); }
+function shiftMapPx(dx, dy) { const c = VM.getCenter(), z = VM.getZoom(), cp = mercPx(c.lat(), c.lng(), z); VM.setCenter(mercLL(cp.x - dx, cp.y - dy, z)); }
+function setVisual(ox, oy, tx, ty, s) { const m = $('mvMap'); m.style.transformOrigin = ox + 'px ' + oy + 'px'; m.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + s + ')'; m.style.setProperty('--ps', s); }
+function applyVScale() { const C = mapC(); setVisual(C.x, C.y, 0, 0, vScale); }
+const effZoom = () => VM.getZoom() + Math.log2(vScale);
+function stopFly() { flyId++; if (flyActive) { flyActive = false; $('mvMap').classList.remove('pinching'); applyVScale(); } }
+function flyTo(ll, zoom, ms) {
+  stopInertia(); stopFly(); gest = null; $('mvWrap').classList.remove('dragging');
+  const c0 = VM.getCenter(), e0 = effZoom();
+  const z1 = Math.max(7, Math.min(21, zoom == null ? Math.round(e0) : Math.round(zoom)));
+  const C = mapC(), m = $('mvMap');
+  const a = mercPx(ll.lat(), ll.lng(), z1), b = mercPx(c0.lat(), c0.lng(), z1);
+  let k = Math.pow(2, e0 - z1), p0 = { x: C.x + b.x - a.x, y: C.y + b.y - a.y };
+  const lim = Math.min(C.x, C.y) * 0.8, dist = Math.hypot(p0.x - C.x, p0.y - C.y);
+  if (dist > lim) p0 = { x: C.x + (p0.x - C.x) * lim / dist, y: C.y + (p0.y - C.y) * lim / dist };
+  k = Math.max(0.5, Math.min(4, k));
+  vScale = 1; VM.setZoom(z1, false); VM.setCenter(ll);
+  const id = ++flyId, t0 = performance.now(), dur = ms || 380;
+  m.classList.add('pinching'); flyActive = true;
+  const step = () => {
+    if (id !== flyId) return;
+    const t = Math.min(1, (performance.now() - t0) / dur), f = easeInOut(t);
+    const s = Math.pow(k, 1 - f), p = { x: p0.x + (C.x - p0.x) * f, y: p0.y + (C.y - p0.y) * f };
+    setVisual(p.x, p.y, C.x - p.x, C.y - p.y, s);
+    if (t < 1) requestAnimationFrame(step); else { flyActive = false; m.classList.remove('pinching'); applyVScale(); }
+  };
+  step();
+}
+function zoomAt(pt, delta, ms) {
+  stopInertia(); stopFly();
+  const g = { mode: 'zoom', m0: pt, lm: pt, base: mapAngle, anim: true }; gest = g; pinchStart(g);
+  const s0 = g.s0, s1 = s0 * Math.pow(2, delta), id = ++flyId, t0 = performance.now(), dur = ms || 260;
+  const step = () => {
+    if (id !== flyId || gest !== g) return;
+    const t = Math.min(1, (performance.now() - t0) / dur), f = easeInOut(t);
+    pinchApply(g, s0 * Math.pow(s1 / s0, f), pt);
+    if (t < 1) requestAnimationFrame(step); else { pinchEnd(g); gest = null; }
+  };
+  step();
+}
+function stopInertia() { inertiaId++; }
+function panStart(x, y, target) { stopInertia(); stopFly(); follow = false; gest = { mode: 'pan', x, y, lx: x, ly: y, vx: 0, vy: 0, t: performance.now(), t0: performance.now(), moved: false, target }; }
+function panMove(x, y) {
+  const g = gest, now = performance.now();
+  if (!g.moved) { if (Math.hypot(x - g.x, y - g.y) < PAN_PX) return false; g.moved = true; $('mvWrap').classList.add('dragging'); }
+  const dx = x - g.lx, dy = y - g.ly;
+  const v = screenVecToMap(dx, dy); shiftMapPx(v.x / vScale, v.y / vScale);
+  const dt = now - g.t;
+  if (dt > 0) { const a = Math.min(1, dt / 40); g.vx = g.vx * (1 - a) + (dx / dt) * a; g.vy = g.vy * (1 - a) + (dy / dt) * a; }
+  g.lx = x; g.ly = y; g.t = now; return true;
+}
+function panEnd(fling) {
+  const g = gest; gest = null; $('mvWrap').classList.remove('dragging');
+  if (!g || !g.moved || !fling) return;
+  if (performance.now() - g.t > 80) return;
+  let vx = g.vx, vy = g.vy; const sp = Math.hypot(vx, vy);
+  if (sp < 0.15) return;
+  if (sp > 3) { vx *= 3 / sp; vy *= 3 / sp; }
+  let last = performance.now(); const id = ++inertiaId;
+  const step = () => {
+    if (id !== inertiaId) return;
+    const now = performance.now(), dt = Math.min(40, now - last); last = now;
+    const v = screenVecToMap(vx * dt, vy * dt); shiftMapPx(v.x / vScale, v.y / vScale);
+    const k = Math.pow(0.996, dt); vx *= k; vy *= k;
+    if (Math.hypot(vx, vy) > 0.02) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function twoBegin(t) { stopInertia(); stopFly(); follow = false; const m = midOf(t); gest = { mode: 'wait', a0: touchPairAngle(t), d0: touchPairDist(t), base: mapAngle, m0: m, lm: m, t0: performance.now() }; }
+/* 돌린 길이(각도×간격)와 벌린 길이를 같은 단위(px)로 비교해 회전/확대를 정한다. 확대 중 크게 비틀면 회전으로 바꿔 준다 */
+const TWO_DECIDE_PX = 10, ZOOM_TO_ROT_DEG = 18;
+function twoMove(t) {
+  const g = gest, ang = normAngle(touchPairAngle(t) - g.a0), d = touchPairDist(t);
+  if (g.mode === 'wait') {
+    const rotPx = Math.abs(ang) * Math.PI / 180 * d, zoomPx = Math.abs(d - g.d0);
+    if (Math.max(rotPx, zoomPx) < TWO_DECIDE_PX) return;
+    if (rotPx > zoomPx) { g.mode = 'rot'; $('mvWrap').classList.add('dragging'); } else { g.mode = 'zoom'; pinchStart(g); }
+  } else if (g.mode === 'zoom' && Math.abs(ang) >= ZOOM_TO_ROT_DEG) {
+    pinchEnd(g);
+    gest = { mode: 'rot', a0: touchPairAngle(t), d0: d, base: mapAngle, m0: midOf(t), lm: midOf(t), t0: g.t0 };
+    $('mvWrap').classList.add('dragging'); return;
+  }
+  if (g.mode === 'rot') {
+    mapAngle = normAngle(g.base + ang); applyMapRotation();
+    const m = midOf(t), v = screenVecToMap(m.x - g.lm.x, m.y - g.lm.y); shiftMapPx(v.x / vScale, v.y / vScale); g.lm = m;
+  } else pinchApply(g, g.s0 * d / g.d0, midOf(t));
+}
+/* 손가락이 움직이는 동안은 CSS 배율만 바꾸고, 실제 줌 단계는 멈췄을 때·뗐을 때·한계일 때만 옮긴다 (멈칫 방지) */
+const PINCH_STILL_LOG = 0.012, PINCH_STILL_MS = 120, PINCH_MAX_S = 2.3, PINCH_MIN_S = 0.55;
+function pinchStart(g) {
+  const C = mapC(), m0 = screenToMap(g.m0.x, g.m0.y);
+  g.A = { x: C.x + (m0.x - C.x) / vScale, y: C.y + (m0.y - C.y) / vScale };
+  g.All = mapPxToLL(g.A);
+  g.s0 = vScale; g.s = vScale; g.pre = null; g.lastS = vScale; g.stillSince = performance.now();
+  g.T0 = { x: (1 - vScale) * (C.x - g.A.x), y: (1 - vScale) * (C.y - g.A.y) }; g.T = g.T0;
+  $('mvMap').classList.add('pinching');
+  setVisual(g.A.x, g.A.y, g.T0.x, g.T0.y, g.s);
+}
+function pinchCommit(g) {
+  const s = g.s, z = VM.getZoom();
+  let n = Math.floor(Math.log2(s / REST_MIN));
+  n = Math.max(7 - z, Math.min(21 - z, n));
+  if (!n) return;
+  VM.zoomBy(n, g.All, false);
+  g.s0 /= Math.pow(2, n); g.s = s / Math.pow(2, n);
+  setVisual(g.A.x, g.A.y, g.T.x, g.T.y, g.s);
+}
+function pinchApply(g, s, m) {
+  const now = performance.now(), z = VM.getZoom();
+  s = Math.min(Math.pow(2, 21 - z), Math.max(Math.pow(2, 7 - z), s));
+  g.s = s;
+  const v = screenVecToMap(m.x - g.m0.x, m.y - g.m0.y);
+  g.T = { x: g.T0.x + v.x, y: g.T0.y + v.y };
+  setVisual(g.A.x, g.A.y, g.T.x, g.T.y, s);
+  if (g.anim) return;
+  const want = s > 1.05 ? z + 1 : (s < 0.95 ? z - 1 : null);
+  if (want !== null && g.pre !== want) { g.pre = want; setTimeout(() => preloadTiles(want), 0); }
+  if (Math.abs(Math.log2(s / g.lastS)) > PINCH_STILL_LOG) { g.stillSince = now; g.lastS = s; }
+  if (s >= PINCH_MAX_S || s <= PINCH_MIN_S || now - g.stillSince >= PINCH_STILL_MS) pinchCommit(g);
+}
+function pinchEnd(g) {
+  pinchCommit(g);
+  const C = mapC(), s = g.s, T = g.T, A = g.A;
+  const D = { x: (A.x - C.x) * (1 - s) / s + T.x / s, y: (A.y - C.y) * (1 - s) / s + T.y / s };
+  shiftMapPx(D.x, D.y);
+  vScale = s; applyVScale();
+  $('mvMap').classList.remove('pinching');
+}
+function endGesture() {
+  const g = gest; if (!g) return;
+  if (g.mode === 'zoom') pinchEnd(g);
+  else if (g.mode === 'rot' || g.mode === 'pan') { $('mvWrap').classList.remove('dragging'); if (g.mode === 'rot') buzz(15); }
+  gest = null;
+}
+let touchSeen = false, lastTap = null;
+function onTouchStart(e) {
+  if (!touchSeen) { touchSeen = true; VM.setOptions({ draggable: false }); }   /* 손가락 기기: 네이버 끌기는 끄고 앱이 맡는다 */
+  const t = e.touches;
+  if (t.length === 1) {
+    endGesture();
+    const x = t[0].clientX, y = t[0].clientY, now = performance.now();
+    panStart(x, y, e.target);
+    if (lastTap && now - lastTap.t < TAP_MS && Math.hypot(x - lastTap.x, y - lastTap.y) < TAP_PX) { gest.dbl = true; lastTap = null; }
+  } else if (t.length === 2) { endGesture(); twoBegin(t); }
+  else endGesture();
+}
+function onTouchMove(e) {
+  if (!gest) return;
+  const t = e.touches;
+  if (gest.mode === 'pan') {
+    if (t.length !== 1) return;
+    const g = gest, x = t[0].clientX, y = t[0].clientY;
+    if (g.dbl) {
+      if (!g.moved) { if (Math.abs(y - g.y) < PAN_PX) return; g.moved = true; g.zoomG = { mode: 'zoom', m0: { x: g.x, y: g.y }, lm: { x: g.x, y: g.y }, base: mapAngle }; pinchStart(g.zoomG); }
+      pinchApply(g.zoomG, g.zoomG.s0 * Math.pow(2, (y - g.y) / 160), { x: g.x, y: g.y });
+      e.preventDefault(); e.stopImmediatePropagation(); return;
+    }
+    if (panMove(x, y)) { e.preventDefault(); e.stopImmediatePropagation(); }
+    return;
+  }
+  if (t.length !== 2) return;
+  twoMove(t);
+  if (gest.mode !== 'wait') { e.preventDefault(); e.stopImmediatePropagation(); }
+}
+function onTouchEnd(e) {
+  if (!gest) return;
+  const t = e.touches, g = gest, now = performance.now();
+  if (g.mode === 'pan') {
+    if (t.length !== 0) return;
+    const moved = g.moved, quick = now - g.t0 < 350;
+    if (g.dbl) {
+      if (g.zoomG) { pinchEnd(g.zoomG); gest = null; } else { gest = null; zoomAt({ x: g.x, y: g.y }, +1); }
+      e.preventDefault(); e.stopImmediatePropagation(); return;
+    }
+    panEnd(true);
+    if (moved) { e.preventDefault(); e.stopImmediatePropagation(); }
+    else if (quick) {
+      if (g.twoTap) { zoomAt(g.twoTap, -1); e.preventDefault(); e.stopImmediatePropagation(); return; }
+      lastTap = { t: now, x: g.x, y: g.y };
+    }
+    return;
+  }
+  const was = g.mode; endGesture();
+  if (was !== 'wait') { e.preventDefault(); e.stopImmediatePropagation(); }
+  if (t.length === 1) {
+    panStart(t[0].clientX, t[0].clientY, e.target);
+    if (was === 'wait' && now - g.t0 < TAP_MS) gest.twoTap = g.m0;
+  }
+}
+function onTouchCancel() { if (gest && gest.mode === 'pan') { if (gest.zoomG) pinchEnd(gest.zoomG); panEnd(false); } else endGesture(); }
+/* 다음 줌 단계 타일을 미리 받아 둔다 (확대·축소 때 빈 화면 줄이기) */
+const tileSeen = new Set(); let tileKeep = [];
+function preloadTiles(z) {
+  const img = document.querySelector('#mvMap img[src*="@2x.png"]') || document.querySelector('#mvMap img[src*=".png"]');
+  const mm = img && img.src.match(/^(.*\/)(\d+)\/(\d+)\/(\d+)(@2x)?(\.png.*)$/);
+  if (!mm || z < 7 || z > 21) return;
+  const pre = mm[1], suf = (mm[5] || '') + mm[6];
+  const c = VM.getCenter(), n = Math.pow(2, z), lat = c.lat() * Math.PI / 180;
+  const cx = (c.lng() + 180) / 360 * n, cy = (1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2 * n;
+  const tx = Math.ceil($('mvMap').offsetWidth / 256 / 2), ty = Math.ceil($('mvMap').offsetHeight / 256 / 2);
+  const list = [];
+  for (let dy = -ty; dy <= ty; dy++) for (let dx = -tx; dx <= tx; dx++) {
+    const x = Math.floor(cx) + dx, y = Math.floor(cy) + dy;
+    if (y < 0 || y >= n) continue;
+    list.push({ d: dx * dx + dy * dy, u: pre + z + '/' + ((x % n) + n) % n + '/' + y + suf });
+  }
+  list.sort((a, b) => a.d - b.d);
+  list.forEach(o => { if (tileSeen.has(o.u)) return; tileSeen.add(o.u); const im = new Image(); im.decoding = 'async'; im.src = o.u; tileKeep.push(im); });
+  if (tileKeep.length > 400) tileKeep = tileKeep.slice(-200);
+  if (tileSeen.size > 3000) tileSeen.clear();
+}
+/* 지도 화면 버튼 */
+$('mvBack').onclick = mvClose;
+$('mvAngle').onclick = resetRotation;
+$('mvFitB').onclick = () => mvFit(true);
+$('mvMeB').onclick = () => mvLocate(true);
+$('mvIn').onclick = () => zoomAt({ x: innerWidth / 2, y: innerHeight / 2 }, +1);
+$('mvOut').onclick = () => zoomAt({ x: innerWidth / 2, y: innerHeight / 2 }, -1);
+$('mvSave').onclick = () => { if (!VM || !mvPickA) return; const c = VM.getCenter(); const r = mvPickR, a = mvPickA; mvClose(); savePinFix(r, a, c.lat(), c.lng()); };
+$('mvCancel').onclick = mvClose;
+
 /* ═════════ 기록 보기 ═════════ */
 let recDay = null;
 function renderRec() {
@@ -887,6 +1253,7 @@ function renderRec() {
       <select id="rDay">${days.map(k => `<option ${k === recDay ? 'selected' : ''}>${k}</option>`).join('')}</select>
       <div class="btns"><button class="btn" id="cDay">${IC.down}이 날 CSV</button><button class="btn" id="cAll">${IC.down}전체 CSV</button></div></div>
     <div id="mapbox" style="height:38vh">지도 불러오는 중…</div>
+    <button class="btn full" id="rBig" style="margin-top:8px">지도 크게 보기 (확대·회전)</button>
     <div class="card" style="margin-top:12px"><h2>정차 ${stops.length}번</h2>
       ${stops.map(({ r, s }) => { const n = r.addresses.filter(a => a.stopId === s.id).length; return `<div class="li"><div class="grow">
         <div class="a">${r.no}-${s.no} · ${hm(s.arriveAt)}~${hm(s.departAt) || '…'} · ${n}건 ${s.auto ? '<span class="pill">자동 마감</span>' : ''}</div>
@@ -895,6 +1262,7 @@ function renderRec() {
   $('mBack').onclick = () => { view = 'main'; render(); };
   $('rDay').onchange = e => { recDay = e.target.value; render(); };
   $('cDay').onclick = () => exportCSV([recDay]);
+  $('rBig').onclick = () => mvOpen({ title: recDay + ' 지도', rounds: d.rounds });
   $('cAll').onclick = () => exportCSV(days.slice().reverse());
   drawRoute($('mapbox'), d.rounds);
 }
@@ -1002,12 +1370,12 @@ function sheet(html) {
   /* 화면 읽기 순서를 시트로 옮긴다 (입력 칸에 바로 가면 폰 키보드가 튀어나와서 시트 자체에 둔다) */
   $('sheet').setAttribute('tabindex', '-1'); setTimeout(() => $('sheet').focus({ preventScroll: true }), 220);
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('sheet').classList.contains('open')) closeSheet(); });
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if ($('sheet').classList.contains('open')) closeSheet(); else if (!$('mv').hidden) mvClose(); });
 function closeSheet() { $('sheet').classList.remove('open'); $('dim').classList.remove('show'); }
 $('dim').onclick = closeSheet;
 
 /* ═════════ 위 버튼 ═════════ */
-$('bMap').onclick = () => { view = view === 'map' ? 'main' : 'map'; render(); };
+$('bMap').onclick = openMapView;
 $('bRec').onclick = () => { view = view === 'rec' ? 'main' : 'rec'; render(); };
 $('bSet').onclick = openSettings;
 
