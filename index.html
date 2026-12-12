@@ -1054,12 +1054,20 @@ async function takeShared() {
   history.replaceState(history.state, '', location.pathname);     /* 새로고침해도 두 번 안 읽게 주소에서 뺀다 */
   if (!('caches' in window)) return;
   const cache = await caches.open('dongseon-share'), keys = await cache.keys();
-  const files = [], texts = [];
+  const files = [], texts = [], gpx = [];
   for (const k of keys) {
     const res = await cache.match(k);
     if (/\/shared\/text$/.test(k.url)) texts.push(await res.text());
-    else { const b = await res.blob(); files.push(new File([b], 'shared.jpg', { type: b.type || 'image/jpeg' })); }
+    else {
+      const b = await res.blob(), name = decodeURIComponent(res.headers.get('X-Name') || '');
+      if (/^image\//.test(b.type) && !/\.gpx$/i.test(name)) files.push(new File([b], name || 'shared.jpg', { type: b.type }));
+      else if (/<gpx[\s>]/.test(await b.slice(0, 4000).text())) gpx.push(new File([b], name || 'track.gpx'));   /* GPS 기록 앱에서 공유한 길 */
+    }
     await cache.delete(k);
+  }
+  if (gpx.length) {   /* 길 파일만 왔으면 회차는 열지 않고 저장 후 그 날 기록 화면으로 */
+    const ds = await importGpx(gpx);
+    if (ds.length && !files.length && !texts.length) { recDay = S.days[ds[ds.length - 1]] ? ds[ds.length - 1] : recDay; view = 'rec'; render(); return; }
   }
   if (!files.length && !texts.length) return;
   if (!curRound()) {

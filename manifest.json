@@ -31,7 +31,12 @@
         {
           "name": "images",
           "accept": [
-            "image/*"
+            "image/*",
+            ".gpx",
+            "application/gpx+xml",
+            "application/xml",
+            "text/xml",
+            "application/octet-stream"
           ]
         }
       ]

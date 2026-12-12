@@ -1,4 +1,4 @@
-/* 동선기록 서비스 워커 — 하는 일은 딱 하나: 폰의 [공유 → 동선기록] 으로 온 캡처·글자를 받아 두고 앱을 여는 것.
+/* 동선기록 서비스 워커 — 하는 일은 딱 하나: 폰의 [공유 → 동선기록] 으로 온 캡처·GPX·글자를 받아 두고 앱을 여는 것.
    (화면 파일을 저장해 두지는 않는다 → 앱을 고치면 늘 새 판이 바로 열린다) */
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -14,7 +14,7 @@ self.addEventListener('fetch', e => {
     for (const f of fd.getAll('images')) {
       if (!f || !f.size) continue;
       await cache.put(new URL('./shared/img-' + stamp + '-' + (i++), self.location).href,
-        new Response(f, { headers: { 'Content-Type': f.type || 'image/jpeg' } }));
+        new Response(f, { headers: { 'Content-Type': f.type || 'application/octet-stream', 'X-Name': encodeURIComponent(f.name || '') } }));
     }
     const text = [fd.get('title'), fd.get('text')].filter(Boolean).join('\n').trim();
     if (text) await cache.put(new URL('./shared/text', self.location).href, new Response(text, { headers: { 'Content-Type': 'text/plain;charset=utf-8' } }));
