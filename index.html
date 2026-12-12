@@ -100,6 +100,7 @@ main{padding:12px 12px calc(170px + var(--safe-b))}
 .pin{min-width:26px;height:26px;padding:0 6px;border-radius:13px;background:var(--blue);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
 .pin.done{background:#94A3B8}
 .pin.stop{background:var(--dark);border-radius:6px}
+.me{width:18px;height:18px;border-radius:50%;background:#2563EB;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,.25)}
 
 /* 시트·알림 */
 #dim{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:40;display:none}
@@ -146,7 +147,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp
 const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
 let S = load(LS, { days: {}, cur: null });
 let CFG = Object.assign({
-  kakaoKey: '', ai: 'gpt', gptKey: '', gptModel: 'gpt-4.1-mini', gemKey: '', gemModel: 'gemini-flash-latest',
+  kakaoKey: '', naverKey: '', ai: 'gpt', gptKey: '', gptModel: 'gpt-4.1-mini', gemKey: '', gemModel: 'gemini-flash-latest',
   region: '서울 강남구', radius: 100,
   rounds: [{ start: '08:00', end: '12:00' }, { start: '13:00', end: '18:00' }]
 }, load(LS_CFG, {}));
@@ -581,7 +582,48 @@ async function askGemini(dataUrls) {
   return parseList(t);
 }
 
-/* ═════════ 카카오: 지도 + 주소 → 좌표 ═════════ */
+/* ═════════ 네이버: 화면에 보이는 지도 (말핀과 같은 방식) ═════════
+   지도 = 네이버, 주소·건물 찾기 = 카카오.
+   네이버 Client ID 는 말핀(factory1)과 같은 것 — 네이버에 등록한 주소(shanghun099-web.github.io)에서만 동작한다. */
+const BUILT_IN_NAVER = 'uq3a7ys806';
+const naverId = () => CFG.naverKey || localStorage.getItem('malpin.naverkey') || BUILT_IN_NAVER;
+const LL = (lat, lng) => new naver.maps.LatLng(lat, lng);
+let naverReady = null;
+function naver_() {
+  if (naverReady) return naverReady;
+  naverReady = new Promise((res, rej) => {
+    const id = naverId();
+    if (!id) return rej(new Error('네이버 지도 키가 없어요'));
+    /* 새 키 이름(ncpKeyId)으로 인증이 안 되면 옛 이름(ncpClientId)으로 한 번 더 — 말핀과 같음 */
+    const tryLoad = legacy => {
+      window.navermap_authFailure = () => {
+        if (!legacy) return tryLoad(true);
+        naverReady = null; toast('네이버 지도 인증 실패 — Client ID 와 서비스 URL 등록을 확인해 주세요', 'err');
+      };
+      const s = document.createElement('script');
+      s.src = 'https://oapi.map.naver.com/openapi/v3/maps.js?' + (legacy ? 'ncpClientId' : 'ncpKeyId') + '=' + encodeURIComponent(id);
+      s.onload = () => { if (legacy) render(); else res(); };
+      s.onerror = () => { naverReady = null; rej(new Error('네이버 지도를 못 불러왔어요 (인터넷 확인)')); };
+      document.head.appendChild(s);
+    };
+    tryLoad(false);
+  });
+  return naverReady;
+}
+function nMap(box, c, zoom = 16) {
+  return new naver.maps.Map(box, {
+    center: LL(c.lat, c.lng), zoom, mapDataControl: false, scaleControl: false,
+    zoomControl: true, zoomControlOptions: { position: naver.maps.Position.RIGHT_CENTER, style: naver.maps.ZoomControlStyle.SMALL },
+    logoControlOptions: { position: naver.maps.Position.BOTTOM_LEFT }
+  });
+}
+function nPin(m, lat, lng, cls, txt, z = 1) {
+  const el = document.createElement('div'); el.className = 'pin ' + cls; el.textContent = txt;
+  return new naver.maps.Marker({ position: LL(lat, lng), map: m, icon: { content: el, anchor: new naver.maps.Point(13, 13) }, zIndex: z });
+}
+const HOME = { lat: 37.4905, lng: 127.0830 };   /* 위치를 하나도 모를 때 보여 줄 곳 (일원동 근처) */
+
+/* ═════════ 카카오: 주소 → 좌표 (지도는 안 띄움) ═════════ */
 let kakaoReady = null, geocoder = null, places = null;
 function kakao_() {
   if (kakaoReady) return kakaoReady;
@@ -642,18 +684,18 @@ function openEdit(id) {
   $('eGo').onclick = () => { snap(); a.addr = $('eA').value.trim(); a.detail = $('eD').value.trim(); a.status = 'wait'; a.fixed = false; save(); closeSheet(); render(); geocodeAll(r); };
   $('eDel').onclick = () => { snap(); r.addresses = r.addresses.filter(x => x !== a); save(); closeSheet(); render(); toast('지웠어요', '', undo); };
   let mk = null;
-  kakao_().then(() => {
+  naver_().then(() => {
     $('eMap').textContent = '';
     const s = curStop(r);
-    const c = a.lat != null ? a : (s && s.lat != null ? s : (r.addresses.find(x => x.lat != null) || { lat: 37.4905, lng: 127.0830 }));
-    const m = new kakao.maps.Map($('eMap'), { center: new kakao.maps.LatLng(c.lat, c.lng), level: 3 });
-    mk = new kakao.maps.Marker({ position: m.getCenter(), draggable: true }); mk.setMap(m);
-    kakao.maps.event.addListener(m, 'click', ev => mk.setPosition(ev.latLng));
+    const c = a.lat != null ? a : (s && s.lat != null ? s : (r.addresses.find(x => x.lat != null) || HOME));
+    const m = nMap($('eMap'), c, 17);
+    mk = new naver.maps.Marker({ position: LL(c.lat, c.lng), map: m, draggable: true, zIndex: 5 });
+    naver.maps.Event.addListener(m, 'click', ev => mk.setPosition(ev.coord));
   }).catch(e => { $('eMap').textContent = e.message; });
   $('ePin').onclick = () => {
     if (!mk) return toast('지도가 없어서 저장할 수 없어요', 'err');
     const p = mk.getPosition();
-    a.lat = p.getLat(); a.lng = p.getLng(); a.status = 'ok'; a.fixed = true; a.found = '손으로 고친 위치';
+    a.lat = p.lat(); a.lng = p.lng(); a.status = 'ok'; a.fixed = true; a.found = '손으로 고친 위치';
     MEM[key(a.addr)] = { lat: a.lat, lng: a.lng, at: Date.now() }; saveMem();
     save(); closeSheet(); render(); toast('위치를 저장했어요. 다음부터 이 자리에 꽂혀요');
   };
@@ -694,19 +736,27 @@ function renderMap() {
   drawRoute($('mapbox'), rounds);
 }
 function drawRoute(box, rounds) {
-  kakao_().then(() => {
+  naver_().then(() => {
     box.textContent = '';
-    const m = new kakao.maps.Map(box, { center: new kakao.maps.LatLng(37.4905, 127.0830), level: 5 });
-    const b = new kakao.maps.LatLngBounds(); let any = false;
-    const ov = (lat, lng, cls, txt) => { const el = document.createElement('div'); el.className = 'pin ' + cls; el.textContent = txt; new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(lat, lng), content: el, yAnchor: 1 }).setMap(m); b.extend(new kakao.maps.LatLng(lat, lng)); any = true; };
+    const m = nMap(box, HOME, 15);
+    const pts = [];
+    const add = (lat, lng, cls, txt, z) => { nPin(m, lat, lng, cls, txt, z); pts.push(LL(lat, lng)); };
     rounds.forEach(r => {
-      r.addresses.forEach((a, i) => { if (a.lat != null) ov(a.lat, a.lng, a.done ? 'done' : '', a.done ? '✓' : String(i + 1)); });
-      const path = r.stops.filter(s => s.lat != null).map(s => new kakao.maps.LatLng(s.lat, s.lng));
-      if (path.length > 1) new kakao.maps.Polyline({ path, strokeWeight: 4, strokeColor: '#0F172A', strokeOpacity: .7 }).setMap(m);
-      r.stops.forEach(s => { if (s.lat != null) ov(s.lat, s.lng, 'stop', 'P' + s.no); });
+      r.addresses.forEach((a, i) => { if (a.lat != null) add(a.lat, a.lng, a.done ? 'done' : '', a.done ? '✓' : String(i + 1), a.done ? 1 : 2); });
+      const path = r.stops.filter(s => s.lat != null).map(s => LL(s.lat, s.lng));
+      if (path.length > 1) new naver.maps.Polyline({ map: m, path, strokeWeight: 4, strokeColor: '#0F172A', strokeOpacity: .7 });
+      r.stops.forEach(s => { if (s.lat != null) add(s.lat, s.lng, 'stop', 'P' + s.no, 3); });
     });
-    if (any) m.setBounds(b, 40, 30, 40, 30);
-  }).catch(e => { box.innerHTML = esc(e.message) + '<br>설정에서 카카오 키를 넣어 주세요.'; });
+    if (pts.length === 1) m.setCenter(pts[0]);
+    else if (pts.length) { const b = new naver.maps.LatLngBounds(pts[0], pts[0]); pts.forEach(p => b.extend(p)); m.fitBounds(b, { top: 40, right: 40, bottom: 40, left: 40 }); }
+    /* 내 위치 (파란 점) */
+    getPos(6000).then(p => {
+      if (!p) return;
+      const el = document.createElement('div'); el.className = 'me';
+      new naver.maps.Marker({ position: LL(p.lat, p.lng), map: m, icon: { content: el, anchor: new naver.maps.Point(9, 9) }, zIndex: 9 });
+      if (!pts.length) m.setCenter(LL(p.lat, p.lng));
+    });
+  }).catch(e => { box.textContent = e.message; });
 }
 
 /* ═════════ 기록 보기 ═════════ */
@@ -769,8 +819,10 @@ function openSettings() {
       <label class="f" for="sMm">제미나이 모델</label><input id="sMm" list="gemList" value="${esc(CFG.gemModel)}"><datalist id="gemList"></datalist>
       <button class="mini" id="sMl" style="margin-top:8px">쓸 수 있는 모델 불러오기</button><p class="help" id="sMmsg"></p>
     </div>
-    <label class="f" for="sK">카카오맵 JavaScript 키</label><input id="sK" type="password" autocomplete="off" value="${esc(CFG.kakaoKey)}">
-    <p class="help">말핀 앱과 같은 키예요. 카카오 개발자 사이트에 앱 주소(도메인)가 등록돼 있어야 지도가 떠요.</p>
+    <label class="f" for="sK">카카오 JavaScript 키 (주소 찾기)</label><input id="sK" type="password" autocomplete="off" value="${esc(CFG.kakaoKey)}">
+    <p class="help">말핀과 같은 키예요. 이 폰에서 말핀에 넣어 둔 키가 있으면 저절로 들어와요.</p>
+    <label class="f" for="sN">네이버 지도 Client ID (지도 화면)</label><input id="sN" type="password" autocomplete="off" value="${esc(CFG.naverKey)}" placeholder="비워 두면 말핀과 같은 키">
+    <p class="help">보통은 비워 두면 돼요.</p>
     <label class="f" for="sR">기본 지역 (주소 앞에 붙여 찾기)</label><input id="sR" value="${esc(CFG.region)}">
     <label class="f" for="sRad">근처 주소 반경 (m)</label><input id="sRad" type="number" min="30" max="500" step="10" value="${CFG.radius}">
     <button class="btn pri full" id="sSave" style="margin-top:16px">저장</button>
@@ -783,14 +835,15 @@ function openSettings() {
   $('sGl').onclick = () => loadModels('gpt');
   $('sMl').onclick = () => loadModels('gemini');
   $('sSave').onclick = () => {
-    const oldK = CFG.kakaoKey;
+    const oldK = CFG.kakaoKey + '|' + CFG.naverKey;
+    CFG.naverKey = $('sN').value.trim();
     CFG.ai = document.querySelector('[data-ai].on').dataset.ai;
     CFG.gptKey = $('sGk').value.trim(); CFG.gptModel = $('sGm').value.trim() || 'gpt-4.1-mini';
     CFG.gemKey = $('sMk').value.trim(); CFG.gemModel = $('sMm').value.trim() || 'gemini-flash-latest';
     CFG.kakaoKey = $('sK').value.trim(); CFG.region = $('sR').value.trim();
     CFG.radius = Math.min(500, Math.max(30, parseInt($('sRad').value, 10) || 100));
     saveCfg(); closeSheet(); toast('설정을 저장했어요');
-    if (oldK !== CFG.kakaoKey) location.reload(); else render();
+    if (oldK !== CFG.kakaoKey + '|' + CFG.naverKey) location.reload(); else render();
   };
   $('sBk').onclick = () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify({ S, MEM, at: Date.now() })], { type: 'application/json' }));
