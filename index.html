@@ -418,7 +418,15 @@ function renderHome() {
       ${homeSel > 2 && homeSel === CFG.rounds.length && !doneNo.has(homeSel) ? `<button class="btn full" id="rDel" style="margin-top:8px">${homeSel}회차 빼기 (잘못 추가했을 때)</button>` : ''}
 ${carry ? `<div class="note">앞 회차에서 넘긴 주소 ${carry}건이 같이 들어가요.</div>` : ''}
     </div>
-    ${done.length ? `<div class="card"><h2>오늘 한 회차</h2>${done.map(r => `<div class="li"><div class="grow"><div class="a">${r.no}회차 · ${esc(r.start || '')}~${esc(r.end || '')}</div><div class="s">정차 ${r.stops.length} · 배송 ${r.addresses.filter(a => a.done).length}건${r.closedAt ? ' · ' + hm(r.closedAt) + ' 마감' : ''}</div></div></div>`).join('')}</div>` : ''}`;
+    ${done.length ? `<div class="card"><h2>오늘 한 회차</h2>${done.map(r => `<div class="li"><div class="grow"><div class="a">${r.no}회차 · ${esc(r.start || '')}~${esc(r.end || '')}</div><div class="s">정차 ${r.stops.length} · 배송 ${r.addresses.filter(a => a.done).length}건 · 주소 ${r.addresses.length}건${r.closedAt ? ' · ' + hm(r.closedAt) + ' 마감' : ''}</div></div>
+      ${r.closedAt ? `<button class="mini" data-reopen="${r.id}">다시 열기</button>` : ''}</div>`).join('')}
+      <p class="help">마감을 잘못 눌렀으면 [다시 열기]로 이어서 하거나, 연 다음 [처음부터 다시 하기]를 누르세요.</p></div>` : ''}`;
+  /* 마감한 회차 다시 열기: 마감 시각·끝 시각을 지우고 그 회차로 돌아간다 */
+  document.querySelectorAll('[data-reopen]').forEach(b => b.onclick = () => {
+    const r = done.find(x => x.id === b.dataset.reopen); if (!r) return;
+    snap(); r.closedAt = null; r.end = '';
+    S.cur = { date: dayKey(), roundId: r.id }; save(); view = 'main'; render(); toast(r.no + '회차를 다시 열었어요', '', undo);
+  });
   document.querySelectorAll('[data-rn]').forEach(b => b.onclick = () => {
     const n = +b.dataset.rn;
     if (doneNo.has(n)) return toast(n + '회차는 이미 끝났어요');
