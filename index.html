@@ -743,6 +743,9 @@ $('fileIn').onchange = async e => {
   if (!files.length) return;
   if (!aiKeyOk()) return;
   if (!curRound() && ps) startRound(ps);
+  readCaptures(files);
+};
+async function readCaptures(files) {
   sheet(`<h3>캡처 읽는 중</h3><p id="capMsg" class="muted">사진 ${files.length}장 준비 중…</p>
     <p class="help">받는 분 이름·전화번호는 버리고 주소만 가져와요. 가능하면 캡처할 때 가려 주세요.</p>`);
   try {
@@ -771,7 +774,31 @@ $('fileIn').onchange = async e => {
   } catch (err) {
     $('capMsg').innerHTML = '<span class="note err" style="display:block">' + esc(netMsg(err)) + '</span>';
   }
-};
+}
+
+/* ═════════ 공유로 받기: 캡처 화면 [공유 → 동선기록] ═════════
+   sw.js 가 받아 둔 사진·글자를 꺼내서, 회차가 없으면 다음 회차를 열고 바로 읽는다 */
+async function takeShared() {
+  if (!/[?&]shared=/.test(location.search)) return;
+  history.replaceState(history.state, '', location.pathname);     /* 새로고침해도 두 번 안 읽게 주소에서 뺀다 */
+  if (!('caches' in window)) return;
+  const cache = await caches.open('dongseon-share'), keys = await cache.keys();
+  const files = [], texts = [];
+  for (const k of keys) {
+    const res = await cache.match(k);
+    if (/\/shared\/text$/.test(k.url)) texts.push(await res.text());
+    else { const b = await res.blob(); files.push(new File([b], 'shared.jpg', { type: b.type || 'image/jpeg' })); }
+    await cache.delete(k);
+  }
+  if (!files.length && !texts.length) return;
+  if (!curRound()) {
+    const day = S.days[dayKey()], doneNo = new Set((day ? day.rounds : []).map(r => r.no));
+    let n = 1; while (doneNo.has(n)) n++;
+    startRound(n); toast(n + '회차를 시작했어요 (공유받은 캡처)');
+  }
+  if (texts.length) { const n = addAddresses(texts.join('\n').split(/\n+/).map(l => l.trim()).filter(Boolean), 'share'); if (!files.length) toast('공유받은 글자에서 ' + n + '건 넣었어요'); }
+  if (files.length && aiKeyOk()) readCaptures(files);
+}
 /* 스크롤 캡처(길게 이어 찍은 한 장)는 통째로 줄이면 글씨가 뭉개져서, 폭의 2배 높이씩 15% 겹쳐 잘라 따로 읽는다.
    겹친 곳에서 두 번 읽힌 주소는 넣을 때 한 번만 들어간다 */
 function shrinkSlices(file, max = 1600) {
@@ -1660,6 +1687,9 @@ setInterval(() => { const t = $('tick'); const s = curStop(); if (t && s) t.text
 
 render();
 const r0 = curRound(); if (r0) geocodeAll(r0);
+/* 공유 받기용 서비스 워커 (화면 파일은 저장하지 않음) */
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+takeShared();
 </script>
 </body>
 </html>
