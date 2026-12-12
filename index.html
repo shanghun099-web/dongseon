@@ -147,7 +147,7 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 #mvPick .btns{display:flex;gap:8px}
 #mvPick .btn{flex:1;min-height:56px}
 #mvPick .btn.pri{flex:2}
-@media (max-height:500px){ #mvPick p{display:none} #mvPick .btn{min-height:48px} }
+@media (max-height:500px){ #mvPick p{display:none} #mvPick .btn{min-height:48px} #mvLegend{display:none} }
 #mapbox{position:relative;z-index:0;isolation:isolate;height:52vh;min-height:300px;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#E2E8F0;display:flex;align-items:center;justify-content:center;color:var(--sub);text-align:center;padding:0}
 .pin{min-width:26px;height:26px;padding:0 6px;border-radius:13px;background:var(--blue);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
 .pin.done{background:#64748B}
@@ -988,6 +988,7 @@ function applyMapRotation() {
   $('mvWrap').style.transform = 'translate(-50%,-50%) rotate(' + mapAngle + 'deg)';
   pinsUpright();
   $('mvAngle').hidden = !rotated;
+  $('mvAngle').querySelector('svg').style.transform = 'rotate(' + mapAngle + 'deg)';   /* 화살표가 늘 북쪽을 가리킨다 */
   $('mvAngleT').textContent = ((Math.round(mapAngle) % 360) + 360) % 360 + '°';
 }
 /* 돌렸을 때 모서리가 비지 않게 지도 래퍼를 "화면 대각선" 정사각형으로 키운다 */
@@ -1047,9 +1048,12 @@ function flyTo(ll, zoom, ms) {
   step();
 }
 function zoomAt(pt, delta, ms) {
+  /* +/- 를 빨리 연달아 누르면 앞 확대가 끝나기 전에 끊기지 않게, 앞 것을 끝까지 반영하고 이어 간다 */
+  if (gest && gest.anim && gest.s1) { const p = gest; flyId++; pinchApply(p, p.s1, p.m0); pinchEnd(p); gest = null; }
   stopInertia(); stopFly();
   const g = { mode: 'zoom', m0: pt, lm: pt, base: mapAngle, anim: true }; gest = g; pinchStart(g);
   const s0 = g.s0, s1 = s0 * Math.pow(2, delta), id = ++flyId, t0 = performance.now(), dur = ms || 260;
+  g.s1 = s1;
   const step = () => {
     if (id !== flyId || gest !== g) return;
     const t = Math.min(1, (performance.now() - t0) / dur), f = easeInOut(t);
