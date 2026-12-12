@@ -238,6 +238,7 @@ let CFG = Object.assign({
   rounds: [{ start: '08:00', end: '12:00' }, { start: '13:00', end: '18:00' }]
 }, load(LS_CFG, {}));
 if (!CFG.kakaoKey) { try { CFG.kakaoKey = localStorage.getItem('malpin.apikey') || ''; } catch (e) {} }
+if (!CFG.gemKey) { try { CFG.gemKey = localStorage.getItem('gemini-key') || ''; } catch (e) {} }   /* LK 앱에 넣어 둔 제미나이 키 (같은 github.io 주소) */
 let MEM = load(LS_MEM, {});            /* 주소별로 손으로 고친 위치 기억 */
 const save = () => localStorage.setItem(LS, JSON.stringify(S));
 const saveCfg = () => localStorage.setItem(LS_CFG, JSON.stringify(CFG));
@@ -382,9 +383,8 @@ function renderHome() {
 }
 let pendingStart = null;   /* 캡처를 고르면 그때 회차를 시작한다 (사진첩에서 취소하면 시작 안 함) */
 function aiKeyOk() {
-  const k = CFG.ai === 'gpt' ? CFG.gptKey : CFG.gemKey;
-  if (k) return true;
-  toast((CFG.ai === 'gpt' ? 'GPT' : '제미나이') + ' 키가 없어요 — 설정에서 넣어 주세요', 'err'); openSettings(); return false;
+  if (aiOrder().length) return true;
+  toast('AI 키가 없어요 — 설정에서 GPT 나 제미나이 키를 넣어 주세요', 'err'); openSettings(); return false;
 }
 function startRound(no) {
   const k = dayKey();
@@ -643,17 +643,26 @@ $('fileIn').onchange = async e => {
     const imgs = [];
     for (const f of files) imgs.push(await shrink(f));
     const out = [];
+    let order = aiOrder(), switched = '';
     for (let i = 0; i < imgs.length; i += 4) {
-      const part = imgs.slice(i, i + 4);
-      $('capMsg').textContent = `${CFG.ai === 'gpt' ? 'GPT' : '제미나이'}가 읽는 중… (${Math.min(i + 4, imgs.length)}/${imgs.length}장)`;
-      const got = CFG.ai === 'gpt' ? await askGPT(part) : await askGemini(part);
-      out.push(...got);
+      const part = imgs.slice(i, i + 4), upto = `(${Math.min(i + 4, imgs.length)}/${imgs.length}장)`;
+      for (let k = 0; ; k++) {
+        $('capMsg').textContent = `${AI_NAME[order[0]]}가 읽는 중… ${upto}`;
+        try { out.push(...await (order[0] === 'gpt' ? askGPT(part) : askGemini(part))); break; }
+        catch (err) {
+          /* 먼저 쓸 AI가 안 되면(크레딧 끝·키 오류·한도·인터넷) 다른 쪽 키가 있을 때 그쪽으로 넘어가 이어서 읽는다 */
+          if (order.length < 2) throw err;
+          switched = `${AI_NAME[order[0]]}가 안 돼서 ${AI_NAME[order[1]]}로 읽었어요 (${netMsg(err)})`;
+          order = order.slice(1);
+        }
+      }
     }
     closeSheet();
     const n = addAddresses(out, 'capture');
     toast(`주소 ${out.length}개를 읽었어요 · 새로 넣은 것 ${n}건`);
+    if (switched) setTimeout(() => toast(switched), 3200);
   } catch (err) {
-    $('capMsg').innerHTML = '<span class="note err" style="display:block">' + esc(err.message) + '</span>';
+    $('capMsg').innerHTML = '<span class="note err" style="display:block">' + esc(netMsg(err)) + '</span>';
   }
 };
 function shrink(file, max = 1600) {
@@ -683,7 +692,15 @@ function aiErr(status, msg) {
   if (status === 402 || /insufficient_quota|billing|credit/i.test(m)) return '크레딧(충전 금액)이 부족해요. 결제 화면에서 확인해 주세요.';
   if (status === 429) return '한도를 넘었어요. 잠시 뒤 다시 하거나 크레딧을 확인해 주세요.';
   if (status === 404 || /model/i.test(m) && /not|exist|found/i.test(m)) return '모델 이름을 찾을 수 없어요. 설정에서 "쓸 수 있는 모델 불러오기"를 눌러 고르세요.';
+  if (status === 0) return '인터넷이 안 돼요. 연결을 확인하고 다시 해 주세요.';
   return '읽기 실패: ' + (m || ('HTTP ' + status));
+}
+const netMsg = e => /Failed to fetch|NetworkError|Load failed/i.test(e.message) ? '인터넷이 안 돼요. 연결을 확인하고 다시 해 주세요.' : e.message;
+const AI_NAME = { gpt: 'GPT', gemini: '제미나이' };
+/* 먼저 쓸 AI 다음에 예비 AI. 키가 있는 것만 */
+function aiOrder() {
+  const first = CFG.ai === 'gemini' ? 'gemini' : 'gpt', second = first === 'gpt' ? 'gemini' : 'gpt';
+  return [first, second].filter(a => a === 'gpt' ? CFG.gptKey : CFG.gemKey);
 }
 const parseList = t => { const j = JSON.parse(String(t).replace(/^```(?:json)?|```$/g, '').trim()); return Array.isArray(j) ? j : (j.addresses || []); };
 async function askGPT(dataUrls) {
@@ -697,15 +714,24 @@ async function askGPT(dataUrls) {
   if (!res.ok) throw new Error(aiErr(res.status, d && d.error && (d.error.code + ' ' + d.error.message)));
   return parseList(d.choices[0].message.content);
 }
+const GEM_MODELS = ['gemini-flash-latest', 'gemini-3.5-flash', 'gemini-flash-lite-latest'];
 async function askGemini(dataUrls) {
-  const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(CFG.gemModel) + ':generateContent', {
+  /* 모델 이름이 없어졌거나(404) 붐비면(429·503) 다른 기본 모델로 차례로 */
+  const list = [CFG.gemModel, ...GEM_MODELS.filter(m => m !== CFG.gemModel)];
+  for (let i = 0; ; i++) {
+    try { return await askGeminiOnce(dataUrls, list[i]); }
+    catch (e) { if (!e.retry || i === list.length - 1) throw e; }
+  }
+}
+async function askGeminiOnce(dataUrls, model) {
+  const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': CFG.gemKey },
     body: JSON.stringify({ systemInstruction: { parts: [{ text: PROMPT }] },
       contents: [{ role: 'user', parts: [...dataUrls.map(u => ({ inline_data: { mime_type: 'image/jpeg', data: u.split(',')[1] } })), { text: '위 캡처들에서 배송 주소만 뽑아 주세요.' }] }],
       generationConfig: { responseMimeType: 'application/json' } })
   });
   const d = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(aiErr(res.status, d && d.error && d.error.message));
+  if (!res.ok) { const e = new Error(aiErr(res.status, d && d.error && d.error.message)); e.retry = [404, 429, 500, 503].includes(res.status); throw e; }
   const c = d.candidates && d.candidates[0];
   const t = c && c.content && (c.content.parts || []).map(p => p.text || '').join('');
   if (!t) throw new Error('빈 답이 왔어요. 캡처를 나눠서 다시 해 보세요.');
@@ -1300,15 +1326,16 @@ function exportCSV(dayKeys) {
 function openSettings() {
   sheet(`<h3>설정</h3>
     <p class="help" style="margin-top:0">키는 이 폰에만 저장돼요. 앱 코드(GitHub)에는 들어가지 않아요.</p>
-    <label class="f">캡처 읽는 AI</label>
+    <label class="f">먼저 쓸 AI</label>
     <div class="tabs" id="sAi"><button data-ai="gpt" class="${CFG.ai === 'gpt' ? 'on' : ''}" aria-pressed="${CFG.ai === 'gpt'}">GPT</button><button data-ai="gemini" class="${CFG.ai === 'gemini' ? 'on' : ''}" aria-pressed="${CFG.ai === 'gemini'}">제미나이</button></div>
-    <div id="sGpt" ${CFG.ai === 'gpt' ? '' : 'hidden'}>
+    <p class="help">먼저 쓸 AI가 안 되면(크레딧 끝·키 오류·한도) 다른 쪽 키가 있을 때 저절로 넘어가요. 두 키를 다 넣어 두면 안심이에요.</p>
+    <div id="sGpt">
       <label class="f" for="sGk">GPT API 키</label><input id="sGk" type="password" autocomplete="off" value="${esc(CFG.gptKey)}" placeholder="sk-…">
       <label class="f" for="sGm">GPT 모델</label><input id="sGm" list="gptList" value="${esc(CFG.gptModel)}"><datalist id="gptList"></datalist>
       <button class="mini" id="sGl" style="margin-top:8px">쓸 수 있는 모델 불러오기</button><p class="help" id="sGmsg"></p>
     </div>
-    <div id="sGem" ${CFG.ai === 'gemini' ? '' : 'hidden'}>
-      <label class="f" for="sMk">제미나이 API 키</label><input id="sMk" type="password" autocomplete="off" value="${esc(CFG.gemKey)}" placeholder="AIza…">
+    <div id="sGem">
+      <label class="f" for="sMk">제미나이 API 키 <span class="muted">(LK 앱에 넣은 키가 있으면 저절로 들어와요)</span></label><input id="sMk" type="password" autocomplete="off" value="${esc(CFG.gemKey)}" placeholder="AIza…">
       <label class="f" for="sMm">제미나이 모델</label><input id="sMm" list="gemList" value="${esc(CFG.gemModel)}"><datalist id="gemList"></datalist>
       <button class="mini" id="sMl" style="margin-top:8px">쓸 수 있는 모델 불러오기</button><p class="help" id="sMmsg"></p>
     </div>
@@ -1323,7 +1350,6 @@ function openSettings() {
     <input type="file" id="sRf" accept="application/json" hidden>`);
   document.querySelectorAll('[data-ai]').forEach(b => b.onclick = () => {
     document.querySelectorAll('[data-ai]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
-    $('sGpt').hidden = b.dataset.ai !== 'gpt'; $('sGem').hidden = b.dataset.ai !== 'gemini';
   });
   $('sGl').onclick = () => loadModels('gpt');
   $('sMl').onclick = () => loadModels('gemini');
