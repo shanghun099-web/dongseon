@@ -382,7 +382,7 @@ let reviewOpen = false;
 function render() {
   syncBack();
   const r = curRound(), ph = phase();
-  $('tRound').textContent = r ? r.no + '회차 · ' + r.start + '~' + r.end : '동선기록';
+  $('tRound').textContent = r ? r.no + '회차 · ' + (r.start ? r.start + '~' + (r.end || '') : '출발 전') : '동선기록';
   $('tProg').textContent = r ? (r.addresses.filter(a => a.done).length + ' / ' + r.addresses.length + '건 · 정차 ' + r.stops.length) : dayKey();
   if (view === 'rec') return renderRec();
   if (ph === 'none') return renderHome();
@@ -407,22 +407,18 @@ function renderHome() {
   $('main').innerHTML = `
     <div class="card">
       <h2>오늘 회차</h2>
-      <div class="rounds">${nos.map(n => { const tt = CFG.rounds[n - 1] || {}; const fin = doneNo.has(n);
+      <div class="rounds">${nos.map(n => { const tt = done.find(r => r.no === n) || {}; const fin = doneNo.has(n);
         return `<button class="rnd ${n === homeSel ? 'on' : ''} ${fin ? 'fin' : ''}" data-rn="${n}" ${fin ? 'aria-disabled="true"' : ''} aria-pressed="${n === homeSel}">
-          <b>${n}회차</b><span>${fin ? '끝남' : (tt.start ? esc(tt.start) + '~' + esc(tt.end) : '시간 없음')}</span></button>`; }).join('')}
+          <b>${n}회차</b><span>${fin ? (tt.start ? esc(tt.start) + '~' + esc(tt.end || '') : '끝남') : '시작 전'}</span></button>`; }).join('')}
         <button class="rnd add" id="rAdd"><b>+</b><span>회차 추가</span></button>
       </div>
-      <div class="row" style="margin-top:10px;align-items:flex-end">
-        <div class="grow"><label class="f" for="rS" style="margin-top:0">${homeSel}회차 시작</label>${timeSel('rS', t.start, homeSel + '회차 시작 시간')}</div>
-        <span style="padding-bottom:12px">~</span>
-        <div class="grow"><label class="f" for="rE" style="margin-top:0">끝</label>${timeSel('rE', t.end, homeSel + '회차 끝 시간')}</div>
-      </div>${badTime(t) ? '<div class="note err">끝 시간이 시작보다 빨라요. 시간을 눌러 다시 골라 주세요.</div>' : ''}
+      <p class="help" style="margin:8px 0 0">회차 시간은 저절로 적혀요: <b>[출발]</b> 누른 시각 ~ <b>[회차 마감]</b> 누른 시각.</p>
       <label class="f" style="margin-top:12px">출발지 (상하차 터미널)</label>
       <div class="chips" style="margin-top:4px">${(CFG.depots || []).map(d => `<button class="chip ${d.id === CFG.depotId ? 'on' : ''}" data-dp="${d.id}" aria-pressed="${d.id === CFG.depotId}">${esc(d.name)}</button>`).join('')}<button class="chip" id="dpAdd">${(CFG.depots || []).length ? '+ 추가·관리' : '+ 출발지 정하기'}</button></div>
       ${homeSel > 2 && homeSel === CFG.rounds.length && !doneNo.has(homeSel) ? `<button class="btn full" id="rDel" style="margin-top:8px">${homeSel}회차 빼기 (잘못 추가했을 때)</button>` : ''}
 ${carry ? `<div class="note">앞 회차에서 넘긴 주소 ${carry}건이 같이 들어가요.</div>` : ''}
     </div>
-    ${done.length ? `<div class="card"><h2>오늘 한 회차</h2>${done.map(r => `<div class="li"><div class="grow"><div class="a">${r.no}회차 · ${esc(r.start)}~${esc(r.end)}</div><div class="s">정차 ${r.stops.length} · 배송 ${r.addresses.filter(a => a.done).length}건${r.closedAt ? ' · ' + hm(r.closedAt) + ' 마감' : ''}</div></div></div>`).join('')}</div>` : ''}`;
+    ${done.length ? `<div class="card"><h2>오늘 한 회차</h2>${done.map(r => `<div class="li"><div class="grow"><div class="a">${r.no}회차 · ${esc(r.start || '')}~${esc(r.end || '')}</div><div class="s">정차 ${r.stops.length} · 배송 ${r.addresses.filter(a => a.done).length}건${r.closedAt ? ' · ' + hm(r.closedAt) + ' 마감' : ''}</div></div></div>`).join('')}</div>` : ''}`;
   document.querySelectorAll('[data-rn]').forEach(b => b.onclick = () => {
     const n = +b.dataset.rn;
     if (doneNo.has(n)) return toast(n + '회차는 이미 끝났어요');
@@ -431,11 +427,9 @@ ${carry ? `<div class="note">앞 회차에서 넘긴 주소 ${carry}건이 같�
   $('rAdd').onclick = () => { const n = nos[nos.length - 1] + 1; for (let i = 0; i < n; i++) CFG.rounds[i] = CFG.rounds[i] || { start: '', end: '' }; saveCfg(); homeSel = n; homeTime = true; render(); };
   if ($('rDel')) $('rDel').onclick = () => {
     CFG.rounds.length = Math.min(CFG.rounds.length, homeSel - 1);
-    while (CFG.rounds.length > 2 && !(CFG.rounds[CFG.rounds.length - 1] || {}).start) CFG.rounds.pop();   /* 뒤에 남은 빈 회차도 정리 */
     saveCfg(); homeSel = null; homeTime = false; render(); toast('회차를 뺐어요');
   };
-  const keepTime = () => { if ($('rS')) { CFG.rounds[homeSel - 1] = { start: $('rS').value, end: $('rE').value }; saveCfg(); } };
-  if ($('rS')) { $('rS').onchange = () => { keepTime(); render(); }; $('rE').onchange = () => { keepTime(); render(); }; }
+  const keepTime = () => {};   /* 회차 시간은 [출발]·[회차 마감] 으로 저절로 적는다 */
   $('dock').innerHTML = `<button class="big blue" id="goCap">${IC.up}<span>캡처 올리고 시작<small>${homeSel}회차 · 사진첩이 열려요</small></span></button>
     <div class="dock2"><button class="btn" id="goPaste">글자 붙여넣고 시작</button><button class="btn" id="goPlain">주소 없이 시작</button></div>`;
   $('goCap').onclick = () => { keepTime(); if (!aiKeyOk()) return; pendingStart = homeSel; $('fileIn').click(); };
@@ -493,7 +487,7 @@ function openDepot(back) {
 }
 /* [출발] — 터미널을 떠날 때. 회차 시작(캡처 올리기)과 실제 출발은 시간이 다를 수 있어서 따로 남긴다 */
 async function leaveDepot(r) {
-  snap(); r.leftAt = Date.now(); save(); render(); buzz(60);
+  snap(); r.leftAt = Date.now(); r.start = hm(r.leftAt); save(); render(); buzz(60);
   toast('출발 ' + hm(r.leftAt), '', undo);
   const p = await getPos();
   if (p) { r.leftPos = { lat: p.lat, lng: p.lng, acc: p.acc }; save(); }
@@ -505,7 +499,7 @@ function startRound(no) {
   S.days[k] = S.days[k] || { rounds: [] };
   const t = CFG.rounds[no - 1] || { start: '', end: '' };
   const dp = depotOf(CFG.depotId);
-  const r = { id: uid(), no, start: t.start, end: t.end, startedAt: Date.now(), addresses: [], stops: [], depot: dp ? { name: dp.name, lat: dp.lat, lng: dp.lng } : null, leftAt: null };
+  const r = { id: uid(), no, start: '', end: '', startedAt: Date.now(), addresses: [], stops: [], depot: dp ? { name: dp.name, lat: dp.lat, lng: dp.lng } : null, leftAt: null };
   S.days[k].rounds.push(r);
   S.cur = { date: k, roundId: r.id };
   /* 앞 회차에서 넘겨 둔 주소 */
@@ -620,6 +614,7 @@ async function arrive() {
   const r = curRound(); if (!r) return;
   snap();
   const s = { id: uid(), no: r.stops.length + 1, arriveAt: Date.now(), lat: null, lng: null, acc: null, walkAt: null, departAt: null, auto: false, memo: '' };
+  if (!r.start) r.start = hm(s.arriveAt);   /* [출발] 을 안 눌렀으면 첫 도착이 시작 */
   r.stops.push(s); wide = 0; save(); render(); buzz(60);
   toast('정차 ' + s.no + ' 도착 ' + hm(s.arriveAt), '', undo);
   const p = await getPos();
@@ -1375,7 +1370,7 @@ function openCloseRound() {
     snap();
     const opt = (document.querySelector('[name=cr]:checked') || {}).value;
     if (opt === 'carry') S.carry = rem.map(a => ({ addr: a.addr, detail: a.detail, src: a.src, status: a.status, lat: a.lat, lng: a.lng, found: a.found, fixed: a.fixed }));
-    r.closedAt = Date.now(); S.cur = null; save(); closeSheet(); view = 'main'; render(); buzz(80);
+    r.closedAt = Date.now(); r.end = hm(r.closedAt); if (!r.start) r.start = hm(r.startedAt); S.cur = null; save(); closeSheet(); view = 'main'; render(); buzz(80);
     toast(r.no + '회차를 마감했어요', '', undo);
   };
 }
@@ -1818,7 +1813,7 @@ function openRestart(r) {
   $('rsStops').onclick = () => {
     if (!confirm(`${r.no}회차 정차 ${r.stops.length}번과 배달 체크 ${done}건을 지울까요? 주소는 남아요.`)) return;
     snap();
-    r.stops = []; r.leftAt = null; r.leftPos = null; r.startedAt = Date.now();
+    r.stops = []; r.leftAt = null; r.leftPos = null; r.startedAt = Date.now(); r.start = ''; r.end = '';
     r.addresses.forEach(a => { a.done = false; a.doneAt = null; a.stopId = null; });
     save(); closeSheet(); render(); toast(r.no + '회차를 처음부터 시작해요', '', undo);
   };
@@ -1914,16 +1909,13 @@ function openSettings() {
     <label class="f" for="sN">네이버 지도 Client ID (지도 화면)</label><input id="sN" type="password" autocomplete="off" value="${esc(CFG.naverKey)}" placeholder="비워 두면 말핀과 같은 키">
     <p class="help">보통은 비워 두면 돼요.</p>
     <label class="f" for="sR">기본 지역 (주소 앞에 붙여 찾기)</label><input id="sR" value="${esc(CFG.region)}">
-    <label class="f">회차 시간</label>
-    ${CFG.rounds.map((t, i) => { t = t || {}; return `<div class="row" style="margin-top:6px"><b style="min-width:44px">${i + 1}회차</b><div class="grow">${timeSel('sT' + i + 's', t.start || '', (i + 1) + '회차 시작')}</div><span>~</span><div class="grow">${timeSel('sT' + i + 'e', t.end || '', (i + 1) + '회차 끝')}</div></div>${badTime(t) ? '<p class="help" style="color:var(--red)">' + (i + 1) + '회차: 끝 시간이 시작보다 빨라요</p>' : ''}`; }).join('')}
-    <p class="help">회차를 더 넣거나 빼는 건 첫 화면에서 해요. 지금 하는 회차 시간도 같이 바뀌어요.</p>
     <label class="f">출발지 (상하차 터미널)</label>
     <div class="row"><span class="grow">${(CFG.depots || []).map(d => esc(d.name)).join(', ') || '<span class="muted">아직 없음</span>'}</span><button class="mini" id="sDp">관리</button></div>
     <label class="f" for="sRad">근처 주소 반경 (m)</label><input id="sRad" type="number" min="30" max="500" step="10" value="${CFG.radius}">
     <button class="btn pri full" id="sSave" style="margin-top:16px">저장</button>
     <div class="btns"><button class="btn" id="sBk">${IC.down}백업 파일</button><button class="btn" id="sRs">${IC.up}백업 불러오기</button></div>
     <label class="f" style="margin-top:18px">기록 지우기</label>
-    <p class="help" style="margin-top:0">키·출발지·회차 시간·주소 위치 기억은 그대로 남아요. 지우기 전에 [백업 파일]을 받아 두면 안심이에요.</p>
+    <p class="help" style="margin-top:0">키·출발지·주소 위치 기억은 그대로 남아요. 지우기 전에 [백업 파일]을 받아 두면 안심이에요.</p>
     <div class="btns"><button class="btn del" id="sDelDay">오늘 기록 지우기</button><button class="btn del" id="sDelAll">모든 기록 지우기</button></div>
     <input type="file" id="sRf" accept="application/json" hidden>`);
   document.querySelectorAll('[data-ai]').forEach(b => b.onclick = () => {
@@ -1955,8 +1947,6 @@ function openSettings() {
     CFG.gemKey = $('sMk').value.trim(); CFG.gemModel = $('sMm').value.trim() || 'gemini-flash-latest';
     CFG.kakaoKey = $('sK').value.trim(); CFG.region = $('sR').value.trim();
     CFG.radius = Math.min(500, Math.max(30, parseInt($('sRad').value, 10) || 100));
-    CFG.rounds = CFG.rounds.map((t, i) => ({ start: $('sT' + i + 's').value, end: $('sT' + i + 'e').value }));
-    const cr = curRound(); if (cr && CFG.rounds[cr.no - 1]) { cr.start = CFG.rounds[cr.no - 1].start; cr.end = CFG.rounds[cr.no - 1].end; save(); }
     saveCfg(); closeSheet(); toast('설정을 저장했어요');
     if (oldK !== CFG.kakaoKey + '|' + CFG.naverKey) location.reload(); else render();
   };
