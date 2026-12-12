@@ -1,0 +1,4 @@
+# 앱 파일만 올린다. 기획 메모(CLAUDE.md) 등은 올리지 않는다.
+*
+!index.html
+!.gitignore

@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F4F6FA">
+<title>동선기록</title>
+<style>
+:root{
+  --bg:#F4F6FA; --card:#FFFFFF; --text:#0F172A; --sub:#475569; --line:#CBD5E1;
+  --blue:#1D4ED8; --blue-bg:#DBEAFE; --green:#047857; --green-bg:#D1FAE5;
+  --dark:#0F172A; --orange:#C2410C; --orange-bg:#FFEDD5; --red:#B91C1C; --red-bg:#FEE2E2;
+  --r:14px; --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;font-size:16px;line-height:1.5}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+input,select,textarea{font:inherit;color:var(--text);width:100%;min-height:48px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:#fff}
+textarea{min-height:96px;resize:vertical}
+label.f{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
+.help{font-size:13px;color:var(--sub);margin:6px 0 0}
+svg.i{width:22px;height:22px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* 위 막대 */
+#top{position:sticky;top:0;z-index:20;background:var(--bg);display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+#top .rd{font-weight:700;font-size:17px}
+#top .pg{font-size:14px;color:var(--sub)}
+#top .sp{flex:1}
+.ib{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:var(--card);border:1px solid var(--line)}
+
+main{padding:12px 12px calc(170px + var(--safe-b))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
+.card h2{font-size:17px;margin:0 0 10px}
+.muted{color:var(--sub);font-size:14px}
+.row{display:flex;align-items:center;gap:8px}
+.grow{flex:1;min-width:0}
+
+/* 버튼 */
+.btn{min-height:52px;padding:10px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.full{width:100%}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.warn{color:var(--orange);border-color:#FDBA74}
+.btn.del{color:var(--red);border-color:#FCA5A5}
+.btn:active,.big:active,.addr:active{transform:scale(.98)}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+
+/* 아래 큰 버튼 자리 */
+#dock{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bg);border-top:1px solid var(--line);padding:10px 12px calc(10px + var(--safe-b))}
+#dock:empty{display:none}
+.big{width:100%;min-height:96px;border-radius:18px;font-size:26px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:12px;color:#fff;background:var(--dark);transition:transform .08s}
+.big svg.i{width:34px;height:34px;stroke-width:2.4}
+.big.blue{background:var(--blue)} .big.green{background:var(--green)}
+.big small{display:block;font-size:14px;font-weight:600;opacity:.9}
+.dock2{display:flex;gap:8px;margin-top:8px}
+.dock2 .btn{flex:1;min-height:48px}
+
+/* 상태 띠 */
+.state{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:var(--r);font-weight:700;margin-bottom:12px}
+.state.drive{background:var(--blue-bg);color:#1E3A8A}
+.state.park{background:#E2E8F0;color:var(--dark)}
+.state.walk{background:var(--green-bg);color:#064E3B}
+.state .t{margin-left:auto;font-variant-numeric:tabular-nums;font-size:15px}
+
+/* 주소 체크 */
+.addr{width:100%;display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 12px;margin-bottom:8px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);text-align:left;transition:transform .08s}
+.addr .bx{width:30px;height:30px;border-radius:8px;border:2.5px solid #94A3B8;flex:none;display:flex;align-items:center;justify-content:center}
+.addr .a{font-size:18px;font-weight:700;line-height:1.3}
+.addr .d{font-size:13px;color:var(--sub)}
+.addr .m{margin-left:auto;font-size:14px;color:var(--sub);white-space:nowrap;font-variant-numeric:tabular-nums}
+.addr.on{background:var(--green-bg);border-color:#34D399}
+.addr.on .bx{background:var(--green);border-color:var(--green);color:#fff}
+.addr.on .m{color:#065F46;font-weight:700}
+
+/* 주소 확인 목록 */
+.li{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #E2E8F0}
+.li:last-child{border-bottom:0}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;background:var(--green)}
+.dot.fail{background:var(--red)} .dot.wait{background:#94A3B8} .dot.done{background:#94A3B8}
+.li .a{font-weight:600}
+.li .s{font-size:13px;color:var(--sub)}
+.li.fail .s{color:var(--red)}
+.mini{min-height:40px;padding:6px 10px;border-radius:10px;border:1.5px solid var(--line);background:#fff;font-size:14px;font-weight:600}
+
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{flex:1;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);font-weight:600;font-size:15px}
+.tabs button.on{background:var(--dark);border-color:var(--dark);color:#fff}
+
+.metric{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.metric div{background:var(--bg);border-radius:10px;padding:10px}
+.metric b{display:block;font-size:22px}
+.metric span{font-size:13px;color:var(--sub)}
+
+.pill{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--orange-bg);color:#9A3412}
+.note{background:var(--orange-bg);color:#7C2D12;border-radius:12px;padding:10px 12px;font-size:14px;margin:8px 0}
+.err{background:var(--red-bg);color:#7F1D1D}
+
+/* 지도 */
+#mapbox{height:52vh;min-height:300px;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#E2E8F0;display:flex;align-items:center;justify-content:center;color:var(--sub);text-align:center;padding:0}
+.pin{min-width:26px;height:26px;padding:0 6px;border-radius:13px;background:var(--blue);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.pin.done{background:#94A3B8}
+.pin.stop{background:var(--dark);border-radius:6px}
+
+/* 시트·알림 */
+#dim{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:40;display:none}
+#dim.show{display:block}
+#sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--card);border-radius:20px 20px 0 0;padding:16px 16px calc(16px + var(--safe-b));max-height:88vh;overflow:auto;transform:translateY(105%);transition:transform .2s ease-out}
+#sheet.open{transform:none}
+#sheet h3{margin:0 0 8px;font-size:19px}
+#toast{position:fixed;left:12px;right:12px;top:76px;z-index:60;display:none;align-items:center;gap:10px;background:var(--dark);color:#fff;border-radius:12px;padding:12px 14px;font-weight:600}
+#toast.show{display:flex}
+#toast.err{background:var(--red)}
+#toast button{margin-left:auto;color:#93C5FD;font-weight:800;min-height:40px;padding:0 6px}
+.mic.on{background:var(--red);border-color:var(--red);color:#fff}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header id="top">
+  <div>
+    <div class="rd" id="tRound">동선기록</div>
+    <div class="pg" id="tProg"></div>
+  </div>
+  <div class="sp"></div>
+  <button class="ib" id="bMap" aria-label="지도"><svg class="i" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg></button>
+  <button class="ib" id="bRec" aria-label="기록"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2v4M16 2v4M4 10h16"/></svg></button>
+  <button class="ib" id="bSet" aria-label="설정"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</header>
+
+<main id="main"></main>
+<div id="dock"></div>
+<div id="dim"></div>
+<div id="sheet" role="dialog" aria-modal="true"></div>
+<div id="toast" role="status" aria-live="polite"><span id="toastT"></span><button id="toastB" hidden>되돌리기</button></div>
+<input type="file" id="fileIn" accept="image/*" multiple hidden>
+
+<script>
+'use strict';
+/* ═════════ 저장소 ═════════
+   S = 하루하루 기록 전체 (폰에만 저장)
+   CFG = 설정 (키는 여기 — HTML 코드에는 키가 없다) */
+const LS = 'dongseon.v1', LS_CFG = 'dongseon.cfg', LS_MEM = 'dongseon.addrmem', LS_UNDO = 'dongseon.undo';
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+let S = load(LS, { days: {}, cur: null });
+let CFG = Object.assign({
+  kakaoKey: '', ai: 'gpt', gptKey: '', gptModel: 'gpt-4.1-mini', gemKey: '', gemModel: 'gemini-flash-latest',
+  region: '서울 강남구', radius: 100,
+  rounds: [{ start: '08:00', end: '12:00' }, { start: '13:00', end: '18:00' }]
+}, load(LS_CFG, {}));
+if (!CFG.kakaoKey) { try { CFG.kakaoKey = localStorage.getItem('malpin.apikey') || ''; } catch (e) {} }
+let MEM = load(LS_MEM, {});            /* 주소별로 손으로 고친 위치 기억 */
+const save = () => localStorage.setItem(LS, JSON.stringify(S));
+const saveCfg = () => localStorage.setItem(LS_CFG, JSON.stringify(CFG));
+const saveMem = () => localStorage.setItem(LS_MEM, JSON.stringify(MEM));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+/* ═════════ 시각 ═════════ */
+const pad = n => String(n).padStart(2, '0');
+const dayKey = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+const hm = t => { if (!t) return ''; const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const hms = t => { if (!t) return ''; const d = new Date(t); return hm(t) + ':' + pad(d.getSeconds()); };
+const mins = (a, b) => (a && b) ? Math.max(0, Math.round((b - a) / 60000)) : null;
+const ago = t => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? '방금' : m + '분째'; };
+
+/* ═════════ 지금 회차 / 정차 ═════════ */
+function curRound() {
+  if (!S.cur) return null;
+  const d = S.days[S.cur.date]; if (!d) return null;
+  return d.rounds.find(r => r.id === S.cur.roundId) || null;
+}
+function curStop(r = curRound()) {
+  if (!r) return null;
+  const s = r.stops[r.stops.length - 1];
+  return (s && !s.departAt) ? s : null;
+}
+const phase = () => { const r = curRound(); if (!r) return 'none'; const s = curStop(r); return !s ? 'drive' : (s.walkAt ? 'walk' : 'park'); };
+const remain = r => r.addresses.filter(a => !a.done);
+
+/* ═════════ GPS ═════════ */
+function getPos(timeout = 9000) {
+  return new Promise(res => {
+    if (!navigator.geolocation) return res(null);
+    navigator.geolocation.getCurrentPosition(
+      p => res({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) }),
+      () => res(null), { enableHighAccuracy: true, timeout, maximumAge: 15000 });
+  });
+}
+function dist(a, b) {
+  if (!a || !b || a.lat == null || b.lat == null) return null;
+  const R = 6371000, r = x => x * Math.PI / 180;
+  const dLat = r(b.lat - a.lat), dLng = r(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(h)));
+}
+
+/* ═════════ 알림·진동 ═════════ */
+let toastTimer = null, undoFn = null;
+function toast(t, kind = '', undo = null) {
+  $('toastT').textContent = t;
+  $('toast').className = 'show' + (kind === 'err' ? ' err' : '');
+  undoFn = undo; $('toastB').hidden = !undo;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').className = ''; undoFn = null; }, undo ? 6000 : 3000);
+}
+$('toastB').onclick = () => { if (undoFn) { const f = undoFn; undoFn = null; f(); } $('toast').className = ''; };
+const buzz = (ms = 40) => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+/* 되돌리기용: 바꾸기 직전 상태를 통째로 기억 */
+function snap() { localStorage.setItem(LS_UNDO, JSON.stringify(S)); }
+function undo() { const u = load(LS_UNDO, null); if (u) { S = u; save(); render(); toast('되돌렸어요'); } }
+
+/* ═════════ 아이콘 ═════════ */
+const IC = {
+  park: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/></svg>',
+  walk: '<svg class="i" viewBox="0 0 24 24"><circle cx="13" cy="4" r="2"/><path d="m9 20 3-6 3 3v4M7 12l3-3 4 1 3 3M10 9l-1 5"/></svg>',
+  car: '<svg class="i" viewBox="0 0 24 24"><path d="M5 17h14v-5l-2-5H7l-2 5z"/><circle cx="7.5" cy="17.5" r="1.5"/><circle cx="16.5" cy="17.5" r="1.5"/><path d="M5 12h14"/></svg>',
+  check: '<svg class="i" viewBox="0 0 24 24" style="width:20px;height:20px;stroke-width:3"><path d="m5 12 5 5L20 7"/></svg>',
+  mic: '<svg class="i" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  up: '<svg class="i" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>',
+  down: '<svg class="i" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>',
+  plus: '<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  flag: '<svg class="i" viewBox="0 0 24 24"><path d="M5 21V4h12l-2 4 2 4H5"/></svg>'
+};
+
+/* ═════════ 그리기 ═════════ */
+let view = 'main';      /* main | map | rec */
+let wide = 0;           /* 근처 범위 넓히기 단계 */
+let reviewOpen = false;
+function render() {
+  const r = curRound(), ph = phase();
+  $('tRound').textContent = r ? r.no + '회차 · ' + r.start + '~' + r.end : '동선기록';
+  $('tProg').textContent = r ? (r.addresses.filter(a => a.done).length + ' / ' + r.addresses.length + '건 · 정차 ' + r.stops.length) : dayKey();
+  if (view === 'map') return renderMap();
+  if (view === 'rec') return renderRec();
+  if (ph === 'none') return renderHome();
+  if (ph === 'drive') return renderDrive(r);
+  if (ph === 'park') return renderPark(r, curStop(r));
+  return renderWalk(r, curStop(r));
+}
+
+/* ── 회차 시작 전 ── */
+function renderHome() {
+  const day = S.days[dayKey()];
+  const done = day ? day.rounds : [];
+  const nextNo = done.length + 1;
+  const sug = CFG.rounds[nextNo - 1] || { start: '', end: '' };
+  $('main').innerHTML = `
+    <div class="card">
+      <h2>${nextNo}회차 시작</h2>
+      <div class="row">
+        <div class="grow"><label class="f" for="rS">시작</label><input type="time" id="rS" value="${esc(sug.start)}"></div>
+        <div class="grow"><label class="f" for="rE">끝</label><input type="time" id="rE" value="${esc(sug.end)}"></div>
+      </div>
+      <p class="help">회차 시간은 설정에 기억돼서 다음에도 그대로 나와요.</p>
+    </div>
+    ${done.length ? `<div class="card"><h2>오늘 한 회차</h2>${done.map(r => `<div class="li"><div class="grow"><div class="a">${r.no}회차 · ${esc(r.start)}~${esc(r.end)}</div><div class="s">정차 ${r.stops.length} · 배송 ${r.addresses.filter(a => a.done).length}건${r.closedAt ? ' · ' + hm(r.closedAt) + ' 마감' : ''}</div></div></div>`).join('')}</div>` : ''}`;
+  $('dock').innerHTML = `<button class="big blue" id="goRound">${IC.flag}<span>${nextNo}회차 시작</span></button>`;
+  $('goRound').onclick = () => {
+    const st = $('rS').value, en = $('rE').value;
+    const k = dayKey();
+    S.days[k] = S.days[k] || { rounds: [] };
+    const r = { id: uid(), no: S.days[k].rounds.length + 1, start: st, end: en, startedAt: Date.now(), addresses: [], stops: [] };
+    S.days[k].rounds.push(r);
+    S.cur = { date: k, roundId: r.id };
+    CFG.rounds[r.no - 1] = { start: st, end: en }; saveCfg();
+    /* 앞 회차에서 넘겨 둔 주소 */
+    const carry = S.carry || []; S.carry = [];
+    carry.forEach(a => r.addresses.push(Object.assign({}, a, { id: uid(), done: false, doneAt: null, stopId: null })));
+    save(); reviewOpen = true; render(); buzz();
+    if (carry.length) toast('앞 회차 주소 ' + carry.length + '건을 넣었어요');
+  };
+}
+
+/* ── 운전 중: 도착 ── */
+function renderDrive(r) {
+  const rem = remain(r);
+  const fails = r.addresses.filter(a => a.status === 'fail').length;
+  const waits = r.addresses.filter(a => a.status === 'wait').length;
+  $('main').innerHTML = `
+    <div class="state drive">${IC.car}<span>운전 중</span><span class="t">남은 ${rem.length}건</span></div>
+    <div class="card">
+      <div class="row"><h2 class="grow" style="margin:0">오늘 주소</h2><span class="muted">${r.addresses.length}건</span></div>
+      ${fails ? `<div class="note err">위치를 못 찾은 주소 ${fails}건 — 아래 목록에서 고쳐 주세요.</div>` : ''}
+      ${waits ? `<div class="note">위치 찾는 중 ${waits}건…</div>` : ''}
+      <div class="btns">
+        <button class="btn pri" id="bCap">${IC.up}캡처 올리기</button>
+        <button class="btn" id="bPaste">글자 붙여넣기</button>
+      </div>
+      <button class="btn full" id="bRev" style="margin-top:8px">${reviewOpen ? '목록 접기' : '주소 목록 보기 / 고치기'}</button>
+      ${reviewOpen ? reviewList(r) : ''}
+    </div>
+    <div class="card">
+      <button class="btn full warn" id="bClose">${IC.flag}${r.no}회차 마감</button>
+    </div>`;
+  $('bCap').onclick = () => $('fileIn').click();
+  $('bPaste').onclick = openPaste;
+  $('bRev').onclick = () => { reviewOpen = !reviewOpen; render(); };
+  $('bClose').onclick = openCloseRound;
+  bindReview(r);
+  $('dock').innerHTML = `<button class="big blue" id="bArrive">${IC.park}<span>도착(주차)</span></button>`;
+  $('bArrive').onclick = arrive;
+}
+function reviewList(r) {
+  if (!r.addresses.length) return '<p class="muted" style="margin-top:12px">아직 주소가 없어요. 캡처를 올리거나 글자를 붙여 넣으세요. 주소 없이 기록만 해도 돼요.</p>';
+  const order = r.addresses.slice().sort((a, b) => (a.status === 'fail' ? -1 : 0) - (b.status === 'fail' ? -1 : 0));
+  return '<div style="margin-top:8px">' + order.map(a => `
+    <div class="li ${a.status === 'fail' ? 'fail' : ''}">
+      <span class="dot ${a.done ? 'done' : a.status === 'fail' ? 'fail' : a.status === 'wait' ? 'wait' : ''}"></span>
+      <div class="grow"><div class="a">${esc(a.addr)}${a.detail ? ' <span class="muted">' + esc(a.detail) + '</span>' : ''}</div>
+        <div class="s">${a.done ? '배달완료 ' + hm(a.doneAt) : a.status === 'fail' ? '위치를 못 찾음' : a.status === 'wait' ? '찾는 중' : esc(a.found || '')}${a.fixed ? ' · 손으로 고침' : ''}</div></div>
+      <button class="mini" data-ed="${a.id}">고치기</button>
+    </div>`).join('') + '</div>';
+}
+function bindReview() { document.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => openEdit(b.dataset.ed)); }
+
+async function arrive() {
+  const r = curRound(); if (!r) return;
+  snap();
+  const s = { id: uid(), no: r.stops.length + 1, arriveAt: Date.now(), lat: null, lng: null, acc: null, walkAt: null, departAt: null, auto: false, memo: '' };
+  r.stops.push(s); wide = 0; save(); render(); buzz(60);
+  toast('정차 ' + s.no + ' 도착 ' + hm(s.arriveAt), '', undo);
+  const p = await getPos();
+  if (p) { Object.assign(s, p); save(); if (phase() !== 'drive') render(); }
+  else toast('GPS를 못 잡았어요 — 시각만 저장했어요', 'err');
+}
+
+/* ── 차 세움: 도보 출발 ── */
+function renderPark(r, s) {
+  const near = nearby(r, s);
+  $('main').innerHTML = `
+    <div class="state park">${IC.park}<span>정차 ${s.no} · ${hm(s.arriveAt)} 도착</span><span class="t" id="tick">${ago(s.arriveAt)}</span></div>
+    <div class="card">
+      <h2>짐 챙기는 중</h2>
+      <p class="muted" style="margin:0">${s.lat == null ? 'GPS 잡는 중… 못 잡아도 괜찮아요.' : '근처 오늘 주소 ' + near.length + '곳 (' + rad() + 'm 안)'}</p>
+      ${near.slice(0, 4).map(a => `<div class="li"><span class="dot"></span><div class="grow a">${esc(a.addr)}</div><span class="muted">${a._d != null ? a._d + 'm' : ''}</span></div>`).join('')}
+    </div>
+    ${memoCard(s)}`;
+  bindMemo(s);
+  $('dock').innerHTML = `<button class="big green" id="bWalk">${IC.walk}<span>도보 출발</span></button>
+    <div class="dock2"><button class="btn" id="bUndo">도착 취소</button></div>`;
+  $('bWalk').onclick = () => { snap(); s.walkAt = Date.now(); save(); render(); buzz(60); toast('도보 출발 ' + hm(s.walkAt), '', undo); };
+  $('bUndo').onclick = () => { if (confirm('이 도착 기록을 지울까요?')) { snap(); r.stops.pop(); save(); render(); toast('도착을 지웠어요', '', undo); } };
+}
+
+/* ── 걷는 중: 배달완료 체크 → 차 출발 ── */
+const rad = () => [CFG.radius, CFG.radius * 3, 99999][wide];
+/* 근처 주소 고르기
+   - 이번 정차에서 체크한 주소는 늘 보인다
+   - 정차 GPS가 없으면 남은 주소를 다 보여 준다 (거리로 못 고르니까)
+   - 위치를 못 찾은 주소는 "전체"로 넓혔을 때만 보인다
+   - 나머지는 반경 안에 있는 것만, 가까운 순서로 */
+function nearby(r, s) {
+  const here = s && s.lat != null ? s : null;
+  return r.addresses
+    .filter(a => !a.done || a.stopId === s.id)
+    .map(a => Object.assign({}, a, { _d: here ? dist(here, a) : null }))
+    .filter(a => {
+      if (a.stopId === s.id || !here) return true;
+      if (a._d == null) return wide === 2;
+      return a._d <= rad();
+    })
+    .sort((a, b) => (a._d == null ? 1e9 : a._d) - (b._d == null ? 1e9 : b._d));
+}
+function renderWalk(r, s) {
+  const list = nearby(r, s);
+  const mine = r.addresses.filter(a => a.stopId === s.id);
+  const noGps = s.lat == null;
+  $('main').innerHTML = `
+    <div class="state walk">${IC.walk}<span>정차 ${s.no} · 도보 ${hm(s.walkAt)}~</span><span class="t">배송 ${mine.length}건</span></div>
+    <p class="muted" style="margin:0 0 8px">배달 끝난 집을 누르세요. 다시 누르면 취소돼요.</p>
+    ${list.length ? list.map(a => `
+      <button class="addr ${a.stopId === s.id ? 'on' : ''}" data-ck="${a.id}">
+        <span class="bx">${a.stopId === s.id ? IC.check : ''}</span>
+        <span class="grow"><span class="a">${esc(a.addr)}</span>${a.detail ? '<br><span class="d">' + esc(a.detail) + '</span>' : ''}</span>
+        <span class="m">${a.stopId === s.id ? hm(a.doneAt) : (a._d != null ? a._d + 'm' : '')}</span>
+      </button>`).join('') : `<div class="card muted">${r.addresses.length ? (noGps ? 'GPS가 없어 근처를 못 골랐어요.' : rad() + 'm 안에 남은 주소가 없어요.') : '오늘 주소 목록이 없어요. 아래에서 말하거나 입력해 넣을 수 있어요.'}</div>`}
+    <div class="btns">
+      ${wide < 2 && r.addresses.length ? `<button class="btn" id="bWide">더 넓게 (${wide === 0 ? CFG.radius * 3 + 'm' : '전체'})</button>` : '<span></span>'}
+      <button class="btn" id="bAddA">${IC.mic}주소 추가</button>
+    </div>
+    ${memoCard(s)}`;
+  document.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => toggleDone(r, s, b.dataset.ck));
+  if ($('bWide')) $('bWide').onclick = () => { wide++; render(); };
+  $('bAddA').onclick = () => openAddAddr(r, s);
+  bindMemo(s);
+  $('dock').innerHTML = `<button class="big" id="bDepart">${IC.car}<span>차 출발<small>차에 돌아와서 누르기</small></span></button>
+    <div class="dock2"><button class="btn" id="bNext">${IC.park}차 출발 깜빡함 → 다음 도착</button></div>`;
+  $('bDepart').onclick = () => depart(false);
+  $('bNext').onclick = async () => { depart(true); await arrive(); };
+}
+function toggleDone(r, s, id) {
+  const a = r.addresses.find(x => x.id === id); if (!a) return;
+  if (a.stopId === s.id) { a.done = false; a.doneAt = null; a.stopId = null; }
+  else { a.done = true; a.doneAt = Date.now(); a.stopId = s.id; buzz(30); }
+  save(); render();
+}
+function depart(auto) {
+  const r = curRound(), s = curStop(r); if (!s) return;
+  snap();
+  if (auto) {
+    /* 깜빡한 정차: 마지막 배달완료 → 도보 출발 → 도착 순서로 시각을 고른다 */
+    const last = r.addresses.filter(a => a.stopId === s.id).reduce((m, a) => Math.max(m, a.doneAt || 0), 0);
+    s.departAt = last || s.walkAt || s.arriveAt; s.auto = true;
+  } else s.departAt = Date.now();
+  save(); render(); buzz(60);
+  const n = r.addresses.filter(a => a.stopId === s.id).length;
+  if (!auto) toast('차 출발 ' + hm(s.departAt) + ' · 배송 ' + n + '건', '', undo);
+}
+
+/* ── 메모 (음성/입력) ── */
+function memoCard(s) {
+  return `<div class="card"><label class="f" for="memo" style="margin-top:0">현장 메모</label>
+    <div class="row"><input id="memo" class="grow" value="${esc(s.memo)}" placeholder="경비실 맡김, 엘베 점검, 주차단속…">
+    <button class="ib mic" id="bMemoMic" aria-label="말로 메모">${IC.mic}</button></div>
+    <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">${['경비실 맡김', '공동현관 대기', '엘베 대기', '주차단속', '부재'].map(t => `<button class="mini" data-q="${t}">${t}</button>`).join('')}</div></div>`;
+}
+function bindMemo(s) {
+  const put = t => { s.memo = t; save(); };
+  $('memo').oninput = e => put(e.target.value);
+  document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { const v = $('memo').value; const t = v ? v + ', ' + b.dataset.q : b.dataset.q; $('memo').value = t; put(t); buzz(20); });
+  $('bMemoMic').onclick = () => listen($('bMemoMic'), t => { const v = $('memo').value; const nt = v ? v + ', ' + t : t; $('memo').value = nt; put(nt); });
+}
+
+/* ── 음성 인식 (말핀 앱 방식) ── */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+function listen(btn, done) {
+  if (!SR) return toast('이 브라우저는 음성 인식이 안 돼요 (크롬 권장)', 'err');
+  if (rec) { rec.stop(); return; }
+  rec = new SR(); rec.lang = 'ko-KR'; rec.interimResults = false;
+  let text = '';
+  rec.onstart = () => btn.classList.add('on');
+  rec.onresult = e => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) text += e.results[i][0].transcript; };
+  rec.onerror = e => toast(e.error === 'not-allowed' ? '마이크 권한을 허용해 주세요' : e.error === 'no-speech' ? '말소리가 안 들렸어요' : '음성 인식 오류', 'err');
+  rec.onend = () => { btn.classList.remove('on'); rec = null; if (text.trim()) done(text.trim()); };
+  rec.start();
+}
+/* "123 다시 45" → "123-45" */
+const normSpeech = t => t.replace(/\s*다시\s*/g, '-').replace(/\s*의\s*(\d)/g, '-$1').replace(/(\d)\s+(\d)/g, '$1$2').trim();
+
+/* ── 목록에 없는 주소: 오늘 목록에서 가장 비슷한 것 먼저 ── */
+const key = s => String(s || '').replace(/서울(특별시)?|강남구|\s|번지|,/g, '').toLowerCase();
+function lev(a, b) {
+  const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
+  let p = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; }
+  return p[n];
+}
+function similar(r, text) {
+  const k = key(text);
+  return r.addresses.filter(a => !a.done).map(a => ({ a, d: lev(k, key(a.addr)) / Math.max(k.length, key(a.addr).length, 1) }))
+    .filter(x => x.d <= 0.35).sort((x, y) => x.d - y.d).slice(0, 3).map(x => x.a);
+}
+function openAddAddr(r, s) {
+  sheet(`<h3>목록에 없는 주소</h3>
+    <div class="row"><input id="naT" class="grow" placeholder="양재대로31길 12"><button class="ib mic" id="naMic" aria-label="말로 입력">${IC.mic}</button></div>
+    <div id="naSim"></div>
+    <button class="btn pri full" id="naGo" style="margin-top:12px">이 주소로 배달완료</button>`);
+  const showSim = () => {
+    const sim = similar(r, $('naT').value);
+    $('naSim').innerHTML = sim.length ? '<p class="help">오늘 목록에 비슷한 주소가 있어요. 맞으면 누르세요.</p>' + sim.map(a => `<button class="addr" data-pick="${a.id}"><span class="grow a">${esc(a.addr)}</span></button>`).join('') : '';
+    document.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { closeSheet(); toggleDone(r, s, b.dataset.pick); });
+  };
+  $('naT').oninput = showSim;
+  $('naMic').onclick = () => listen($('naMic'), t => { $('naT').value = normSpeech(t); showSim(); });
+  $('naGo').onclick = () => {
+    const t = $('naT').value.trim(); if (!t) return toast('주소를 넣어 주세요', 'err');
+    const a = newAddr(t, '', 'voice'); r.addresses.push(a);
+    a.done = true; a.doneAt = Date.now(); a.stopId = s.id;
+    if (s.lat != null) { a.lat = s.lat; a.lng = s.lng; a.status = 'ok'; a.found = '정차 위치로 저장'; }
+    save(); closeSheet(); render(); geocodeAll(r);
+  };
+}
+
+/* ═════════ 주소 넣기 ═════════ */
+function newAddr(addr, detail, src) {
+  return { id: uid(), addr: addr.trim(), detail: (detail || '').trim(), src, status: 'wait', lat: null, lng: null, found: '', done: false, doneAt: null, stopId: null };
+}
+function addAddresses(list, src) {
+  const r = curRound(); if (!r) return 0;
+  const have = new Set(r.addresses.map(a => key(a.addr) + '|' + key(a.detail)));
+  let n = 0;
+  list.forEach(x => {
+    const addr = (x.addr || x).toString().trim(); const detail = (x.detail || '').toString().trim();
+    if (addr.length < 3) return;
+    const k = key(addr) + '|' + key(detail); if (have.has(k)) return;
+    have.add(k); r.addresses.push(newAddr(addr, detail, src)); n++;
+  });
+  save(); reviewOpen = true; render(); geocodeAll(r);
+  return n;
+}
+function openPaste() {
+  sheet(`<h3>글자 붙여넣기</h3><p class="help" style="margin-top:0">배송앱에서 복사한 주소를 붙여 넣으세요. 한 줄에 주소 하나예요.</p>
+    <textarea id="pT" placeholder="양재대로31길 12&#10;양재대로31길 17"></textarea>
+    <button class="btn pri full" id="pGo" style="margin-top:12px">넣기</button>`);
+  $('pGo').onclick = () => {
+    const lines = $('pT').value.split(/\n+/).map(l => l.trim()).filter(Boolean);
+    closeSheet(); const n = addAddresses(lines, 'paste'); toast(n + '건 넣었어요');
+  };
+}
+
+/* ── 캡처 → AI가 주소만 뽑기 ── */
+$('fileIn').onchange = async e => {
+  const files = [...e.target.files]; e.target.value = '';
+  if (!files.length) return;
+  const k = CFG.ai === 'gpt' ? CFG.gptKey : CFG.gemKey;
+  if (!k) { toast((CFG.ai === 'gpt' ? 'GPT' : '제미나이') + ' 키가 없어요 — 설정에서 넣어 주세요', 'err'); return openSettings(); }
+  sheet(`<h3>캡처 읽는 중</h3><p id="capMsg" class="muted">사진 ${files.length}장 준비 중…</p>
+    <p class="help">받는 분 이름·전화번호는 버리고 주소만 가져와요. 가능하면 캡처할 때 가려 주세요.</p>`);
+  try {
+    const imgs = [];
+    for (const f of files) imgs.push(await shrink(f));
+    const out = [];
+    for (let i = 0; i < imgs.length; i += 4) {
+      const part = imgs.slice(i, i + 4);
+      $('capMsg').textContent = `${CFG.ai === 'gpt' ? 'GPT' : '제미나이'}가 읽는 중… (${Math.min(i + 4, imgs.length)}/${imgs.length}장)`;
+      const got = CFG.ai === 'gpt' ? await askGPT(part) : await askGemini(part);
+      out.push(...got);
+    }
+    closeSheet();
+    const n = addAddresses(out, 'capture');
+    toast(`주소 ${out.length}개를 읽었어요 · 새로 넣은 것 ${n}건`);
+  } catch (err) {
+    $('capMsg').innerHTML = '<span class="note err" style="display:block">' + esc(err.message) + '</span>';
+  }
+};
+function shrink(file, max = 1600) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const s = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      res(c.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => rej(new Error('사진을 열 수 없어요'));
+    img.src = url;
+  });
+}
+const PROMPT = `너는 택배 배송앱 화면 캡처에서 배송 주소만 뽑는 도우미다.
+- 화면에 보이는 배송지 주소를 위에서 아래 순서대로 모두 뽑는다.
+- addr: 건물까지의 주소(도로명 또는 지번). 예) "양재대로31길 12", "일원동 615-1", "개포로 310".
+- detail: 동·호수, 건물 이름 등 나머지. 없으면 "".
+- 받는 사람 이름, 전화번호, 상품명, 요청사항, 송장번호는 절대 넣지 않는다.
+- 같은 캡처가 겹쳐 같은 줄이 두 번 보이면 한 번만 넣는다.
+- 글자가 잘려 확실하지 않으면 보이는 만큼만 넣는다. 지어내지 않는다.
+JSON 으로만 답한다: {"addresses":[{"addr":"...","detail":"..."}]}`;
+function aiErr(status, msg) {
+  const m = String(msg || '');
+  if (status === 401 || /invalid.*key|API key not valid|Incorrect API key/i.test(m)) return 'API 키가 틀렸어요. 설정에서 키를 다시 넣어 주세요.';
+  if (status === 402 || /insufficient_quota|billing|credit/i.test(m)) return '크레딧(충전 금액)이 부족해요. 결제 화면에서 확인해 주세요.';
+  if (status === 429) return '한도를 넘었어요. 잠시 뒤 다시 하거나 크레딧을 확인해 주세요.';
+  if (status === 404 || /model/i.test(m) && /not|exist|found/i.test(m)) return '모델 이름을 찾을 수 없어요. 설정에서 "쓸 수 있는 모델 불러오기"를 눌러 고르세요.';
+  return '읽기 실패: ' + (m || ('HTTP ' + status));
+}
+const parseList = t => { const j = JSON.parse(String(t).replace(/^```(?:json)?|```$/g, '').trim()); return Array.isArray(j) ? j : (j.addresses || []); };
+async function askGPT(dataUrls) {
+  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + CFG.gptKey },
+    body: JSON.stringify({ model: CFG.gptModel, response_format: { type: 'json_object' },
+      messages: [{ role: 'system', content: PROMPT },
+        { role: 'user', content: [{ type: 'text', text: '아래 캡처들에서 배송 주소만 뽑아 주세요.' }, ...dataUrls.map(u => ({ type: 'image_url', image_url: { url: u, detail: 'high' } }))] }] })
+  });
+  const d = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(aiErr(res.status, d && d.error && (d.error.code + ' ' + d.error.message)));
+  return parseList(d.choices[0].message.content);
+}
+async function askGemini(dataUrls) {
+  const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(CFG.gemModel) + ':generateContent', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': CFG.gemKey },
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: PROMPT }] },
+      contents: [{ role: 'user', parts: [...dataUrls.map(u => ({ inline_data: { mime_type: 'image/jpeg', data: u.split(',')[1] } })), { text: '위 캡처들에서 배송 주소만 뽑아 주세요.' }] }],
+      generationConfig: { responseMimeType: 'application/json' } })
+  });
+  const d = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(aiErr(res.status, d && d.error && d.error.message));
+  const c = d.candidates && d.candidates[0];
+  const t = c && c.content && (c.content.parts || []).map(p => p.text || '').join('');
+  if (!t) throw new Error('빈 답이 왔어요. 캡처를 나눠서 다시 해 보세요.');
+  return parseList(t);
+}
+
+/* ═════════ 카카오: 지도 + 주소 → 좌표 ═════════ */
+let kakaoReady = null, geocoder = null, places = null;
+function kakao_() {
+  if (kakaoReady) return kakaoReady;
+  kakaoReady = new Promise((res, rej) => {
+    if (!CFG.kakaoKey) return rej(new Error('카카오 키 없음'));
+    const s = document.createElement('script');
+    s.src = 'https://dapi.kakao.com/v2/maps/sdk.js?appkey=' + encodeURIComponent(CFG.kakaoKey) + '&libraries=services&autoload=false';
+    s.onload = () => kakao.maps.load(() => { geocoder = new kakao.maps.services.Geocoder(); places = new kakao.maps.services.Places(); res(); });
+    s.onerror = () => { kakaoReady = null; rej(new Error('카카오맵을 못 불러왔어요 (키·도메인 등록 확인)')); };
+    document.head.appendChild(s);
+  });
+  return kakaoReady;
+}
+/* 주소에 시·도나 "○○구 " 가 이미 있으면 기본 지역을 붙이지 않는다 */
+const hasRegion = t => /(서울|경기|인천|성남|과천|하남|용인)|\S(시|구|군)\s/.test(t + ' ');
+function searchOne(text) {
+  return new Promise(res => {
+    const q = hasRegion(text) ? text : (CFG.region ? CFG.region + ' ' + text : text);
+    geocoder.addressSearch(q, (r, st) => {
+      if (st === kakao.maps.services.Status.OK && r.length) return res({ lat: +r[0].y, lng: +r[0].x, found: r[0].address_name });
+      places.keywordSearch(q, (r2, s2) => {
+        if (s2 === kakao.maps.services.Status.OK && r2.length) return res({ lat: +r2[0].y, lng: +r2[0].x, found: r2[0].place_name + ' (' + (r2[0].road_address_name || r2[0].address_name) + ')' });
+        res(null);
+      });
+    });
+  });
+}
+let geoBusy = false;
+async function geocodeAll(r) {
+  if (geoBusy) return; geoBusy = true;
+  try {
+    const todo = r.addresses.filter(a => a.status === 'wait');
+    if (!todo.length) return;
+    try { await kakao_(); } catch (e) { todo.forEach(a => { a.status = 'fail'; a.found = ''; }); save(); render(); toast('주소 위치를 못 찾았어요 — 설정에서 카카오 키를 확인해 주세요', 'err'); return; }
+    for (const a of todo) {
+      const m = MEM[key(a.addr)];
+      if (m) { Object.assign(a, { lat: m.lat, lng: m.lng, status: 'ok', found: '기억해 둔 위치', fixed: true }); continue; }
+      const g = await searchOne(a.addr);
+      if (g) Object.assign(a, g, { status: 'ok' }); else a.status = 'fail';
+      save();
+    }
+    render();
+  } finally { geoBusy = false; }
+}
+
+/* ── 주소 고치기: 글자 고치기 / 지도에서 핀 옮기기 ── */
+function openEdit(id) {
+  const r = curRound(); const a = r && r.addresses.find(x => x.id === id); if (!a) return;
+  sheet(`<h3>주소 고치기</h3>
+    <label class="f" for="eA">주소</label><input id="eA" value="${esc(a.addr)}">
+    <label class="f" for="eD">동·호수 등</label><input id="eD" value="${esc(a.detail)}">
+    <button class="btn pri full" id="eGo" style="margin-top:12px">글자 고치고 다시 찾기</button>
+    <label class="f">지도에서 핀 옮기기</label>
+    <div id="eMap" style="height:260px;border-radius:12px;overflow:hidden;background:#E2E8F0;display:flex;align-items:center;justify-content:center" class="muted">지도 불러오는 중…</div>
+    <p class="help">핀을 끌어서 실제 배달하는 건물(또는 주차 자리)에 놓으세요. 이 주소는 다음부터 이 자리에 꽂혀요.</p>
+    <button class="btn full" id="ePin" style="margin-top:8px">이 자리로 저장</button>
+    <button class="btn del full" id="eDel" style="margin-top:8px">이 주소 지우기</button>`);
+  $('eGo').onclick = () => { snap(); a.addr = $('eA').value.trim(); a.detail = $('eD').value.trim(); a.status = 'wait'; a.fixed = false; save(); closeSheet(); render(); geocodeAll(r); };
+  $('eDel').onclick = () => { snap(); r.addresses = r.addresses.filter(x => x !== a); save(); closeSheet(); render(); toast('지웠어요', '', undo); };
+  let mk = null;
+  kakao_().then(() => {
+    $('eMap').textContent = '';
+    const s = curStop(r);
+    const c = a.lat != null ? a : (s && s.lat != null ? s : (r.addresses.find(x => x.lat != null) || { lat: 37.4905, lng: 127.0830 }));
+    const m = new kakao.maps.Map($('eMap'), { center: new kakao.maps.LatLng(c.lat, c.lng), level: 3 });
+    mk = new kakao.maps.Marker({ position: m.getCenter(), draggable: true }); mk.setMap(m);
+    kakao.maps.event.addListener(m, 'click', ev => mk.setPosition(ev.latLng));
+  }).catch(e => { $('eMap').textContent = e.message; });
+  $('ePin').onclick = () => {
+    if (!mk) return toast('지도가 없어서 저장할 수 없어요', 'err');
+    const p = mk.getPosition();
+    a.lat = p.getLat(); a.lng = p.getLng(); a.status = 'ok'; a.fixed = true; a.found = '손으로 고친 위치';
+    MEM[key(a.addr)] = { lat: a.lat, lng: a.lng, at: Date.now() }; saveMem();
+    save(); closeSheet(); render(); toast('위치를 저장했어요. 다음부터 이 자리에 꽂혀요');
+  };
+}
+
+/* ═════════ 회차 마감 ═════════ */
+function openCloseRound() {
+  const r = curRound(); if (!r) return;
+  const rem = remain(r);
+  const delivered = r.addresses.filter(a => a.done).length;
+  sheet(`<h3>${r.no}회차 마감</h3>
+    <div class="metric"><div><b>${r.stops.length}</b><span>정차</span></div><div><b>${delivered}</b><span>배송</span></div><div><b>${rem.length}</b><span>못 한 주소</span></div></div>
+    ${rem.length ? `<div class="note" style="margin-top:12px">못 한 주소 ${rem.length}건을 어떻게 할까요?</div>
+      <label class="row" style="gap:10px;min-height:48px"><input type="radio" name="cr" value="carry" checked style="width:22px;min-height:22px"> 다음 회차로 넘기기</label>
+      <label class="row" style="gap:10px;min-height:48px"><input type="radio" name="cr" value="drop" style="width:22px;min-height:22px"> 버리기 (기록에는 남아요)</label>` : ''}
+    <button class="btn pri full" id="crGo" style="margin-top:12px">마감하기</button>
+    <button class="btn full" id="crCsv" style="margin-top:8px">${IC.down}오늘 CSV 내보내기</button>`);
+  $('crCsv').onclick = () => exportCSV([S.cur.date]);
+  $('crGo').onclick = () => {
+    snap();
+    const opt = (document.querySelector('[name=cr]:checked') || {}).value;
+    if (opt === 'carry') S.carry = rem.map(a => ({ addr: a.addr, detail: a.detail, src: a.src, status: a.status, lat: a.lat, lng: a.lng, found: a.found, fixed: a.fixed }));
+    r.closedAt = Date.now(); S.cur = null; save(); closeSheet(); view = 'main'; render(); buzz(80);
+    toast(r.no + '회차를 마감했어요', '', undo);
+  };
+}
+
+/* ═════════ 지도 보기 ═════════ */
+function renderMap() {
+  const r = curRound();
+  const days = Object.keys(S.days).sort().reverse();
+  $('main').innerHTML = `<div class="tabs"><button id="mBack">← 돌아가기</button></div>
+    <div id="mapbox">지도 불러오는 중…</div>
+    <p class="help">파란 핀 = 남은 주소 · 회색 핀 = 배달완료 · 검은 네모 = 정차 순서</p>`;
+  $('dock').innerHTML = '';
+  $('mBack').onclick = () => { view = 'main'; render(); };
+  const rounds = r ? [r] : (days[0] ? S.days[days[0]].rounds : []);
+  drawRoute($('mapbox'), rounds);
+}
+function drawRoute(box, rounds) {
+  kakao_().then(() => {
+    box.textContent = '';
+    const m = new kakao.maps.Map(box, { center: new kakao.maps.LatLng(37.4905, 127.0830), level: 5 });
+    const b = new kakao.maps.LatLngBounds(); let any = false;
+    const ov = (lat, lng, cls, txt) => { const el = document.createElement('div'); el.className = 'pin ' + cls; el.textContent = txt; new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(lat, lng), content: el, yAnchor: 1 }).setMap(m); b.extend(new kakao.maps.LatLng(lat, lng)); any = true; };
+    rounds.forEach(r => {
+      r.addresses.forEach((a, i) => { if (a.lat != null) ov(a.lat, a.lng, a.done ? 'done' : '', a.done ? '✓' : String(i + 1)); });
+      const path = r.stops.filter(s => s.lat != null).map(s => new kakao.maps.LatLng(s.lat, s.lng));
+      if (path.length > 1) new kakao.maps.Polyline({ path, strokeWeight: 4, strokeColor: '#0F172A', strokeOpacity: .7 }).setMap(m);
+      r.stops.forEach(s => { if (s.lat != null) ov(s.lat, s.lng, 'stop', 'P' + s.no); });
+    });
+    if (any) m.setBounds(b, 40, 30, 40, 30);
+  }).catch(e => { box.innerHTML = esc(e.message) + '<br>설정에서 카카오 키를 넣어 주세요.'; });
+}
+
+/* ═════════ 기록 보기 ═════════ */
+let recDay = null;
+function renderRec() {
+  const days = Object.keys(S.days).sort().reverse();
+  recDay = recDay && S.days[recDay] ? recDay : days[0];
+  $('dock').innerHTML = '';
+  if (!recDay) { $('main').innerHTML = '<div class="tabs"><button id="mBack">← 돌아가기</button></div><div class="card muted">아직 기록이 없어요.</div>'; $('mBack').onclick = () => { view = 'main'; render(); }; return; }
+  const d = S.days[recDay];
+  const stops = d.rounds.flatMap(r => r.stops.map(s => ({ r, s })));
+  $('main').innerHTML = `<div class="tabs"><button id="mBack">← 돌아가기</button></div>
+    <div class="card"><label class="f" for="rDay" style="margin-top:0">날짜</label>
+      <select id="rDay">${days.map(k => `<option ${k === recDay ? 'selected' : ''}>${k}</option>`).join('')}</select>
+      <div class="btns"><button class="btn" id="cDay">${IC.down}이 날 CSV</button><button class="btn" id="cAll">${IC.down}전체 CSV</button></div></div>
+    <div id="mapbox" style="height:38vh">지도 불러오는 중…</div>
+    <div class="card" style="margin-top:12px"><h2>정차 ${stops.length}번</h2>
+      ${stops.map(({ r, s }) => { const n = r.addresses.filter(a => a.stopId === s.id).length; return `<div class="li"><div class="grow">
+        <div class="a">${r.no}-${s.no} · ${hm(s.arriveAt)}~${hm(s.departAt) || '…'} · ${n}건 ${s.auto ? '<span class="pill">자동 마감</span>' : ''}</div>
+        <div class="s">짐 ${mins(s.arriveAt, s.walkAt) ?? '-'}분 · 도보 ${mins(s.walkAt, s.departAt) ?? '-'}분${s.memo ? ' · ' + esc(s.memo) : ''}</div></div></div>`; }).join('') || '<p class="muted">정차 기록이 없어요.</p>'}
+    </div>`;
+  $('mBack').onclick = () => { view = 'main'; render(); };
+  $('rDay').onchange = e => { recDay = e.target.value; render(); };
+  $('cDay').onclick = () => exportCSV([recDay]);
+  $('cAll').onclick = () => exportCSV(days.slice().reverse());
+  drawRoute($('mapbox'), d.rounds);
+}
+
+/* ═════════ CSV (주소 하나당 한 줄) ═════════ */
+function exportCSV(dayKeys) {
+  const head = ['날짜', '회차', '정차번호', '도착', '도보출발', '배달완료', '차출발', '위도', '경도', 'GPS오차m', '배송주소', '동호수', '메모', '자동마감'];
+  const rows = [head];
+  dayKeys.forEach(k => (S.days[k] ? S.days[k].rounds : []).forEach(r => r.stops.forEach(s => {
+    const as = r.addresses.filter(a => a.stopId === s.id).sort((a, b) => a.doneAt - b.doneAt);
+    const base = [k, r.no, s.no, hms(s.arriveAt), hms(s.walkAt), '', hms(s.departAt), s.lat ?? '', s.lng ?? '', s.acc ?? ''];
+    if (!as.length) rows.push([...base, '', '', s.memo, s.auto ? 'Y' : '']);
+    as.forEach(a => { const b = base.slice(); b[5] = hms(a.doneAt); rows.push([...b, a.addr, a.detail, s.memo, s.auto ? 'Y' : '']); });
+  })));
+  const csv = '﻿' + rows.map(r => r.map(v => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\r\n');
+  const name = '동선기록_' + (dayKeys.length === 1 ? dayKeys[0] : dayKeys[0] + '~' + dayKeys[dayKeys.length - 1]) + '.csv';
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  toast(name + ' 저장 (' + (rows.length - 1) + '줄)');
+}
+
+/* ═════════ 설정 ═════════ */
+function openSettings() {
+  sheet(`<h3>설정</h3>
+    <p class="help" style="margin-top:0">키는 이 폰에만 저장돼요. 앱 코드(GitHub)에는 들어가지 않아요.</p>
+    <label class="f">캡처 읽는 AI</label>
+    <div class="tabs" id="sAi"><button data-ai="gpt" class="${CFG.ai === 'gpt' ? 'on' : ''}">GPT</button><button data-ai="gemini" class="${CFG.ai === 'gemini' ? 'on' : ''}">제미나이</button></div>
+    <div id="sGpt" ${CFG.ai === 'gpt' ? '' : 'hidden'}>
+      <label class="f" for="sGk">GPT API 키</label><input id="sGk" type="password" autocomplete="off" value="${esc(CFG.gptKey)}" placeholder="sk-…">
+      <label class="f" for="sGm">GPT 모델</label><input id="sGm" list="gptList" value="${esc(CFG.gptModel)}"><datalist id="gptList"></datalist>
+      <button class="mini" id="sGl" style="margin-top:8px">쓸 수 있는 모델 불러오기</button><p class="help" id="sGmsg"></p>
+    </div>
+    <div id="sGem" ${CFG.ai === 'gemini' ? '' : 'hidden'}>
+      <label class="f" for="sMk">제미나이 API 키</label><input id="sMk" type="password" autocomplete="off" value="${esc(CFG.gemKey)}" placeholder="AIza…">
+      <label class="f" for="sMm">제미나이 모델</label><input id="sMm" list="gemList" value="${esc(CFG.gemModel)}"><datalist id="gemList"></datalist>
+      <button class="mini" id="sMl" style="margin-top:8px">쓸 수 있는 모델 불러오기</button><p class="help" id="sMmsg"></p>
+    </div>
+    <label class="f" for="sK">카카오맵 JavaScript 키</label><input id="sK" type="password" autocomplete="off" value="${esc(CFG.kakaoKey)}">
+    <p class="help">말핀 앱과 같은 키예요. 카카오 개발자 사이트에 앱 주소(도메인)가 등록돼 있어야 지도가 떠요.</p>
+    <label class="f" for="sR">기본 지역 (주소 앞에 붙여 찾기)</label><input id="sR" value="${esc(CFG.region)}">
+    <label class="f" for="sRad">근처 주소 반경 (m)</label><input id="sRad" type="number" min="30" max="500" step="10" value="${CFG.radius}">
+    <button class="btn pri full" id="sSave" style="margin-top:16px">저장</button>
+    <div class="btns"><button class="btn" id="sBk">${IC.down}백업 파일</button><button class="btn" id="sRs">${IC.up}백업 불러오기</button></div>
+    <input type="file" id="sRf" accept="application/json" hidden>`);
+  document.querySelectorAll('[data-ai]').forEach(b => b.onclick = () => {
+    document.querySelectorAll('[data-ai]').forEach(x => x.classList.toggle('on', x === b));
+    $('sGpt').hidden = b.dataset.ai !== 'gpt'; $('sGem').hidden = b.dataset.ai !== 'gemini';
+  });
+  $('sGl').onclick = () => loadModels('gpt');
+  $('sMl').onclick = () => loadModels('gemini');
+  $('sSave').onclick = () => {
+    const oldK = CFG.kakaoKey;
+    CFG.ai = document.querySelector('[data-ai].on').dataset.ai;
+    CFG.gptKey = $('sGk').value.trim(); CFG.gptModel = $('sGm').value.trim() || 'gpt-4.1-mini';
+    CFG.gemKey = $('sMk').value.trim(); CFG.gemModel = $('sMm').value.trim() || 'gemini-flash-latest';
+    CFG.kakaoKey = $('sK').value.trim(); CFG.region = $('sR').value.trim();
+    CFG.radius = Math.min(500, Math.max(30, parseInt($('sRad').value, 10) || 100));
+    saveCfg(); closeSheet(); toast('설정을 저장했어요');
+    if (oldK !== CFG.kakaoKey) location.reload(); else render();
+  };
+  $('sBk').onclick = () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ S, MEM, at: Date.now() })], { type: 'application/json' }));
+    const a = document.createElement('a'); a.href = url; a.download = '동선기록_백업_' + dayKey() + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
+  $('sRs').onclick = () => $('sRf').click();
+  $('sRf').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try { const j = JSON.parse(await f.text()); if (!j.S || !j.S.days) throw 0;
+      if (!confirm('지금 기록을 백업 파일 내용으로 바꿀까요?')) return;
+      S = j.S; MEM = j.MEM || {}; save(); saveMem(); closeSheet(); render(); toast('백업을 불러왔어요');
+    } catch (err) { toast('백업 파일이 아니에요', 'err'); }
+  };
+}
+async function loadModels(which) {
+  const msg = $(which === 'gpt' ? 'sGmsg' : 'sMmsg');
+  const k = $(which === 'gpt' ? 'sGk' : 'sMk').value.trim();
+  if (!k) { msg.textContent = '먼저 키를 넣어 주세요.'; return; }
+  msg.textContent = '불러오는 중…';
+  try {
+    let names;
+    if (which === 'gpt') {
+      const r = await fetch('https://api.openai.com/v1/models', { headers: { Authorization: 'Bearer ' + k } });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(aiErr(r.status, d && d.error && d.error.message));
+      names = (d.data || []).map(m => m.id).filter(n => /^(gpt-|o\d)/.test(n) && !/audio|realtime|tts|transcribe|image|search|embedding|instruct|codex/i.test(n)).sort().reverse();
+    } else {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': k } });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(aiErr(r.status, d && d.error && d.error.message));
+      names = (d.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, ''))
+        .filter(n => /flash|pro/i.test(n) && !/tts|embedding|image|audio|live|robotics|veo|imagen|gemma/i.test(n)).sort();
+    }
+    $(which === 'gpt' ? 'gptList' : 'gemList').innerHTML = names.map(n => `<option value="${esc(n)}">`).join('');
+    msg.textContent = '모델 ' + names.length + '개 · 모델 칸을 누르면 목록이 나와요. (mini·flash 가 싸고 빨라요)';
+  } catch (e) { msg.textContent = e.message; }
+}
+
+/* ═════════ 아래 시트 ═════════ */
+function sheet(html) { $('sheet').innerHTML = html; $('sheet').classList.add('open'); $('dim').classList.add('show'); }
+function closeSheet() { $('sheet').classList.remove('open'); $('dim').classList.remove('show'); }
+$('dim').onclick = closeSheet;
+
+/* ═════════ 위 버튼 ═════════ */
+$('bMap').onclick = () => { view = view === 'map' ? 'main' : 'map'; render(); };
+$('bRec').onclick = () => { view = view === 'rec' ? 'main' : 'rec'; render(); };
+$('bSet').onclick = openSettings;
+
+/* 다른 배송앱에 갔다 와도 같은 화면 그대로: 모든 단계는 누를 때마다 폰에 저장되고,
+   돌아오면 저장된 상태로 다시 그린다. 경과 시간만 1분마다 새로 쓴다. */
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { S = load(LS, S); render(); } });
+setInterval(() => { const t = $('tick'); const s = curStop(); if (t && s) t.textContent = ago(s.arriveAt); }, 30000);
+
+render();
+const r0 = curRound(); if (r0) geocodeAll(r0);
+</script>
+</body>
+</html>
