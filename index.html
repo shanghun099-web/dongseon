@@ -1892,7 +1892,8 @@ function renderRec() {
       <p class="muted" id="trkInfo" style="margin:0">확인 중…</p>
       <button class="btn full" id="gpxBtn" style="margin-top:10px">${IC.up}GPS 기록 앱 파일(GPX) 올리기</button>
       <input type="file" id="gpxIn" accept=".gpx,application/gpx+xml,application/xml,text/xml" multiple hidden>
-      <p class="help">동선기록이 화면에 떠 있는 동안은 저절로 저장돼요. 배송앱을 볼 때·화면이 꺼졌을 때의 길은 GPS 기록 앱 파일로 채워요.</p></div>
+      <p class="help">동선기록이 화면에 떠 있는 동안은 저절로 저장돼요. 배송앱을 볼 때·화면이 꺼졌을 때의 길은 GPS 기록 앱 파일로 채워요.</p>
+      <a class="btn full" href="./guide.html" style="margin-top:8px;text-decoration:none;color:var(--text)">GPS Logger 사용법 보기</a></div>
     ${dayReport(d)}
     <div class="card" style="margin-top:12px"><h2>정차 ${stops.length}번</h2>
       ${stops.map(({ r, s }) => { const n = r.addresses.filter(a => a.stopId === s.id).length; return `<div class="li"><div class="grow">
