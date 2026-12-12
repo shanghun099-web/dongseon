@@ -23,7 +23,7 @@ label.f{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
 svg.i{width:22px;height:22px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
 /* 위 막대 */
-#top{position:sticky;top:0;z-index:20;background:var(--bg);display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+#top{position:sticky;top:0;z-index:300;background:var(--bg);display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
 #top .rd{font-weight:700;font-size:17px}
 #top .pg{font-size:14px;color:var(--sub)}
 #top .sp{flex:1}
@@ -46,7 +46,7 @@ main{padding:12px 12px calc(170px + var(--safe-b))}
 .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 
 /* 아래 큰 버튼 자리 */
-#dock{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bg);border-top:1px solid var(--line);padding:10px 12px calc(10px + var(--safe-b))}
+#dock{position:fixed;left:0;right:0;bottom:0;z-index:300;background:var(--bg);border-top:1px solid var(--line);padding:10px 12px calc(10px + var(--safe-b))}
 #dock:empty{display:none}
 .big{width:100%;min-height:96px;border-radius:18px;font-size:26px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:12px;color:#fff;background:var(--dark);transition:transform .08s}
 .big svg.i{width:34px;height:34px;stroke-width:2.4}
@@ -96,7 +96,7 @@ main{padding:12px 12px calc(170px + var(--safe-b))}
 .err{background:var(--red-bg);color:#7F1D1D}
 
 /* 지도 */
-#mapbox{height:52vh;min-height:300px;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#E2E8F0;display:flex;align-items:center;justify-content:center;color:var(--sub);text-align:center;padding:0}
+#mapbox{position:relative;z-index:0;isolation:isolate;height:52vh;min-height:300px;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#E2E8F0;display:flex;align-items:center;justify-content:center;color:var(--sub);text-align:center;padding:0}
 .pin{min-width:26px;height:26px;padding:0 6px;border-radius:13px;background:var(--blue);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
 .pin.done{background:#94A3B8}
 .pin.stop{background:var(--dark);border-radius:6px}
@@ -105,12 +105,12 @@ main{padding:12px 12px calc(170px + var(--safe-b))}
 .me{width:18px;height:18px;border-radius:50%;background:#2563EB;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,.25)}
 
 /* 시트·알림 */
-#dim{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:40;display:none}
+#dim{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:400;display:none}
 #dim.show{display:block}
-#sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--card);border-radius:20px 20px 0 0;padding:16px 16px calc(16px + var(--safe-b));max-height:88vh;overflow:auto;transform:translateY(105%);transition:transform .2s ease-out}
+#sheet{position:fixed;left:0;right:0;bottom:0;z-index:500;background:var(--card);border-radius:20px 20px 0 0;padding:16px 16px calc(16px + var(--safe-b));max-height:88vh;overflow:auto;transform:translateY(105%);transition:transform .2s ease-out}
 #sheet.open{transform:none}
 #sheet h3{margin:0 0 8px;font-size:19px}
-#toast{position:fixed;left:12px;right:12px;top:76px;z-index:60;display:none;align-items:center;gap:10px;background:var(--dark);color:#fff;border-radius:12px;padding:12px 14px;font-weight:600}
+#toast{position:fixed;left:12px;right:12px;top:76px;z-index:600;display:none;align-items:center;gap:10px;background:var(--dark);color:#fff;border-radius:12px;padding:12px 14px;font-weight:600}
 #toast.show{display:flex}
 #toast.err{background:var(--red)}
 #toast button{margin-left:auto;color:#93C5FD;font-weight:800;min-height:40px;padding:0 6px}
@@ -623,7 +623,8 @@ function nPin(m, lat, lng, cls, txt, z = 1, badge = '', onTap = null) {
   const el = document.createElement('div'); el.className = 'pin ' + cls; el.textContent = txt;
   if (badge) { const b = document.createElement('span'); b.className = 'wb'; b.textContent = badge; el.appendChild(b); }
   const mk = new naver.maps.Marker({ position: LL(lat, lng), map: m, icon: { content: el, anchor: new naver.maps.Point(13, 13) }, zIndex: z, clickable: !!onTap });
-  if (onTap) naver.maps.Event.addListener(mk, 'click', onTap);
+  /* 말핀처럼 핀 그림 자체가 눌림을 받는다 (지도 쪽 클릭 이벤트는 HTML 핀에서 놓칠 때가 있다) */
+  if (onTap) { el.style.cursor = 'pointer'; el.addEventListener('click', e => { e.stopPropagation(); onTap(); }); }
   return mk;
 }
 
@@ -710,7 +711,7 @@ function openEdit(id) {
     <label class="f" for="eD">동·호수 등</label><input id="eD" value="${esc(a.detail)}">
     <button class="btn pri full" id="eGo" style="margin-top:12px">글자 고치고 다시 찾기</button>
     <label class="f">지도에서 핀 옮기기</label>
-    <div id="eMap" style="height:260px;border-radius:12px;overflow:hidden;background:#E2E8F0;display:flex;align-items:center;justify-content:center" class="muted">지도 불러오는 중…</div>
+    <div id="eMap" style="position:relative;z-index:0;isolation:isolate;height:260px;border-radius:12px;overflow:hidden;background:#E2E8F0;display:flex;align-items:center;justify-content:center" class="muted">지도 불러오는 중…</div>
     <p class="help">핀을 끌어서 실제 배달하는 건물(또는 주차 자리)에 놓으세요. 이 주소는 다음부터 이 자리에 꽂혀요.</p>
     <button class="btn full" id="ePin" style="margin-top:8px">이 자리로 저장</button>
     <button class="btn del full" id="eDel" style="margin-top:8px">이 주소 지우기</button>`);
