@@ -1386,15 +1386,17 @@ function closeSheet() { $('sheet').classList.remove('open'); $('dim').classList.
 
 /* ═════════ 폰 뒤로가기 ═════════
    시트·큰 지도·기록 화면이 열려 있으면 뒤로가기 = 그것만 닫고 앞 화면으로.
-   아무것도 안 열린 첫 화면(운전·도보 화면 포함)에서는 뒤로가기를 막지 않는다 → 앱이 닫힌다.
+   회차 중(운전·주차·도보 화면)에는 실수로 닫히지 않게 "한 번 더 누르면 닫혀요" → 3초 안에 또 누르면 닫힌다.
+   회차를 시작하기 전 첫 화면에서는 막지 않는다 → 한 번에 앱이 닫힌다.
    방법: 무언가 열려 있는 동안만 "가짜 한 칸"을 방문 기록에 넣어 두고, 뒤로가기가 그 칸을 쓰면 맨 위 것을 닫는다.
    버튼으로 닫아서 아무것도 안 남으면 그 칸을 스스로 지운다 (그래야 첫 화면에서 한 번에 닫힘). */
-var backGuard = !!(history.state && history.state.ds), backSkip = 0, backTimer = 0;
+var backGuard = !!(history.state && history.state.ds), backSkip = 0, backTimer = 0, exitArmed = false, exitTimer = 0;
 const layerOpen = () => $('sheet').classList.contains('open') || !$('mv').hidden || view !== 'main';
+const roundOn = () => phase() !== 'none';
 function syncBack() {
   clearTimeout(backTimer);
   backTimer = setTimeout(() => {   /* 닫고 바로 여는 경우(시트 → 큰 지도)를 한 번에 판단하려고 잠깐 뒤에 */
-    const want = layerOpen();
+    const want = layerOpen() || (roundOn() && !exitArmed);
     if (want && !backGuard) { history.pushState({ ds: 1 }, ''); backGuard = true; }
     else if (!want && backGuard) { backGuard = false; backSkip++; history.back(); }
   }, 0);
@@ -1405,8 +1407,16 @@ addEventListener('popstate', () => {
   if ($('sheet').classList.contains('open')) closeSheet();
   else if (!$('mv').hidden) mvClose();
   else if (view !== 'main') { view = 'main'; render(); }
+  else if (roundOn()) {
+    /* 회차 중 첫 번째 뒤로가기: 닫지 않고 알려 준다. 3초 안에 또 누르면 (막는 칸이 없어서) 그대로 닫힌다 */
+    exitArmed = true; buzz(30); toast('한 번 더 누르면 앱이 닫혀요 (기록은 저장돼 있어요)');
+    clearTimeout(exitTimer); exitTimer = setTimeout(() => { exitArmed = false; syncBack(); }, 3000);   /* 알림이 떠 있는 3초 동안 */
+    return;
+  }
   syncBack();
 });
+/* 화면을 누르면 막는 칸을 다시 확실히 넣어 둔다 (폰 브라우저는 누름 없이 넣은 칸을 건너뛸 때가 있다) */
+document.addEventListener('pointerdown', () => { if (exitArmed) { exitArmed = false; clearTimeout(exitTimer); $('toast').className = ''; } syncBack(); }, true);
 $('dim').onclick = closeSheet;
 
 /* ═════════ 위 버튼 ═════════ */
