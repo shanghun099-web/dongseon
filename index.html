@@ -280,6 +280,7 @@ let S = load(LS, { days: {}, cur: null });
 let CFG = Object.assign({
   kakaoKey: '', naverKey: '', ai: 'gpt', gptKey: '', gptModel: 'gpt-4.1-mini', gemKey: '', gemModel: 'gemini-flash-latest',
   region: '서울 강남구', radius: 100,
+  depots: [], depotId: '',   /* 출발지(상하차 터미널) 목록, 마지막으로 고른 것 */
   rounds: [{ start: '08:00', end: '12:00' }, { start: '13:00', end: '18:00' }]
 }, load(LS_CFG, {}));
 if (!CFG.kakaoKey) { try { CFG.kakaoKey = localStorage.getItem('malpin.apikey') || ''; } catch (e) {} }
@@ -416,6 +417,8 @@ function renderHome() {
         <span style="padding-bottom:12px">~</span>
         <div class="grow"><label class="f" for="rE" style="margin-top:0">끝</label>${timeSel('rE', t.end, homeSel + '회차 끝 시간')}</div>
       </div>${badTime(t) ? '<div class="note err">끝 시간이 시작보다 빨라요. 시간을 눌러 다시 골라 주세요.</div>' : ''}
+      <label class="f" style="margin-top:12px">출발지 (상하차 터미널)</label>
+      <div class="chips" style="margin-top:4px">${(CFG.depots || []).map(d => `<button class="chip ${d.id === CFG.depotId ? 'on' : ''}" data-dp="${d.id}" aria-pressed="${d.id === CFG.depotId}">${esc(d.name)}</button>`).join('')}<button class="chip" id="dpAdd">${(CFG.depots || []).length ? '+ 추가·관리' : '+ 출발지 정하기'}</button></div>
       ${homeSel > 2 && homeSel === CFG.rounds.length && !doneNo.has(homeSel) ? `<button class="btn full" id="rDel" style="margin-top:8px">${homeSel}회차 빼기 (잘못 추가했을 때)</button>` : ''}
 ${carry ? `<div class="note">앞 회차에서 넘긴 주소 ${carry}건이 같이 들어가요.</div>` : ''}
     </div>
@@ -438,17 +441,71 @@ ${carry ? `<div class="note">앞 회차에서 넘긴 주소 ${carry}건이 같�
   $('goCap').onclick = () => { keepTime(); if (!aiKeyOk()) return; pendingStart = homeSel; $('fileIn').click(); };
   $('goPaste').onclick = () => { keepTime(); startRound(homeSel); openPaste(); };
   $('goPlain').onclick = () => { keepTime(); startRound(homeSel); };
+  document.querySelectorAll('[data-dp]').forEach(b => b.onclick = () => { CFG.depotId = b.dataset.dp; saveCfg(); render(); });
+  $('dpAdd').onclick = () => openDepot();
 }
 let pendingStart = null;   /* 캡처를 고르면 그때 회차를 시작한다 (사진첩에서 취소하면 시작 안 함) */
 function aiKeyOk() {
   if (aiOrder().length) return true;
   toast('AI 키가 없어요 — 설정에서 GPT 나 제미나이 키를 넣어 주세요', 'err'); openSettings(); return false;
 }
+/* ═════════ 출발지 (상하차 터미널·캠프) ═════════
+   동선의 시작점. 회차를 시작할 때 고른 출발지를 회차에 적고, [출발] 을 누른 시각·위치를 남긴다 */
+const depotOf = id => (CFG.depots || []).find(d => d.id === id) || null;
+function openDepot(back) {
+  const list = CFG.depots || [];
+  sheet(`<h3>출발지 (상하차 터미널)</h3>
+    <p class="muted" style="margin:0 0 8px">물건을 싣고 출발하는 곳이에요. 동선의 시작점이 돼요.</p>
+    ${list.length ? list.map(d => `<div class="li"><div class="grow"><div class="a">${esc(d.name)}${d.id === CFG.depotId ? ' <span class="pill">지금 고름</span>' : ''}</div><div class="s">${esc(d.found || (d.lat.toFixed(5) + ', ' + d.lng.toFixed(5)))}</div></div>
+      <button class="mini" data-dpdel="${d.id}" style="color:var(--red)">지우기</button></div>`).join('') : '<p class="help">아직 저장한 출발지가 없어요.</p>'}
+    <label class="f" for="dpN">새 출발지 이름</label><input id="dpN" placeholder="예: CJ 일원 터미널, 딜리 캠프">
+    <button class="btn pri full" id="dpHere" style="margin-top:10px">${IC.pin || ''}지금 있는 곳으로 저장</button>
+    <p class="help">터미널에 있을 때 누르면 가장 정확해요.</p>
+    <label class="f" for="dpA">또는 주소로 찾기</label>
+    <div class="row"><input id="dpA" class="grow" placeholder="예: 일원동 ○○○"><button class="btn" id="dpFind" style="flex:none">찾아 저장</button></div>
+    <p class="help" id="dpMsg"></p>`);
+  const add = (lat, lng, found) => {
+    const name = $('dpN').value.trim() || ('출발지 ' + ((CFG.depots || []).length + 1));
+    const d = { id: uid(), name, lat, lng, found: found || '' };
+    CFG.depots = (CFG.depots || []).concat([d]); CFG.depotId = d.id; saveCfg();
+    closeSheet(); render(); toast(name + ' 저장했어요');
+  };
+  document.querySelectorAll('[data-dpdel]').forEach(b => b.onclick = () => {
+    const d = depotOf(b.dataset.dpdel); if (!d || !confirm(d.name + ' 을(를) 지울까요?')) return;
+    CFG.depots = CFG.depots.filter(x => x !== d); if (CFG.depotId === d.id) CFG.depotId = (CFG.depots[0] || {}).id || '';
+    saveCfg(); openDepot(back); render();
+  });
+  $('dpHere').onclick = async () => {
+    $('dpMsg').textContent = '위치 잡는 중…';
+    const p = await getPos(12000);
+    if (!p) { $('dpMsg').textContent = 'GPS를 못 잡았어요. 밖에서 다시 누르거나 주소로 찾아 주세요.'; return; }
+    add(p.lat, p.lng, 'GPS로 저장 (오차 ' + Math.round(p.acc || 0) + 'm)');
+  };
+  $('dpFind').onclick = async () => {
+    const t = $('dpA').value.trim(); if (!t) return;
+    $('dpMsg').textContent = '찾는 중…';
+    try { await kakao_(); } catch (e) { $('dpMsg').textContent = '카카오 키를 확인해 주세요.'; return; }
+    const g = await searchOne(t);
+    if (!g) { $('dpMsg').textContent = '못 찾았어요. 주소를 바꿔 보세요.'; return; }
+    if (!$('dpN').value.trim()) $('dpN').value = t;
+    add(g.lat, g.lng, g.found);
+  };
+}
+/* [출발] — 터미널을 떠날 때. 회차 시작(캡처 올리기)과 실제 출발은 시간이 다를 수 있어서 따로 남긴다 */
+async function leaveDepot(r) {
+  snap(); r.leftAt = Date.now(); save(); render(); buzz(60);
+  toast('출발 ' + hm(r.leftAt), '', undo);
+  const p = await getPos();
+  if (p) { r.leftPos = { lat: p.lat, lng: p.lng, acc: p.acc }; save(); }
+}
+/* 지도에 그릴 출발점: 고른 출발지 → 없으면 [출발] 누른 자리 */
+const startPt = r => (r.depot && r.depot.lat != null) ? r.depot : (r.leftPos || null);
 function startRound(no) {
   const k = dayKey();
   S.days[k] = S.days[k] || { rounds: [] };
   const t = CFG.rounds[no - 1] || { start: '', end: '' };
-  const r = { id: uid(), no, start: t.start, end: t.end, startedAt: Date.now(), addresses: [], stops: [] };
+  const dp = depotOf(CFG.depotId);
+  const r = { id: uid(), no, start: t.start, end: t.end, startedAt: Date.now(), addresses: [], stops: [], depot: dp ? { name: dp.name, lat: dp.lat, lng: dp.lng } : null, leftAt: null };
   S.days[k].rounds.push(r);
   S.cur = { date: k, roundId: r.id };
   /* 앞 회차에서 넘겨 둔 주소 */
@@ -466,7 +523,9 @@ function renderDrive(r) {
   const fails = r.addresses.filter(a => a.status === 'fail').length;
   const waits = r.addresses.filter(a => a.status === 'wait').length;
   $('main').innerHTML = `
-    <div class="state drive">${IC.car}<span>운전 중</span><span class="t">남은 ${rem.length}건</span></div>
+    ${!r.stops.length && !r.leftAt ? `<div class="state park">${IC.park}<span>${r.depot ? esc(r.depot.name) : '출발지'} · 상차 중</span><span class="t">${hm(r.startedAt)} 시작</span></div>
+      <p class="help" style="margin:-4px 0 10px">물건 다 싣고 떠날 때 아래 <b>[출발]</b>을 누르세요. 바로 첫 집으로 가면 [도착(주차)]만 눌러도 돼요.</p>`
+    : `<div class="state drive">${IC.car}<span>운전 중${r.leftAt && !r.stops.length ? ' · ' + hm(r.leftAt) + ' 출발' : ''}</span><span class="t">남은 ${rem.length}건</span></div>`}
     <div class="card">
       <div class="row"><h2 class="grow" style="margin:0">오늘 주소</h2><span class="muted">${r.addresses.length}건</span></div>
       ${fails ? `<div class="note err">위치를 못 찾은 주소 ${fails}건 — 아래 목록에서 고쳐 주세요.</div>` : ''}
@@ -486,7 +545,11 @@ function renderDrive(r) {
   $('bRev').onclick = () => { reviewOpen = !reviewOpen; render(); };
   $('bClose').onclick = openCloseRound;
   bindReview(r);
-  $('dock').innerHTML = `<button class="big blue" id="bArrive">${IC.park}<span>도착(주차)</span></button>`;
+  if (!r.stops.length && !r.leftAt) {
+    $('dock').innerHTML = `<button class="big blue" id="bLeave">${IC.car}<span>출발<small>${r.depot ? esc(r.depot.name) + '에서 ' : ''}떠날 때 누르기</small></span></button>
+      <div class="dock2"><button class="btn" id="bArrive">${IC.park}도착(주차) — 출발 기록 없이</button></div>`;
+    $('bLeave').onclick = () => leaveDepot(r);
+  } else $('dock').innerHTML = `<button class="big blue" id="bArrive">${IC.park}<span>도착(주차)</span></button>`;
   $('bArrive').onclick = arrive;
 }
 function reviewList(r) {
@@ -1335,7 +1398,8 @@ function drawRoute(box, rounds) {
         nPin(m, h.lat, h.lng, left ? '' : 'done', String(g.no), left ? 2 : 1, cnt, () => openGroup(r, g));
         pts.push(LL(h.lat, h.lng));
       });
-      const path = r.stops.filter(s => s.lat != null).map(s => LL(s.lat, s.lng));
+      const sp = startPt(r), path = (sp ? [sp] : []).concat(r.stops.filter(s => s.lat != null)).map(s => LL(s.lat, s.lng));
+      if (sp) add(sp.lat, sp.lng, 'stop', '출발', 3);
       if (path.length > 1) new naver.maps.Polyline({ map: m, path, strokeWeight: 4, strokeColor: '#0F172A', strokeOpacity: .7 });
       r.stops.forEach(s => { if (s.lat != null) add(s.lat, s.lng, 'stop', 'P' + s.no, 3); });
     });
@@ -1387,7 +1451,8 @@ function mvOpen(o) {
         mvObjs.push(nPin(VM, h.lat, h.lng, left ? '' : 'done', String(g.no), left ? 2 : 1, cnt, () => openGroup(r, g)));
         mvPts.push({ lat: h.lat, lng: h.lng });
       });
-      const path = r.stops.filter(s => s.lat != null).map(s => LL(s.lat, s.lng));
+      const sp = startPt(r), path = (sp ? [sp] : []).concat(r.stops.filter(s => s.lat != null)).map(s => LL(s.lat, s.lng));
+      if (sp) { mvObjs.push(nPin(VM, sp.lat, sp.lng, 'stop', '출발', 3)); mvPts.push({ lat: sp.lat, lng: sp.lng }); }
       if (path.length > 1) mvObjs.push(new naver.maps.Polyline({ map: VM, path, strokeWeight: 4, strokeColor: '#0F172A', strokeOpacity: .7 }));
       r.stops.forEach(s => { if (s.lat != null) { mvObjs.push(nPin(VM, s.lat, s.lng, 'stop', 'P' + s.no, 3)); mvPts.push({ lat: s.lat, lng: s.lng }); } });
     });
@@ -1772,6 +1837,7 @@ function dayReport(d) {
     return `<div style="padding:10px 0;border-top:1px solid var(--line)">
       <div class="a" style="font-weight:800">${r.no}회차 · ${hm(first)} ~ ${hm(end)} (${span}분)</div>
       <div class="metric" style="margin-top:8px"><div><b>${del}</b><span>배송</span></div><div><b>${st.length}</b><span>정차</span></div><div><b>${Math.round(del / span * 600) / 10}</b><span>시간당 배송</span></div></div>
+      ${r.leftAt ? `<p class="help">${r.depot ? esc(r.depot.name) + ' · ' : ''}회차 시작 ${hm(r.startedAt)} → 출발 ${hm(r.leftAt)} (상차 ${mins(r.startedAt, r.leftAt)}분) → 첫 도착 ${hm(first)} (운전 ${mins(r.leftAt, first)}분)</p>` : `<p class="help">출발 시각 기록 없음 — 터미널을 떠날 때 [출발]을 누르면 상차 시간과 첫 집까지 시간이 나와요.</p>`}
       <p class="help">정차 한 번 평균 ${avg(dwell)}분 머묾 · 정차 사이 운전 평균 ${avg(drive)}분 · 못 한 주소 ${r.addresses.length - del}건</p>
       ${zero.length ? `<div class="note">배달 체크가 없는 정차 ${zero.length}번 (${zero.map(x => 'P' + x.no).join(', ')}) — 근처 목록에 주소가 안 떠서 못 눌렀거나, 목록 밖 물건이었을 수 있어요.</div>` : ''}
       ${long.length ? `<p class="help">오래 머문 정차: ${long.map(x => `P${x.no} ${mins(x.arriveAt, x.departAt)}분(${r.addresses.filter(a => a.stopId === x.id).length}건)`).join(' · ')}</p>` : ''}
@@ -1784,12 +1850,15 @@ function dayReport(d) {
 function exportCSV(dayKeys) {
   const head = ['날짜', '회차', '정차번호', '도착', '도보출발', '배달완료', '차출발', '위도', '경도', 'GPS오차m', '배송주소', '동호수', '메모', '자동마감'];
   const rows = [head];
-  dayKeys.forEach(k => (S.days[k] ? S.days[k].rounds : []).forEach(r => r.stops.forEach(s => {
+  dayKeys.forEach(k => (S.days[k] ? S.days[k].rounds : []).forEach(r => {
+    const sp = startPt(r);
+    if (r.leftAt || sp) rows.push([k, r.no, 0, hms(r.startedAt), '', '', hms(r.leftAt), sp ? sp.lat : '', sp ? sp.lng : '', r.leftPos ? Math.round(r.leftPos.acc || 0) : '', '출발지' + (r.depot ? ':' + r.depot.name : ''), '', '', '']);
+    r.stops.forEach(s => {
     const as = r.addresses.filter(a => a.stopId === s.id).sort((a, b) => a.doneAt - b.doneAt);
     const base = [k, r.no, s.no, hms(s.arriveAt), hms(s.walkAt), '', hms(s.departAt), s.lat ?? '', s.lng ?? '', s.acc ?? ''];
     if (!as.length) rows.push([...base, '', '', s.memo, s.auto ? 'Y' : '']);
     as.forEach(a => { const b = base.slice(); b[5] = hms(a.doneAt); rows.push([...b, a.addr, a.detail, s.memo, s.auto ? 'Y' : '']); });
-  })));
+  }); }));
   const csv = '﻿' + rows.map(r => r.map(v => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\r\n');
   const name = '동선기록_' + (dayKeys.length === 1 ? dayKeys[0] : dayKeys[0] + '~' + dayKeys[dayKeys.length - 1]) + '.csv';
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -1823,6 +1892,8 @@ function openSettings() {
     <label class="f">회차 시간</label>
     ${CFG.rounds.map((t, i) => { t = t || {}; return `<div class="row" style="margin-top:6px"><b style="min-width:44px">${i + 1}회차</b><div class="grow">${timeSel('sT' + i + 's', t.start || '', (i + 1) + '회차 시작')}</div><span>~</span><div class="grow">${timeSel('sT' + i + 'e', t.end || '', (i + 1) + '회차 끝')}</div></div>${badTime(t) ? '<p class="help" style="color:var(--red)">' + (i + 1) + '회차: 끝 시간이 시작보다 빨라요</p>' : ''}`; }).join('')}
     <p class="help">회차를 더 넣거나 빼는 건 첫 화면에서 해요. 지금 하는 회차 시간도 같이 바뀌어요.</p>
+    <label class="f">출발지 (상하차 터미널)</label>
+    <div class="row"><span class="grow">${(CFG.depots || []).map(d => esc(d.name)).join(', ') || '<span class="muted">아직 없음</span>'}</span><button class="mini" id="sDp">관리</button></div>
     <label class="f" for="sRad">근처 주소 반경 (m)</label><input id="sRad" type="number" min="30" max="500" step="10" value="${CFG.radius}">
     <button class="btn pri full" id="sSave" style="margin-top:16px">저장</button>
     <div class="btns"><button class="btn" id="sBk">${IC.down}백업 파일</button><button class="btn" id="sRs">${IC.up}백업 불러오기</button></div>
@@ -1830,6 +1901,7 @@ function openSettings() {
   document.querySelectorAll('[data-ai]').forEach(b => b.onclick = () => {
     document.querySelectorAll('[data-ai]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
   });
+  $('sDp').onclick = () => openDepot();
   $('sGl').onclick = () => loadModels('gpt');
   $('sMl').onclick = () => loadModels('gemini');
   $('sSave').onclick = () => {
