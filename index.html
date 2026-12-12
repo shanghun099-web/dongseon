@@ -408,7 +408,20 @@ async function addTrack(pts) {
 }
 /* 동선기록 APK 안에서 열렸는지 (APK 면 뒤에서도 GPS 를 받을 수 있다) */
 const APP = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
-const NP = name => APP ? Capacitor.registerPlugin(name) : null;
+const NP = name => {   /* APK 의 기능(플러그인) 부르기. 화면은 GitHub 에서 오므로 Capacitor 다리(PluginHeaders)로 직접 잇는다 */
+  if (!APP) return null;
+  const C = Capacitor;
+  try {
+    if (C.registerPlugin) return C.registerPlugin(name);
+    const h = (C.PluginHeaders || []).find(p => p.name === name); if (!h) return null;
+    const o = { addListener: (ev, cb) => C.addListener(name, ev, cb) };
+    h.methods.forEach(m => {
+      if (m.name === 'addListener' || m.name === 'removeListener') return;
+      o[m.name] = m.rtype === 'callback' ? async (opts, cb) => C.nativeCallback(name, m.name, opts, cb) : opts => C.nativePromise(name, m.name, opts || {});
+    });
+    return o;
+  } catch (e) { return null; }
+};
 const BG = NP('BackgroundGeolocation'), SHARE_IN = NP('ShareIn'), FSYS = NP('Filesystem'), SHARE = NP('Share');
 /* ① 회차 중에 길 저장.
    웹앱: 화면에 떠 있을 때만 (다른 앱이 앞에 오면 폰이 위치를 안 줘서 끊긴다)
@@ -2220,7 +2233,7 @@ const r0 = curRound(); if (r0) { reSame(r0); geocodeAll(r0); }
 /* 공유 받기용 서비스 워커 (화면 파일은 저장하지 않음) */
 if ('serviceWorker' in navigator && !APP) navigator.serviceWorker.register('./sw.js').catch(() => {});
 takeShared();
-if (APP) { takeNative(); SHARE_IN.addListener('shared', takeNative); }
+if (APP && SHARE_IN) { takeNative(); SHARE_IN.addListener('shared', takeNative); }
 </script>
 </body>
 </html>
