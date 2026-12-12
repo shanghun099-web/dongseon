@@ -539,11 +539,13 @@ function renderDrive(r) {
     </div>
     <div class="card">
       <button class="btn full warn" id="bClose">${IC.flag}${r.no}회차 마감</button>
+      <button class="btn full" id="bRestart" style="margin-top:8px">${r.no}회차 처음부터 다시 하기</button>
     </div>`;
   $('bCap').onclick = () => { if (aiKeyOk()) $('fileIn').click(); };
   $('bPaste').onclick = openPaste;
   $('bRev').onclick = () => { reviewOpen = !reviewOpen; render(); };
   $('bClose').onclick = openCloseRound;
+  $('bRestart').onclick = () => openRestart(r);
   bindReview(r);
   if (!r.stops.length && !r.leftAt) {
     $('dock').innerHTML = `<button class="big blue" id="bLeave">${IC.car}<span>출발<small>${r.depot ? esc(r.depot.name) + '에서 ' : ''}떠날 때 누르기</small></span></button>
@@ -1804,6 +1806,29 @@ function renderRec() {
   drawRoute($('mapbox'), d.rounds);
 }
 
+/* 회차 처음부터: 정차 기록만 지우기(주소는 그대로) / 회차 통째로 지우기 */
+function openRestart(r) {
+  const k = S.cur && S.cur.date, d = k && S.days[k]; if (!d) return;
+  const done = r.addresses.filter(a => a.done).length;
+  sheet(`<h3>${r.no}회차 처음부터</h3>
+    <p class="muted" style="margin:0 0 10px">지금: 주소 ${r.addresses.length}건 · 정차 ${r.stops.length}번 · 배송 ${done}건</p>
+    <button class="btn pri full" id="rsStops" style="flex-direction:column;gap:2px">정차 기록만 지우기<small style="font-weight:500">주소 ${r.addresses.length}건은 그대로, 배달 체크는 모두 풀림</small></button>
+    <button class="btn del full" id="rsAll" style="margin-top:10px;flex-direction:column;gap:2px">${r.no}회차 통째로 지우기<small style="font-weight:500">주소도 지우고 첫 화면으로</small></button>
+    <p class="help">지운 직후에는 아래 알림의 [되돌리기]로 살릴 수 있어요.</p>`);
+  $('rsStops').onclick = () => {
+    if (!confirm(`${r.no}회차 정차 ${r.stops.length}번과 배달 체크 ${done}건을 지울까요? 주소는 남아요.`)) return;
+    snap();
+    r.stops = []; r.leftAt = null; r.leftPos = null; r.startedAt = Date.now();
+    r.addresses.forEach(a => { a.done = false; a.doneAt = null; a.stopId = null; });
+    save(); closeSheet(); render(); toast(r.no + '회차를 처음부터 시작해요', '', undo);
+  };
+  $('rsAll').onclick = () => {
+    if (!confirm(`${r.no}회차(주소 ${r.addresses.length}건·정차 ${r.stops.length}번)를 통째로 지울까요?`)) return;
+    snap();
+    d.rounds = d.rounds.filter(x => x !== r); if (!d.rounds.length) delete S.days[k];
+    S.cur = null; save(); homeSel = r.no; view = 'main'; closeSheet(); render(); toast(r.no + '회차를 지웠어요', '', undo);
+  };
+}
 /* 정차 하나 고치기: 메모 고치기 / 정차 지우기 (거기서 체크한 집은 안 한 걸로 돌아감) */
 function openStopEdit(r, s) {
   if (!r || !s) return;
@@ -1897,11 +1922,29 @@ function openSettings() {
     <label class="f" for="sRad">근처 주소 반경 (m)</label><input id="sRad" type="number" min="30" max="500" step="10" value="${CFG.radius}">
     <button class="btn pri full" id="sSave" style="margin-top:16px">저장</button>
     <div class="btns"><button class="btn" id="sBk">${IC.down}백업 파일</button><button class="btn" id="sRs">${IC.up}백업 불러오기</button></div>
+    <label class="f" style="margin-top:18px">기록 지우기</label>
+    <p class="help" style="margin-top:0">키·출발지·회차 시간·주소 위치 기억은 그대로 남아요. 지우기 전에 [백업 파일]을 받아 두면 안심이에요.</p>
+    <div class="btns"><button class="btn del" id="sDelDay">오늘 기록 지우기</button><button class="btn del" id="sDelAll">모든 기록 지우기</button></div>
     <input type="file" id="sRf" accept="application/json" hidden>`);
   document.querySelectorAll('[data-ai]').forEach(b => b.onclick = () => {
     document.querySelectorAll('[data-ai]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
   });
   $('sDp').onclick = () => openDepot();
+  const cnt = keys => keys.reduce((o, k) => { (S.days[k] ? S.days[k].rounds : []).forEach(r => { o.r++; o.a += r.addresses.length; o.s += r.stops.length; }); return o; }, { r: 0, a: 0, s: 0 });
+  $('sDelDay').onclick = () => {
+    const k = dayKey(), c = cnt([k]);
+    if (!c.r) return toast('오늘 기록이 없어요');
+    if (!confirm(`오늘(${k}) 기록을 지울까요?\n회차 ${c.r}개 · 주소 ${c.a}건 · 정차 ${c.s}번`)) return;
+    snap(); delete S.days[k]; if (S.cur && S.cur.date === k) S.cur = null;
+    save(); closeSheet(); view = 'main'; homeSel = null; render(); toast('오늘 기록을 지웠어요', '', undo);
+  };
+  $('sDelAll').onclick = () => {
+    const ks = Object.keys(S.days), c = cnt(ks);
+    if (!ks.length) return toast('지울 기록이 없어요');
+    if (!confirm(`모든 기록을 지울까요?\n${ks.length}일 · 회차 ${c.r}개 · 주소 ${c.a}건 · 정차 ${c.s}번\n\n먼저 [백업 파일]을 받아 두기를 권해요.`)) return;
+    snap(); S.days = {}; S.cur = null; S.carry = [];
+    save(); closeSheet(); view = 'main'; homeSel = null; render(); toast('모든 기록을 지웠어요', '', undo);
+  };
   $('sGl').onclick = () => loadModels('gpt');
   $('sMl').onclick = () => loadModels('gemini');
   $('sSave').onclick = () => {
