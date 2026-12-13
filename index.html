@@ -2386,7 +2386,7 @@ function openStopAdd(k, keep) {
   const T = keep || {};
   const line = a => esc(a.addr) + (a.detail ? ' <b>' + esc(a.detail) + '</b>' : '');
   sheet(`<h3>완료시간으로 넣기 · ${k}</h3>
-    <p class="muted" style="margin:0">배달 사진에 찍힌 <b>완료시간</b>만 넣어요. 머문 시간·돈 순서·주차 자리는 앱이 계산해요.<br>숫자만 쳐도 돼요: <b>1320</b> → 13:20, <b>120</b> → 13:20(오후)</p>
+    <p class="muted" style="margin:0">배달 사진에 찍힌 <b>완료시간</b>만 넣어요. 머문 시간·돈 순서·주차 자리는 앱이 계산해요.<br>숫자 4개만 치면 다음 칸으로 넘어가요: <b>1320</b> → 13:20, <b>0950</b> → 09:50<br>같은 단지는 <b>한 집만</b> 넣어도 나머지 동이 그 정차에 같이 들어가요.</p>
     ${groups.length ? groups.map(g => `<div class="muted" style="margin:12px 0 2px;font-weight:700">${g.name} ${g.list.length}건</div>` + g.list.map(a => `<div class="pick"><span class="grow" style="min-width:0">${line(a)}${a.status === 'fail' ? ' <span class="pill">위치 못 찾음</span>' : ''}</span>
       <input class="tin" data-a="${a.id}" inputmode="numeric" placeholder="00:00" value="${esc(T[a.id] || '')}" aria-label="${esc(a.addr + ' ' + (a.detail || ''))} 완료시간" style="width:96px;flex:none;text-align:center;font-size:18px"></div>`).join('')).join('')
       : '<p class="muted">넣을 주소가 없어요. 먼저 배달 후 캡처를 올려 주세요.</p>'}
@@ -2397,7 +2397,11 @@ function openStopAdd(k, keep) {
   document.querySelectorAll('.tin').forEach(el => {
     el.onblur = () => { const v = parseHM(el.value); if (v) el.value = v; el.classList.toggle('bad', !!el.value.trim() && !v); };
     el.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const xs = [...document.querySelectorAll('.tin')], i = xs.indexOf(el); (xs[i + 1] || $('saGo')).focus(); } };
-    el.oninput = () => { $('saErr').hidden = true; };
+    el.oninput = () => {
+      $('saErr').hidden = true;
+      const d = el.value.replace(/\D/g, '');
+      if (d.length === 4 && /^\d{4}$/.test(el.value.trim())) { const v = parseHM(d); if (v) { el.value = v; el.classList.remove('bad'); const xs = [...document.querySelectorAll('.tin')], i = xs.indexOf(el); const nx = xs.slice(i + 1).find(x => !x.value.trim()); if (nx) nx.focus(); else el.blur(); } }
+    };
   });
   $('saNo').onclick = closeSheet;
   if (!$('saGo')) return;
@@ -2408,12 +2412,35 @@ function openStopAdd(k, keep) {
     if (!items.length) { $('saErr').textContent = '완료시간을 하나 이상 넣어 주세요'; $('saErr').hidden = false; return; }
     $('saGo').disabled = true; $('saGo').textContent = '계산하는 중…';
     const plan = await timePlan(k, items);
+    /* 시간을 안 넣은 주소: 같은 단지(같은 뼈대 주소)가 들어간 정차에 같이. 같은 동이 있으면 그 시간, 없으면 가장 가까운 집 시간 */
+    const timed = new Set(items.map(x => x.a));
+    all.filter(a => !timed.has(a) && !(vals[a.id] || '').trim()).forEach(a => {
+      const b = baseOf(a.addr), hits = plan.filter(g => g.list.some(x => !x.extra && baseOf(x.a.addr) === b)); if (!hits.length) return;
+      const dg = (a.detail || '').match(/(\d+)\s*동/), dgOf = x => ((x.a.detail || '').match(/(\d+)\s*동/) || [])[1];
+      let best = null;
+      hits.forEach(g => g.list.filter(x => !x.extra && baseOf(x.a.addr) === b).forEach(x => {
+        const sc = (dg && dgOf(x) === dg[1] ? 0 : 1e6) + (a.lat != null && x.a.lat != null ? dist(a, x.a) : 5e5);
+        if (!best || sc < best.sc) best = { g, x, sc };
+      }));
+      best.g.list.push({ a, t: best.x.t, extra: true });
+    });
+    plan.forEach(g => g.list.sort((x, y) => x.t - y.t || (x.extra ? 1 : 0) - (y.extra ? 1 : 0)));
+    /* 추정 정차: 시간 없는 집을 더 돈 만큼 차 출발을 늦춘다 (집마다 1분 + 다른 동이면 걷는 시간, 마지막 집 → 주차 자리) */
+    for (const g of plan) {
+      if (!g.est || !g.list.some(x => x.extra)) continue;
+      let add = 0;
+      for (let i = 1; i < g.list.length; i++) { const x = g.list[i], pv = g.list[i - 1]; if (!x.extra) continue; add += 60000; if (x.a.lat != null && pv.a.lat != null && dist(x.a, pv.a) > 15) add += (await walkPath(pv.a, x.a)).s * 1000; }
+      const last = g.list[g.list.length - 1].a;
+      const back = g.lat != null && last.lat != null ? Math.max(60000, (await walkPath(last, { lat: g.lat, lng: g.lng })).s * 1000) : 120000;
+      g.to = Math.max(g.to, g.t2 + add + back);
+    }
+    const nExtra = plan.reduce((m, g) => m + g.list.filter(x => x.extra).length, 0);
     const nNew = plan.filter(g => !g.old).length;
     sheet(`<h3>이렇게 넣을게요</h3>
-      <p class="muted" style="margin:0">완료시간 ${items.length}건 → 정차 ${plan.length}곳 (새로 ${nNew}곳)</p>
+      <p class="muted" style="margin:0">완료시간 ${items.length}건${nExtra ? ' + 시간 없는 같은 단지 ' + nExtra + '건' : ''} → 정차 ${plan.length}곳 (새로 ${nNew}곳)</p>
       ${plan.map(g => `<div class="li"><div class="grow">
         <div class="a">${g.r.no}회차 · ${g.old ? hm(g.old.arriveAt) + '~' + hm(g.old.departAt) + ' <span class="pill">정차 ' + g.r.no + '-' + g.old.no + '에 붙임</span>' : hm(g.from) + '~' + hm(g.to) + (g.gps ? ' <span class="pill gp">GPS 시간</span>' : ' <span class="pill">추정</span>')}</div>
-        <div class="s">${g.list.map(x => hm(x.t) + ' ' + esc(x.a.detail || x.a.addr)).join(' → ')}</div></div></div>`).join('')}
+        <div class="s">${g.list.map(x => (x.extra ? '(시간 없음) ' : hm(x.t) + ' ') + esc(x.a.detail || x.a.addr)).join(' → ')}</div></div></div>`).join('')}
       <p class="help">추정 = 짐 2분 + 걷는 시간(단지 안 길 따라)으로 계산했어요. 나중에 [고치기]에서 바꿀 수 있어요.</p>
       <button class="btn pri full" id="tpGo" style="margin-top:12px">이대로 넣기</button>
       <button class="btn full" id="tpBack" style="margin-top:8px">시간 다시 고치기</button>`);
@@ -2437,7 +2464,7 @@ function openStopAdd(k, keep) {
       });
       touched.forEach(r => { r.stops.sort((x, y) => x.arriveAt - y.arriveAt).forEach((x, i) => x.no = i + 1); if (!r.start && r.stops.length) r.start = hm(r.stops[0].arriveAt); });
       save(); closeSheet(); render(); buzz(50);
-      toast(`주소 ${items.length}건을 정차 ${plan.length}곳에 넣었어요`, '', undo);
+      toast(`주소 ${items.length + nExtra}건을 정차 ${plan.length}곳에 넣었어요`, '', undo);
     };
   };
 }
