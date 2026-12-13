@@ -546,7 +546,10 @@ function renderHome() {
   if (homeSel > count) nos.push(homeSel);
   const t = CFG.rounds[homeSel - 1] || { start: '', end: '' };
   const carry = (S.carry || []).length;
+  /* 폰에 예전 웹앱과 새 APK 가 둘 다 있을 때 헷갈리지 않게 */
+  const oldApp = !APP && /Android/i.test(navigator.userAgent);
   $('main').innerHTML = `
+    ${oldApp ? `<div class="note err" style="margin-bottom:12px"><b>예전 앱이에요.</b> 앞으로는 <b>"동선기록 GPS"</b> 앱(초록 GPS 표시 아이콘)을 써 주세요. 이 앱은 배송앱을 쓰는 동안 길을 기록하지 못해요.</div>` : ''}
     <div class="card">
       <h2>오늘 회차</h2>
       <div class="rounds">${nos.map(n => { const tt = done.find(r => r.no === n) || {}; const fin = doneNo.has(n);
@@ -667,7 +670,7 @@ function renderDrive(r) {
   const fails = r.addresses.filter(a => a.status === 'fail').length;
   const waits = r.addresses.filter(a => a.status === 'wait').length;
   $('main').innerHTML = `
-    ${!r.stops.length && !r.leftAt ? `<div class="state park">${IC.park}<span>${r.depot ? esc(r.depot.name) : '출발지'} · 상차 중</span><span class="t">${hm(r.startedAt)} 시작</span></div>
+    ${!r.stops.length && !r.leftAt ? `<div class="state park">${IC.park}<span>${r.depot ? esc(r.depot.name) : '출발지'} · 상차 중</span><span class="t">출발 전</span></div>
       <p class="help" style="margin:-4px 0 10px">물건 다 싣고 떠날 때 아래 <b>[출발]</b>을 누르세요. 바로 첫 집으로 가면 [도착(주차)]만 눌러도 돼요.</p>`
     : `<div class="state drive">${IC.car}<span>운전 중${r.leftAt && !r.stops.length ? ' · ' + hm(r.leftAt) + ' 출발' : ''}</span><span class="t">남은 ${rem.length}건</span></div>`}
     <div class="card">
