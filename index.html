@@ -2097,6 +2097,7 @@ function openSettings() {
     <label class="f" for="sRad">근처 주소 반경 (m)</label><input id="sRad" type="number" min="30" max="500" step="10" value="${CFG.radius}">
     <button class="btn pri full" id="sSave" style="margin-top:16px">저장</button>
     <div class="btns"><button class="btn" id="sBk">${IC.down}백업 파일</button><button class="btn" id="sRs">${IC.up}백업 불러오기</button></div>
+    <p class="help">백업 파일에는 기록·실제 간 길·설정(API 키 포함)이 다 들어 있어요. 새 앱으로 옮길 때 쓰고, 남에게 보내지 마세요.</p>
     <label class="f" style="margin-top:18px">기록 지우기</label>
     <p class="help" style="margin-top:0">키·출발지·주소 위치 기억은 그대로 남아요. 지우기 전에 [백업 파일]을 받아 두면 안심이에요.</p>
     <div class="btns"><button class="btn del" id="sDelDay">오늘 기록 지우기</button><button class="btn del" id="sDelAll">모든 기록 지우기</button></div>
@@ -2136,7 +2137,7 @@ function openSettings() {
   };
   $('sBk').onclick = async () => {
     const TRK = {}; try { for (const k of await IDB.keys()) if (String(k).startsWith('trk:')) TRK[k] = await IDB.get(k); } catch (e) {}
-    await saveFile('동선기록_백업_' + dayKey() + '.json', JSON.stringify({ S, MEM, TRK, at: Date.now() }), 'application/json');
+    await saveFile('동선기록_백업_' + dayKey() + '.json', JSON.stringify({ S, MEM, TRK, CFG, at: Date.now() }), 'application/json');
   };
   $('sRs').onclick = () => $('sRf').click();
   $('sRf').onchange = async e => {
@@ -2144,6 +2145,7 @@ function openSettings() {
     try { const j = JSON.parse(await f.text()); if (!j.S || !j.S.days) throw 0;
       if (!confirm('지금 기록을 백업 파일 내용으로 바꿀까요?')) return;
       S = j.S; MEM = j.MEM || {}; save(); saveMem();
+      if (j.CFG && confirm('설정(키·출발지·같은 단지 묶기 등)도 백업 파일 것으로 바꿀까요?\n(새 폰·새 앱으로 옮길 때는 [확인])')) { CFG = Object.assign(CFG, j.CFG); saveCfg(); }
       if (j.TRK) for (const k of Object.keys(j.TRK)) await IDB.set(k, j.TRK[k]).catch(() => {});
       closeSheet(); render(); toast('백업을 불러왔어요');
     } catch (err) { toast('백업 파일이 아니에요', 'err'); }
