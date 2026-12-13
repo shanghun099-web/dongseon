@@ -1573,7 +1573,10 @@ function openCloseRound() {
    - 시속 14km(초속 4m) 넘게 움직이면 운전, 아니면 멈춤·걷기
    - 1분 30초 넘게 운전하지 않은 구간 = 정차 후보 (시작점 = 차 세운 곳)
    - 주소에서 150m 안에 지나간 정차 후보 중 가장 가까운 곳에 붙인다 */
-const GPS_DRIVE = 4, GPS_MIN_STOP = 90000, GPS_NEAR = 150;
+const GPS_DRIVE = 4, GPS_MIN_STOP = 90000, GPS_NEAR = 150, GPS_FAR = 400;
+/* 지하주차장·엘리베이터·건물 안: GPS 가 끊겨 '들어간 곳'과 '나온 곳' 점만 남는다. 그 사이는 정차 시간으로 친다.
+   큰 단지에서 입구와 먼 동은 150m 밖일 수 있어서
+   ① 같은 단지의 다른 동이 붙은 정차에 같이 붙이고 ② 그래도 없으면 3분 넘게 머문 정차 중 400m 안 가장 가까운 곳 (터미널 근처 제외) — 둘 다 '확인' 표시 */
 async function gpsStops(r) {
   trkFlush();
   const k = Object.keys(S.days).find(d => S.days[d].rounds.includes(r)); if (!k) return [];
@@ -1609,17 +1612,34 @@ async function gpsStops(r) {
 function gpsMatch(cands, todo, stopsOf) {
   const noPos = todo.filter(a => a.status !== 'ok' || a.lat == null);
   const far = [], hits = new Map();
+  const near = (a, c) => { let dm = 1e9, tm = c.from; c.pts.forEach(q => { const d = dist(a, { lat: q[1], lng: q[2] }); if (d < dm) { dm = d; tm = q[0]; } }); return { d: dm, t: tm }; };
+  const put = (c, x) => { if (!hits.has(c)) hits.set(c, []); hits.get(c).push(x); };
+  const left = [];
   todo.filter(a => a.status === 'ok' && a.lat != null).forEach(a => {
     let best = null;
     cands.forEach(c => {
-      let dm = 1e9, tm = c.from;
-      c.pts.forEach(q => { const d = dist(a, { lat: q[1], lng: q[2] }); if (d < dm) { dm = d; tm = q[0]; } });
+      const { d: dm, t: tm } = near(a, c);
       if (dm > GPS_NEAR) return;
       if (!best || dm < best.d - 20 || (Math.abs(dm - best.d) <= 20 && c.to - c.from > best.c.to - best.c.from)) best = { c, d: dm, t: tm };
     });
-    if (!best) { far.push(a); return; }
-    if (!hits.has(best.c)) hits.set(best.c, []);
-    hits.get(best.c).push({ a, t: best.t });
+    if (best) put(best.c, { a, t: best.t }); else left.push(a);
+  });
+  /* ① 같은 단지 다른 동이 붙은 정차 */
+  const left2 = [];
+  left.forEach(a => {
+    const b = baseOf(a.addr), cnt = new Map();
+    hits.forEach((list, c) => { const n = list.filter(x => baseOf(x.a.addr) === b).length; if (n) cnt.set(c, n); });
+    if (!cnt.size) { left2.push(a); return; }
+    const c = [...cnt.entries()].sort((x, y) => y[1] - x[1] || near(a, x[0]).d - near(a, y[0]).d)[0][0];
+    put(c, { a, t: near(a, c).t, check: '같은 단지' });
+  });
+  /* ② 3분 넘게 머문 정차 중 400m 안 (터미널 근처 정차는 빼고) */
+  const dps = (CFG.depots || []).filter(d => d.lat != null);
+  const ok2 = cands.filter(c => c.to - c.from >= 180000 && !dps.some(d => dist(d, c) < 200));
+  left2.forEach(a => {
+    let best = null;
+    ok2.forEach(c => { const n = near(a, c); if (n.d <= GPS_FAR && (!best || n.d < best.d)) best = { c, d: n.d, t: n.t }; });
+    if (best) put(best.c, { a, t: best.t, check: Math.round(best.d) + 'm' }); else far.push(a);
   });
   /* 버튼으로 기록해 둔 정차와 시간이 겹치면 그 정차에 붙인다 */
   const plan = [...hits.entries()].sort((x, y) => x[0].from - y[0].from).map(([c, list]) => {
@@ -1698,9 +1718,9 @@ async function openDayMatch(k) {
     ${waits ? `<div class="note" style="margin-top:12px">아직 위치를 찾는 주소가 ${waits}건 있어요. 잠시 뒤 다시 누르면 더 맞출 수 있어요.</div>` : ''}
     ${why ? `<div class="note" style="margin-top:12px">${why}</div>` : ''}
     ${d.rounds.map(r => { const ps = res.plan.filter(x => x.c.r === r); if (!ps.length) return ''; return `<h3 style="margin:14px 0 4px;font-size:16px">${r.no}회차 · 정차 ${ps.length}곳</h3>` + ps.map(({ c, list, old }) => `<div class="li"><div class="grow">
-        <div class="a">${hm(c.from)}~${hm(c.to)} · ${list.length}건 ${old ? '<span class="pill">정차 ' + old.no + '에 붙임</span>' : '<span class="pill">새 정차</span>'}</div>
-        <div class="s">${list.slice(0, 3).map(x => line(x.a)).join(' · ')}${list.length > 3 ? ' 외 ' + (list.length - 3) + '건' : ''}</div></div></div>`).join(''); }).join('')}
-    ${res.far.length ? `<p class="help">멈춘 곳 150m 안에 없는 주소 ${res.far.length}건: ${res.far.slice(0, 4).map(line).join(' · ')}${res.far.length > 4 ? ' …' : ''}</p>` : ''}
+        <div class="a">${hm(c.from)}~${hm(c.to)} · ${list.length}건 ${old ? '<span class="pill">정차 ' + old.no + '에 붙임</span>' : '<span class="pill">새 정차</span>'}${list.some(x => x.check) ? ' <span class="pill">확인 ' + list.filter(x => x.check).length + '건</span>' : ''}</div>
+        <div class="s">${list.slice(0, 3).map(x => line(x.a) + (x.check ? ' (' + x.check + ')' : '')).join(' · ')}${list.length > 3 ? ' 외 ' + (list.length - 3) + '건' : ''}</div></div></div>`).join(''); }).join('')}
+    ${res.far.length ? `<p class="help">멈춘 곳 가까이에 없는 주소 ${res.far.length}건: ${res.far.slice(0, 4).map(line).join(' · ')}${res.far.length > 4 ? ' …' : ''}</p>` : ''}
     ${res.noPos.length ? `<p class="help">위치를 못 찾은 주소 ${res.noPos.length}건은 짝짓지 못했어요.</p>` : ''}
     ${res.plan.length ? `<button class="btn pri full" id="dmGo" style="margin-top:12px">이대로 넣기 (정차 ${nNew}곳 새로)</button>` : ''}
     <button class="btn full" id="dmNo" style="margin-top:8px">닫기</button>`);
@@ -1740,9 +1760,9 @@ async function openGpsMatch(r) {
     ${waits ? `<div class="note" style="margin-top:12px">아직 위치를 찾는 주소가 ${waits}건 있어요. 잠시 뒤 다시 누르면 더 맞출 수 있어요.</div>` : ''}
     ${why ? `<div class="note" style="margin-top:12px">${why}</div>` : ''}
     ${res.plan.length ? `<div style="margin-top:12px">${res.plan.map(({ c, list, old }) => `<div class="li"><div class="grow">
-        <div class="a">${hm(c.from)}~${hm(c.to)} · ${list.length}건 ${old ? '<span class="pill">정차 ' + old.no + '에 붙임</span>' : '<span class="pill">새 정차</span>'}</div>
-        <div class="s">${list.slice(0, 3).map(x => line(x.a)).join(' · ')}${list.length > 3 ? ' 외 ' + (list.length - 3) + '건' : ''}</div></div></div>`).join('')}</div>` : ''}
-    ${res.far.length ? `<p class="help">멈춘 곳 150m 안에 없는 주소 ${res.far.length}건: ${res.far.slice(0, 4).map(line).join(' · ')}${res.far.length > 4 ? ' …' : ''} — 위치가 맞는지 목록에서 확인해 주세요.</p>` : ''}
+        <div class="a">${hm(c.from)}~${hm(c.to)} · ${list.length}건 ${old ? '<span class="pill">정차 ' + old.no + '에 붙임</span>' : '<span class="pill">새 정차</span>'}${list.some(x => x.check) ? ' <span class="pill">확인 ' + list.filter(x => x.check).length + '건</span>' : ''}</div>
+        <div class="s">${list.slice(0, 3).map(x => line(x.a) + (x.check ? ' (' + x.check + ')' : '')).join(' · ')}${list.length > 3 ? ' 외 ' + (list.length - 3) + '건' : ''}</div></div></div>`).join('')}</div>` : ''}
+    ${res.far.length ? `<p class="help">멈춘 곳 가까이에 없는 주소 ${res.far.length}건: ${res.far.slice(0, 4).map(line).join(' · ')}${res.far.length > 4 ? ' …' : ''} — 위치가 맞는지 목록에서 확인해 주세요.</p>` : ''}
     ${res.noPos.length ? `<p class="help">위치를 못 찾은 주소 ${res.noPos.length}건은 짝짓지 못했어요.</p>` : ''}
     ${res.plan.length ? `<button class="btn pri full" id="gmGo" style="margin-top:12px">이대로 넣기 (정차 ${nNew}곳 새로)</button>` : ''}
     <button class="btn full" id="gmNo" style="margin-top:8px">닫기</button>`);
