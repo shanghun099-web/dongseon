@@ -152,6 +152,8 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 .chips .mini{min-width:56px}
 .chips .mini.on{background:var(--blue);color:#fff;border-color:var(--blue)}
 .ferr{color:var(--red);font-size:14px;font-weight:700;margin:6px 0 0}
+.tin{min-height:44px}
+.tin.bad{border-color:var(--red);background:var(--red-bg)}
 .note{background:var(--orange-bg);color:#7C2D12;border-radius:12px;padding:10px 12px;font-size:14px;margin:8px 0}
 .err{background:var(--red-bg);color:#7F1D1D}
 
@@ -272,7 +274,7 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
     <button class="mvb" id="mvFitB" aria-label="핀 전체 보기"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <button class="mvb" id="mvMeB" aria-label="내 위치로"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   </div>
-  <div id="mvLegend">주황 핀 = 남은 주소 · 초록 = 다 배달 · 검은 네모 = 정차 순서<br>파란 실선 = 실제 간 길 · 회색 점선 = 도로로 추정한 길<br>두 손가락: 벌리면 확대 · 비틀면 회전 · 두 번 탭: 확대</div>
+  <div id="mvLegend">주황 핀 = 남은 주소 · 초록 = 다 배달 · 검은 네모 = 정차 순서<br>파란 실선 = 실제 간 길 · 회색 점선 = 도로로 추정한 길 · 보라 점선 = 단지 안 걸은 길(추정)<br>두 손가락: 벌리면 확대 · 비틀면 회전 · 두 번 탭: 확대</div>
   <div id="mvPick" hidden>
     <p>지도를 움직여 빨간 십자를 실제 배달하는 건물에 맞추세요</p>
     <div class="btns"><button class="btn" id="mvCancel">취소</button><button class="btn pri" id="mvSave">이 자리로 저장</button></div>
@@ -511,6 +513,32 @@ async function roadPath(a, b) {
   } catch (e) {}
   return null;
 }
+/* 걷는 길: 보행자 길(단지 안 통로 포함, OpenStreetMap) 따라. { c: [[lat,lng]…], m: 거리, s: 걸리는 초 } */
+async function walkPath(a, b) {
+  const k = 'walk:' + r5(a.lat) + ',' + r5(a.lng) + '>' + r5(b.lat) + ',' + r5(b.lng);
+  const hit = await IDB.get(k).catch(() => null); if (hit) return hit;
+  try {
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000);
+    const u = `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`;
+    const j = await (await fetch(u, { signal: ac.signal })).json(); clearTimeout(tm);
+    if (j.code === 'Ok') {
+      const R = j.routes[0], c = [[a.lat, a.lng]].concat(R.geometry.coordinates.map(([x, y]) => [r5(y), r5(x)]), [[b.lat, b.lng]]);
+      const v = { c, m: Math.round(R.distance), s: Math.round(R.distance / 1.2) };   /* 짐 든 걸음 1.2m/초 */
+      IDB.set(k, v).catch(() => {}); return v;
+    }
+  } catch (e) {}
+  const m = Math.round(dist(a, b) * 1.3);
+  return { c: [[a.lat, a.lng], [b.lat, b.lng]], m, s: Math.round(m / 1.2), guess: true };
+}
+/* 정차 하나에서 걸은 길: 주차 자리 → 돈 순서대로 동 → 다시 주차 자리 */
+function walkSeq(r, s) {
+  if (s.lat == null) return [];
+  const seq = [{ lat: s.lat, lng: s.lng }];
+  stopAddrs(r, s).filter(a => a.lat != null).forEach(a => { const l = seq[seq.length - 1]; if (dist(l, a) > 15) seq.push({ lat: a.lat, lng: a.lng }); });
+  if (seq.length < 2) return [];
+  seq.push({ lat: s.lat, lng: s.lng });
+  return seq;
+}
 /* 한 회차의 선 그리기: 실제 길 = 파란 실선, 실제 길이 없는 구간 = 도로 추정 회색 점선 (추정도 안 되면 직선 점선) */
 async function routeLines(r, map, keep, alive = () => true) {
   const k = Object.keys(S.days).find(d => S.days[d].rounds.includes(r)); if (!k) return;
@@ -531,6 +559,14 @@ async function routeLines(r, map, keep, alive = () => true) {
     const c = (await roadPath(a, b)) || [[a.lat, a.lng], [b.lat, b.lng]];
     if (!alive()) return;
     keep(new naver.maps.Polyline({ map, path: c.map(([y, x]) => LL(y, x)), strokeWeight: 4, strokeColor: '#475569', strokeOpacity: .75, strokeStyle: 'shortdash' }));
+  }
+  /* 단지 안에서 걸은 길 (보라 점선, 추정) */
+  for (const s of r.stops) {
+    const q = walkSeq(r, s);
+    for (let i = 0; i + 1 < q.length; i++) {
+      const w = await walkPath(q[i], q[i + 1]); if (!alive()) return;
+      keep(new naver.maps.Polyline({ map, path: w.c.map(([y, x]) => LL(y, x)), strokeWeight: 3, strokeColor: '#7C3AED', strokeOpacity: .85, strokeStyle: 'dot' }));
+    }
   }
 }
 
@@ -1751,7 +1787,7 @@ function poolCard(k) {
     ${pool.length ? `<div class="note" style="margin-top:10px">아직 안 넣은 주소 ${pool.length}건 · 위치 찾음 ${ok}${w ? ' · 찾는 중 ' + w : ''}${f ? ' · 못 찾음 ' + f : ''}</div>` : ''}
     <div class="btns"><button class="btn pri" id="plCap">${IC.up}캡처 올리기</button>
       <button class="btn" id="plGo" ${ok ? '' : 'disabled'}>GPS로 짝짓기</button></div>
-    ${pool.length ? `<button class="btn full" id="plAdd" style="margin-top:8px">${IC.plus}못 맞춘 주소, 시간 넣어 직접 추가</button>
+    ${pool.length ? `<button class="btn full" id="plAdd" style="margin-top:8px">${IC.plus}못 맞춘 주소, 완료시간으로 넣기</button>
     <button class="btn full" id="plClr" style="margin-top:8px">남은 주소 ${pool.length}건 비우기</button>` : ''}
     <p class="help">받는 분 이름·전화번호는 가리고 찍어요. 같은 주소를 두 번 올려도 한 번만 들어가요.</p></div>`;
 }
@@ -2185,7 +2221,7 @@ function renderRec() {
       <select id="rDay">${days.map(k => `<option ${k === recDay ? 'selected' : ''}>${k}</option>`).join('')}</select>
       <div class="btns"><button class="btn" id="cDay">${IC.down}이 날 CSV</button><button class="btn" id="cAll">${IC.down}전체 CSV</button></div></div>
     <div id="mapbox" style="height:38vh">지도 불러오는 중…</div>
-    <p class="help" style="margin:6px 0 0">파란 실선 = 실제 간 길 · 회색 점선 = 실제 길이 없어 도로로 추정한 길</p>
+    <p class="help" style="margin:6px 0 0">파란 실선 = 실제 간 길 · 회색 점선 = 실제 길이 없어 도로로 추정한 길 · 보라 점선 = 단지 안에서 돈 순서대로 걸은 길(추정)</p>
     <button class="btn full" id="rBig" style="margin-top:8px">지도 크게 보기 (확대·회전)</button>
     <div class="card" style="margin-top:12px"><h2>실제 간 길</h2>
       <p class="muted" id="trkInfo" style="margin:0">확인 중…</p>
@@ -2197,11 +2233,11 @@ function renderRec() {
     ${dayReport(d)}
     <div class="card" style="margin-top:12px"><h2>정차 ${stops.length}번</h2>
       ${stops.map(({ r, s }) => { const n = r.addresses.filter(a => a.stopId === s.id).length, ck = r.addresses.filter(a => a.stopId === s.id && a.check).length; return `<div class="li${ck ? ' ckrow' : ''}"><div class="grow">
-        <div class="a">${r.no}-${s.no} · ${hm(s.arriveAt)}~${hm(s.departAt) || '…'} · ${n}건 ${s.auto ? '<span class="pill">자동 마감</span>' : ''}${s.gps ? ' <span class="pill gp">GPS</span>' : ''}${s.manual ? ' <span class="pill">직접</span>' : ''}${ck ? ' <span class="pill ck">확인 ' + ck + '건</span>' : ''}</div>
+        <div class="a">${r.no}-${s.no} · ${hm(s.arriveAt)}~${hm(s.departAt) || '…'} · ${n}건 ${s.auto ? '<span class="pill">자동 마감</span>' : ''}${s.gps ? ' <span class="pill gp">GPS</span>' : ''}${s.manual ? ' <span class="pill">' + (s.est ? '추정' : '직접') + '</span>' : ''}${ck ? ' <span class="pill ck">확인 ' + ck + '건</span>' : ''}</div>
         <div class="s">짐 ${mins(s.arriveAt, s.walkAt) ?? '-'}분 · 도보 ${mins(s.walkAt, s.departAt) ?? '-'}분${s.park ? ' · 주차 ' + esc(s.park) : ''}${s.memo ? ' · ' + esc(s.memo) : ''}</div></div>
         <button class="mini" data-se="${r.id}|${s.id}">고치기</button></div>`; }).join('') || '<p class="muted">정차 기록이 없어요.</p>'}
-      ${d.rounds.length ? `<button class="btn full" id="bStopAdd" style="margin-top:10px">${IC.plus}정차 직접 추가</button>
-      <p class="help">GPS로 못 맞춘 주소는 배달 사진에 찍힌 시간으로 직접 넣어요.</p>` : ''}
+      ${d.rounds.length ? `<button class="btn full" id="bStopAdd" style="margin-top:10px">${IC.plus}완료시간으로 정차 넣기</button>
+      <p class="help">GPS로 못 맞춘 주소는 배달 사진에 찍힌 완료시간만 넣으면 앱이 정차를 만들어요.</p>` : ''}
     </div>
     <div class="card"><h2>회차 기록</h2>${d.rounds.map(r => `<div class="li"><div class="grow"><div class="a">${r.no}회차 · ${esc(r.start || '')}~${esc(r.end || '')}${r === curRound() ? ' <span class="pill">하는 중</span>' : ''}</div>
       <div class="s">주소 ${r.addresses.length}건 · 배송 ${r.addresses.filter(a => a.done).length}건 · 정차 ${r.stops.length}번</div></div>
@@ -2309,58 +2345,100 @@ function roundAt(d, t) {
   for (const r of d.rounds) { if (t > prev && t <= (r.closedAt || Infinity)) return r; prev = Math.max(prev, r.closedAt || 0); }
   return d.rounds[d.rounds.length - 1];
 }
-function openStopAdd(k) {
+/* "1320" "13:20" "120"(→13:20) → "13:20". 배송은 낮이라 7시 전 숫자는 오후로 본다 */
+function parseHM(v) {
+  const d = String(v || '').replace(/\D/g, ''); if (d.length < 3 || d.length > 4) return null;
+  let h = +d.slice(0, d.length - 2), m = +d.slice(-2);
+  if (h < 7) h += 12; if (h > 23 || m > 59) return null;
+  return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+}
+const UNLOAD = 120000;   /* 짐 꺼내는 시간 (아직 기록이 적어 2분으로 둠) */
+/* 완료시간만으로 정차 만들기: 시간 순으로 놓고 15분·400m 안이면 한 정차.
+   도착 = 첫 완료 − (짐 2분 + 주차 자리→첫 집 걷는 시간), 차 출발 = 마지막 완료 + 마지막 집→주차 자리 걷는 시간.
+   그 시간에 GPS 로 멈춘 곳이 있으면 그 시간·자리를 쓰고, 이미 있는 정차와 겹치면 거기에 붙인다 */
+async function timePlan(k, items) {
+  const d = S.days[k], L = items.slice().sort((x, y) => x.t - y.t), groups = [];
+  L.forEach(it => {
+    const g = groups[groups.length - 1], a0 = g && g.list[0].a, la = g && g.list[g.list.length - 1];
+    if (g && it.t - la.t <= 15 * 60000 && (a0.lat == null || it.a.lat == null || dist(a0, it.a) <= 400)) g.list.push(it); else groups.push({ list: [it] });
+  });
+  const candsOf = new Map();
+  for (const g of groups) {
+    const t1 = g.list[0].t, t2 = g.list[g.list.length - 1].t, r = roundAt(d, t1);
+    g.r = r; g.t1 = t1; g.t2 = t2;
+    for (const rr of d.rounds) { const x = rr.stops.find(q => q.arriveAt - 120000 <= t2 && (q.departAt || q.arriveAt) + 120000 >= t1); if (x) { g.r = rr; g.old = x; break; } }
+    if (g.old) continue;
+    if (!candsOf.has(r)) candsOf.set(r, await gpsStops(r).catch(() => []));
+    const c = candsOf.get(r).find(c => c.from <= t1 + 60000 && c.to >= t2 - 60000);
+    const fa = g.list.map(x => x.a).find(a => a.lat != null), la = g.list.map(x => x.a).reverse().find(a => a.lat != null);
+    if (c) { Object.assign(g, { from: c.from, walkAt: c.walkAt || c.from, to: c.to, lat: c.lat, lng: c.lng, gps: true }); continue; }
+    const park = fa ? { lat: fa.lat, lng: fa.lng } : null;
+    let wIn = 60000, wOut = 120000;
+    if (park && fa) wIn = Math.max(60000, (await walkPath(park, fa)).s * 1000);
+    if (park && la && la !== fa) wOut = Math.max(60000, (await walkPath(la, park)).s * 1000);
+    Object.assign(g, { from: t1 - wIn - UNLOAD, walkAt: t1 - wIn, to: t2 + wOut, lat: park && park.lat, lng: park && park.lng, est: true });
+  }
+  return groups;
+}
+function openStopAdd(k, keep) {
   const d = S.days[k]; if (!d || !d.rounds.length) return toast('이 날 회차가 없어요', 'err');
   const groups = [{ name: '아직 안 넣은 주소', list: d.pool || [] }].concat(d.rounds.map(r => ({ name: r.no + '회차에서 아직 안 한 주소', list: r.addresses.filter(a => !a.done) }))).filter(g => g.list.length);
+  const T = keep || {};
   const line = a => esc(a.addr) + (a.detail ? ' <b>' + esc(a.detail) + '</b>' : '');
-  sheet(`<h3>정차 직접 추가 · ${k}</h3>
-    <label class="f" for="saT" style="margin-top:0">배달한 시각 <span class="muted" style="font-weight:500">(배달 사진에 찍힌 시간)</span></label>
-    <input id="saT" type="time" style="font-size:20px">
-    <p class="ferr" id="saTErr" hidden>시각을 넣어 주세요</p>
-    <label class="f">그 자리에 머문 시간</label>
-    <div class="chips" id="saDur">${[3, 5, 10, 20, 30].map(m => `<button class="mini${m === 5 ? ' on' : ''}" data-m="${m}" aria-pressed="${m === 5}">${m}분</button>`).join('')}</div>
-    <label class="f" for="saPark">주차한 곳 <span class="muted" style="font-weight:500">(안 적어도 돼요)</span></label>
-    <input id="saPark" placeholder="지하2층 B구역 / 정문 앞">
-    <label class="f">넣을 주소 고르기</label>
-    ${groups.length ? groups.map(g => `<div class="muted" style="margin:10px 0 2px;font-weight:700">${g.name} ${g.list.length}건</div>` + g.list.map(a => `<label class="pick"><input type="checkbox" value="${a.id}"><span class="grow">${line(a)}${a.status === 'fail' ? ' <span class="pill">위치 못 찾음</span>' : ''}</span></label>`).join('')).join('')
+  sheet(`<h3>완료시간으로 넣기 · ${k}</h3>
+    <p class="muted" style="margin:0">배달 사진에 찍힌 <b>완료시간</b>만 넣어요. 머문 시간·돈 순서·주차 자리는 앱이 계산해요.<br>숫자만 쳐도 돼요: <b>1320</b> → 13:20, <b>120</b> → 13:20(오후)</p>
+    ${groups.length ? groups.map(g => `<div class="muted" style="margin:12px 0 2px;font-weight:700">${g.name} ${g.list.length}건</div>` + g.list.map(a => `<div class="pick"><span class="grow" style="min-width:0">${line(a)}${a.status === 'fail' ? ' <span class="pill">위치 못 찾음</span>' : ''}</span>
+      <input class="tin" data-a="${a.id}" inputmode="numeric" placeholder="00:00" value="${esc(T[a.id] || '')}" aria-label="${esc(a.addr + ' ' + (a.detail || ''))} 완료시간" style="width:96px;flex:none;text-align:center;font-size:18px"></div>`).join('')).join('')
       : '<p class="muted">넣을 주소가 없어요. 먼저 배달 후 캡처를 올려 주세요.</p>'}
-    <p class="ferr" id="saAErr" hidden>넣을 주소를 하나 이상 골라 주세요</p>
-    <button class="btn pri full" id="saGo" style="margin-top:14px">${IC.plus}정차 추가</button>
+    <p class="ferr" id="saErr" hidden></p>
+    ${groups.length ? `<button class="btn pri full" id="saGo" style="margin-top:14px">시간으로 정차 만들기</button>` : ''}
     <button class="btn full" id="saNo" style="margin-top:8px">닫기</button>`);
-  let dur = 5;
-  document.querySelectorAll('#saDur [data-m]').forEach(b => b.onclick = () => { dur = +b.dataset.m; document.querySelectorAll('#saDur [data-m]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); });
-  $('saT').oninput = () => { $('saTErr').hidden = true; };
-  document.querySelectorAll('.pick input').forEach(c => c.onchange = () => { $('saAErr').hidden = true; });
+  const all = groups.flatMap(g => g.list);
+  document.querySelectorAll('.tin').forEach(el => {
+    el.onblur = () => { const v = parseHM(el.value); if (v) el.value = v; el.classList.toggle('bad', !!el.value.trim() && !v); };
+    el.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const xs = [...document.querySelectorAll('.tin')], i = xs.indexOf(el); (xs[i + 1] || $('saGo')).focus(); } };
+    el.oninput = () => { $('saErr').hidden = true; };
+  });
   $('saNo').onclick = closeSheet;
+  if (!$('saGo')) return;
   $('saGo').onclick = async () => {
-    const tm = $('saT').value, ids = [...document.querySelectorAll('.pick input:checked')].map(c => c.value);
-    if (!tm) { $('saTErr').hidden = false; $('saT').focus(); return; }
-    if (!ids.length) { $('saAErr').hidden = false; return; }
-    const t = new Date(k + 'T' + tm).getTime(), half = dur * 30000;
-    const all = groups.flatMap(g => g.list), picks = ids.map(id => all.find(a => a.id === id)).filter(Boolean);
-    /* 그 시각에 이미 있는 정차 */
-    let r = roundAt(d, t), s = null;
-    for (const rr of d.rounds) { const x = rr.stops.find(q => q.arriveAt - 120000 <= t && (q.departAt || q.arriveAt) + 120000 >= t); if (x) { if (confirm(`그 시각에 이미 정차 ${rr.no}-${x.no} (${hm(x.arriveAt)}~${hm(x.departAt) || '…'})가 있어요.\n거기에 붙일까요?\n([취소]를 누르면 새 정차로 만들어요)`)) { r = rr; s = x; } break; } }
-    let pos = null;
-    if (!s) {
-      const pts = ((await IDB.get('trk:' + k).catch(() => null)) || []).concat(trkBuf);
-      const near = pts.reduce((m, p) => Math.abs(p[0] - t) < 300000 && (!m || Math.abs(p[0] - t) < Math.abs(m[0] - t)) ? p : m, null);
-      const fa = picks.find(a => a.lat != null);
-      pos = near ? { lat: near[1], lng: near[2] } : fa ? { lat: fa.lat, lng: fa.lng } : { lat: null, lng: null };
-    }
-    snap();
-    if (!s) { s = { id: uid(), no: 0, arriveAt: t - half, lat: pos.lat, lng: pos.lng, acc: null, walkAt: t - half, departAt: t + half, auto: false, manual: true, memo: '', park: $('saPark').value.trim() }; r.stops.push(s); }
-    else if ($('saPark').value.trim() && !s.park) s.park = $('saPark').value.trim();
-    picks.forEach(a => {
-      d.pool = (d.pool || []).filter(x => x !== a);
-      d.rounds.forEach(rr => { if (rr !== r) rr.addresses = rr.addresses.filter(x => x !== a); });
-      if (!r.addresses.includes(a)) r.addresses.push(a);
-      Object.assign(a, { done: true, doneAt: t, stopId: s.id, check: null });
-    });
-    r.stops.sort((x, y) => x.arriveAt - y.arriveAt).forEach((x, i) => x.no = i + 1);
-    if (!r.start && r.stops.length) r.start = hm(r.stops[0].arriveAt);
-    save(); closeSheet(); render(); buzz(50);
-    toast(`정차 ${r.no}-${s.no}에 주소 ${picks.length}건을 넣었어요`, '', undo);
+    const vals = {}, items = [], bad = [];
+    document.querySelectorAll('.tin').forEach(el => { const raw = el.value.trim(); if (!raw) return; vals[el.dataset.a] = raw; const v = parseHM(raw); if (!v) { bad.push(el); return; } items.push({ a: all.find(a => a.id === el.dataset.a), t: new Date(k + 'T' + v).getTime() }); });
+    if (bad.length) { $('saErr').textContent = `시간을 못 알아본 칸이 ${bad.length}개 있어요 (예: 1320, 13:20)`; $('saErr').hidden = false; bad[0].focus(); return; }
+    if (!items.length) { $('saErr').textContent = '완료시간을 하나 이상 넣어 주세요'; $('saErr').hidden = false; return; }
+    $('saGo').disabled = true; $('saGo').textContent = '계산하는 중…';
+    const plan = await timePlan(k, items);
+    const nNew = plan.filter(g => !g.old).length;
+    sheet(`<h3>이렇게 넣을게요</h3>
+      <p class="muted" style="margin:0">완료시간 ${items.length}건 → 정차 ${plan.length}곳 (새로 ${nNew}곳)</p>
+      ${plan.map(g => `<div class="li"><div class="grow">
+        <div class="a">${g.r.no}회차 · ${g.old ? hm(g.old.arriveAt) + '~' + hm(g.old.departAt) + ' <span class="pill">정차 ' + g.r.no + '-' + g.old.no + '에 붙임</span>' : hm(g.from) + '~' + hm(g.to) + (g.gps ? ' <span class="pill gp">GPS 시간</span>' : ' <span class="pill">추정</span>')}</div>
+        <div class="s">${g.list.map(x => hm(x.t) + ' ' + esc(x.a.detail || x.a.addr)).join(' → ')}</div></div></div>`).join('')}
+      <p class="help">추정 = 짐 2분 + 걷는 시간(단지 안 길 따라)으로 계산했어요. 나중에 [고치기]에서 바꿀 수 있어요.</p>
+      <button class="btn pri full" id="tpGo" style="margin-top:12px">이대로 넣기</button>
+      <button class="btn full" id="tpBack" style="margin-top:8px">시간 다시 고치기</button>`);
+    $('tpBack').onclick = () => openStopAdd(k, vals);
+    $('tpGo').onclick = () => {
+      snap();
+      const touched = new Set();
+      plan.forEach(g => {
+        let r = g.r, s = g.old;
+        if (!s) { s = { id: uid(), no: 0, arriveAt: g.from, lat: g.lat ?? null, lng: g.lng ?? null, acc: null, walkAt: g.walkAt, departAt: g.to, auto: false, manual: true, est: !!g.est, gps: !!g.gps, memo: '' }; r.stops.push(s); }
+        g.list.forEach(({ a, t }) => {
+          d.pool = (d.pool || []).filter(x => x !== a);
+          d.rounds.forEach(rr => { if (rr !== r) rr.addresses = rr.addresses.filter(x => x !== a); });
+          if (!r.addresses.includes(a)) r.addresses.push(a);
+          Object.assign(a, { done: true, doneAt: t, stopId: s.id, check: null });
+        });
+        s.order = r.addresses.filter(a => a.stopId === s.id).sort((x, y) => x.doneAt - y.doneAt).map(a => a.id);
+        if (g.old && g.t1 < s.arriveAt) s.arriveAt = g.t1 - UNLOAD;
+        if (g.old && g.t2 > (s.departAt || 0)) s.departAt = g.t2 + 60000;
+        touched.add(r);
+      });
+      touched.forEach(r => { r.stops.sort((x, y) => x.arriveAt - y.arriveAt).forEach((x, i) => x.no = i + 1); if (!r.start && r.stops.length) r.start = hm(r.stops[0].arriveAt); });
+      save(); closeSheet(); render(); buzz(50);
+      toast(`주소 ${items.length}건을 정차 ${plan.length}곳에 넣었어요`, '', undo);
+    };
   };
 }
 /* 주소 하나를 같은 날 다른 정차로 / 안 한 걸로 */
