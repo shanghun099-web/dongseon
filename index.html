@@ -146,6 +146,12 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 .ord .no{width:26px;font-weight:800;color:var(--blue);text-align:center;flex:none}
 .ord .ib{width:44px;height:44px;flex:none}
 .ord .ib:disabled{opacity:.35}
+.pick{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 0;border-bottom:1px solid #E2E8F0;font-size:15px}
+.pick input{width:24px;height:24px;flex:none;accent-color:var(--blue)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips .mini{min-width:56px}
+.chips .mini.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.ferr{color:var(--red);font-size:14px;font-weight:700;margin:6px 0 0}
 .note{background:var(--orange-bg);color:#7C2D12;border-radius:12px;padding:10px 12px;font-size:14px;margin:8px 0}
 .err{background:var(--red-bg);color:#7F1D1D}
 
@@ -1745,12 +1751,14 @@ function poolCard(k) {
     ${pool.length ? `<div class="note" style="margin-top:10px">아직 안 넣은 주소 ${pool.length}건 · 위치 찾음 ${ok}${w ? ' · 찾는 중 ' + w : ''}${f ? ' · 못 찾음 ' + f : ''}</div>` : ''}
     <div class="btns"><button class="btn pri" id="plCap">${IC.up}캡처 올리기</button>
       <button class="btn" id="plGo" ${ok ? '' : 'disabled'}>GPS로 짝짓기</button></div>
-    ${pool.length ? `<button class="btn full" id="plClr" style="margin-top:8px">남은 주소 ${pool.length}건 비우기</button>` : ''}
+    ${pool.length ? `<button class="btn full" id="plAdd" style="margin-top:8px">${IC.plus}못 맞춘 주소, 시간 넣어 직접 추가</button>
+    <button class="btn full" id="plClr" style="margin-top:8px">남은 주소 ${pool.length}건 비우기</button>` : ''}
     <p class="help">받는 분 이름·전화번호는 가리고 찍어요. 같은 주소를 두 번 올려도 한 번만 들어가요.</p></div>`;
 }
 function bindPool(k) {
   $('plCap').onclick = () => { if (!aiKeyOk()) return; capPool = k; $('fileIn').click(); };
   $('plGo').onclick = () => openDayMatch(k);
+  if ($('plAdd')) $('plAdd').onclick = () => openStopAdd(k);
   if ($('plClr')) $('plClr').onclick = () => { if (!confirm('아직 안 넣은 주소를 비울까요?')) return; snap(); S.days[k].pool = []; save(); render(); toast('비웠어요', '', undo); };
 }
 
@@ -2189,9 +2197,11 @@ function renderRec() {
     ${dayReport(d)}
     <div class="card" style="margin-top:12px"><h2>정차 ${stops.length}번</h2>
       ${stops.map(({ r, s }) => { const n = r.addresses.filter(a => a.stopId === s.id).length, ck = r.addresses.filter(a => a.stopId === s.id && a.check).length; return `<div class="li${ck ? ' ckrow' : ''}"><div class="grow">
-        <div class="a">${r.no}-${s.no} · ${hm(s.arriveAt)}~${hm(s.departAt) || '…'} · ${n}건 ${s.auto ? '<span class="pill">자동 마감</span>' : ''}${s.gps ? ' <span class="pill gp">GPS</span>' : ''}${ck ? ' <span class="pill ck">확인 ' + ck + '건</span>' : ''}</div>
+        <div class="a">${r.no}-${s.no} · ${hm(s.arriveAt)}~${hm(s.departAt) || '…'} · ${n}건 ${s.auto ? '<span class="pill">자동 마감</span>' : ''}${s.gps ? ' <span class="pill gp">GPS</span>' : ''}${s.manual ? ' <span class="pill">직접</span>' : ''}${ck ? ' <span class="pill ck">확인 ' + ck + '건</span>' : ''}</div>
         <div class="s">짐 ${mins(s.arriveAt, s.walkAt) ?? '-'}분 · 도보 ${mins(s.walkAt, s.departAt) ?? '-'}분${s.park ? ' · 주차 ' + esc(s.park) : ''}${s.memo ? ' · ' + esc(s.memo) : ''}</div></div>
         <button class="mini" data-se="${r.id}|${s.id}">고치기</button></div>`; }).join('') || '<p class="muted">정차 기록이 없어요.</p>'}
+      ${d.rounds.length ? `<button class="btn full" id="bStopAdd" style="margin-top:10px">${IC.plus}정차 직접 추가</button>
+      <p class="help">GPS로 못 맞춘 주소는 배달 사진에 찍힌 시간으로 직접 넣어요.</p>` : ''}
     </div>
     <div class="card"><h2>회차 기록</h2>${d.rounds.map(r => `<div class="li"><div class="grow"><div class="a">${r.no}회차 · ${esc(r.start || '')}~${esc(r.end || '')}${r === curRound() ? ' <span class="pill">하는 중</span>' : ''}</div>
       <div class="s">주소 ${r.addresses.length}건 · 배송 ${r.addresses.filter(a => a.done).length}건 · 정차 ${r.stops.length}번</div></div>
@@ -2203,6 +2213,7 @@ function renderRec() {
   IDB.get('trk:' + recDay).then(t => { if ($('trkInfo')) $('trkInfo').textContent = t && t.length ? `이 날 길 점 ${t.length}개 · ${hm(t[0][0])}~${hm(t[t.length - 1][0])}` : '이 날 저장된 실제 길이 없어요.'; }).catch(() => {});
   $('gpxBtn').onclick = () => $('gpxIn').click();
   $('gpxIn').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return; const ds = await importGpx(fs); if (ds.length) { if (ds.includes(recDay) || !S.days[ds[0]]) render(); else { recDay = ds[0]; render(); } } };
+  if ($('bStopAdd')) $('bStopAdd').onclick = () => openStopAdd(recDay);
   document.querySelectorAll('[data-se]').forEach(b => b.onclick = () => { const [rid, sid] = b.dataset.se.split('|'); const r = d.rounds.find(x => x.id === rid); openStopEdit(r, r && r.stops.find(x => x.id === sid)); });
   document.querySelectorAll('[data-gm]').forEach(b => b.onclick = () => openGpsMatch(d.rounds.find(x => x.id === b.dataset.gm)));
   document.querySelectorAll('[data-rd]').forEach(b => b.onclick = () => {
@@ -2289,6 +2300,67 @@ function openStopEdit(r, s, draft) {
     r.addresses.forEach(a => { if (a.stopId === s.id) { a.done = false; a.doneAt = null; a.stopId = null; a.check = null; } });
     r.stops = r.stops.filter(x => x !== s); r.stops.forEach((x, i) => x.no = i + 1);
     save(); closeSheet(); render(); toast('정차를 지웠어요', '', undo);
+  };
+}
+/* 정차 직접 추가: GPS 로 못 맞춘 주소를 배달 사진에 찍힌 시각으로 넣는다
+   시각 → 회차(앞 회차 마감 ~ 이 회차 마감), 그 시각 GPS 점 → 정차 위치 (없으면 주소 위치). 그 시각에 정차가 이미 있으면 붙일지 묻는다 */
+function roundAt(d, t) {
+  let prev = 0;
+  for (const r of d.rounds) { if (t > prev && t <= (r.closedAt || Infinity)) return r; prev = Math.max(prev, r.closedAt || 0); }
+  return d.rounds[d.rounds.length - 1];
+}
+function openStopAdd(k) {
+  const d = S.days[k]; if (!d || !d.rounds.length) return toast('이 날 회차가 없어요', 'err');
+  const groups = [{ name: '아직 안 넣은 주소', list: d.pool || [] }].concat(d.rounds.map(r => ({ name: r.no + '회차에서 아직 안 한 주소', list: r.addresses.filter(a => !a.done) }))).filter(g => g.list.length);
+  const line = a => esc(a.addr) + (a.detail ? ' <b>' + esc(a.detail) + '</b>' : '');
+  sheet(`<h3>정차 직접 추가 · ${k}</h3>
+    <label class="f" for="saT" style="margin-top:0">배달한 시각 <span class="muted" style="font-weight:500">(배달 사진에 찍힌 시간)</span></label>
+    <input id="saT" type="time" style="font-size:20px">
+    <p class="ferr" id="saTErr" hidden>시각을 넣어 주세요</p>
+    <label class="f">그 자리에 머문 시간</label>
+    <div class="chips" id="saDur">${[3, 5, 10, 20, 30].map(m => `<button class="mini${m === 5 ? ' on' : ''}" data-m="${m}" aria-pressed="${m === 5}">${m}분</button>`).join('')}</div>
+    <label class="f" for="saPark">주차한 곳 <span class="muted" style="font-weight:500">(안 적어도 돼요)</span></label>
+    <input id="saPark" placeholder="지하2층 B구역 / 정문 앞">
+    <label class="f">넣을 주소 고르기</label>
+    ${groups.length ? groups.map(g => `<div class="muted" style="margin:10px 0 2px;font-weight:700">${g.name} ${g.list.length}건</div>` + g.list.map(a => `<label class="pick"><input type="checkbox" value="${a.id}"><span class="grow">${line(a)}${a.status === 'fail' ? ' <span class="pill">위치 못 찾음</span>' : ''}</span></label>`).join('')).join('')
+      : '<p class="muted">넣을 주소가 없어요. 먼저 배달 후 캡처를 올려 주세요.</p>'}
+    <p class="ferr" id="saAErr" hidden>넣을 주소를 하나 이상 골라 주세요</p>
+    <button class="btn pri full" id="saGo" style="margin-top:14px">${IC.plus}정차 추가</button>
+    <button class="btn full" id="saNo" style="margin-top:8px">닫기</button>`);
+  let dur = 5;
+  document.querySelectorAll('#saDur [data-m]').forEach(b => b.onclick = () => { dur = +b.dataset.m; document.querySelectorAll('#saDur [data-m]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); });
+  $('saT').oninput = () => { $('saTErr').hidden = true; };
+  document.querySelectorAll('.pick input').forEach(c => c.onchange = () => { $('saAErr').hidden = true; });
+  $('saNo').onclick = closeSheet;
+  $('saGo').onclick = async () => {
+    const tm = $('saT').value, ids = [...document.querySelectorAll('.pick input:checked')].map(c => c.value);
+    if (!tm) { $('saTErr').hidden = false; $('saT').focus(); return; }
+    if (!ids.length) { $('saAErr').hidden = false; return; }
+    const t = new Date(k + 'T' + tm).getTime(), half = dur * 30000;
+    const all = groups.flatMap(g => g.list), picks = ids.map(id => all.find(a => a.id === id)).filter(Boolean);
+    /* 그 시각에 이미 있는 정차 */
+    let r = roundAt(d, t), s = null;
+    for (const rr of d.rounds) { const x = rr.stops.find(q => q.arriveAt - 120000 <= t && (q.departAt || q.arriveAt) + 120000 >= t); if (x) { if (confirm(`그 시각에 이미 정차 ${rr.no}-${x.no} (${hm(x.arriveAt)}~${hm(x.departAt) || '…'})가 있어요.\n거기에 붙일까요?\n([취소]를 누르면 새 정차로 만들어요)`)) { r = rr; s = x; } break; } }
+    let pos = null;
+    if (!s) {
+      const pts = ((await IDB.get('trk:' + k).catch(() => null)) || []).concat(trkBuf);
+      const near = pts.reduce((m, p) => Math.abs(p[0] - t) < 300000 && (!m || Math.abs(p[0] - t) < Math.abs(m[0] - t)) ? p : m, null);
+      const fa = picks.find(a => a.lat != null);
+      pos = near ? { lat: near[1], lng: near[2] } : fa ? { lat: fa.lat, lng: fa.lng } : { lat: null, lng: null };
+    }
+    snap();
+    if (!s) { s = { id: uid(), no: 0, arriveAt: t - half, lat: pos.lat, lng: pos.lng, acc: null, walkAt: t - half, departAt: t + half, auto: false, manual: true, memo: '', park: $('saPark').value.trim() }; r.stops.push(s); }
+    else if ($('saPark').value.trim() && !s.park) s.park = $('saPark').value.trim();
+    picks.forEach(a => {
+      d.pool = (d.pool || []).filter(x => x !== a);
+      d.rounds.forEach(rr => { if (rr !== r) rr.addresses = rr.addresses.filter(x => x !== a); });
+      if (!r.addresses.includes(a)) r.addresses.push(a);
+      Object.assign(a, { done: true, doneAt: t, stopId: s.id, check: null });
+    });
+    r.stops.sort((x, y) => x.arriveAt - y.arriveAt).forEach((x, i) => x.no = i + 1);
+    if (!r.start && r.stops.length) r.start = hm(r.stops[0].arriveAt);
+    save(); closeSheet(); render(); buzz(50);
+    toast(`정차 ${r.no}-${s.no}에 주소 ${picks.length}건을 넣었어요`, '', undo);
   };
 }
 /* 주소 하나를 같은 날 다른 정차로 / 안 한 걸로 */
