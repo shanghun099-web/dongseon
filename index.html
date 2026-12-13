@@ -679,6 +679,7 @@ function renderDrive(r) {
         <button class="btn" id="bPaste">글자 붙여넣기</button>
       </div>
       <button class="btn full" id="bRev" style="margin-top:8px">${reviewOpen ? '목록 접기' : '주소 목록 보기 / 고치기'}</button>
+      ${APP && rem.length ? `<button class="btn full" id="bGps" style="margin-top:8px">${IC.flag}GPS로 정차 찾기 (배달 후 주소 짝짓기)</button>` : ''}
       ${reviewOpen ? reviewList(r) : ''}
     </div>
     <div class="card">
@@ -690,6 +691,7 @@ function renderDrive(r) {
   $('bRev').onclick = () => { reviewOpen = !reviewOpen; render(); };
   $('bClose').onclick = openCloseRound;
   $('bRestart').onclick = () => openRestart(r);
+  if ($('bGps')) $('bGps').onclick = () => openGpsMatch(r);
   bindReview(r);
   if (!r.stops.length && !r.leftAt) {
     $('dock').innerHTML = `<button class="big blue" id="bLeave">${IC.car}<span>출발<small>${r.depot ? esc(r.depot.name) + '에서 ' : ''}떠날 때 누르기</small></span></button>
@@ -1549,6 +1551,109 @@ function openCloseRound() {
   };
 }
 
+/* ═════════ GPS 로 정차 찾기 + 배달 후 주소와 짝짓기 ═════════
+   배송 중 아무 버튼을 안 눌러도, 하루 GPS 길에서 '차가 멈춘 때'를 찾고
+   배달 후 캡처로 넣은 주소를 가장 가까운 멈춘 곳에 붙인다.
+   - 시속 14km(초속 4m) 넘게 움직이면 운전, 아니면 멈춤·걷기
+   - 1분 30초 넘게 운전하지 않은 구간 = 정차 후보 (시작점 = 차 세운 곳)
+   - 주소에서 150m 안에 지나간 정차 후보 중 가장 가까운 곳에 붙인다 */
+const GPS_DRIVE = 4, GPS_MIN_STOP = 90000, GPS_NEAR = 150;
+async function gpsStops(r) {
+  trkFlush();
+  const k = Object.keys(S.days).find(d => S.days[d].rounds.includes(r)); if (!k) return [];
+  const rs = S.days[k].rounds, i = rs.indexOf(r);
+  /* 앞 회차가 끝난 뒤 ~ 이 회차 마감까지 (회차를 늦게 시작해도 그날 길을 다 본다) */
+  const prevEnd = rs.slice(0, i).reduce((m, x) => Math.max(m, x.closedAt || 0), 0);
+  const t0 = prevEnd, t1 = r.closedAt || Date.now();
+  const pts = ((await IDB.get('trk:' + k).catch(() => null)) || []).concat(trkBuf).filter(p => p[0] > t0 && p[0] <= t1).sort((a, b) => a[0] - b[0]);
+  const P = q => ({ lat: q[1], lng: q[2] });
+  let runs = [], cur = null;
+  for (let j = 0; j < pts.length; j++) {
+    const a = pts[j], b = pts[j + 1];
+    if (!cur) cur = [a];
+    if (!b) break;
+    const dt = (b[0] - a[0]) / 1000, v = dt > 0 ? dist(P(a), P(b)) / dt : 99;
+    if (v < GPS_DRIVE) cur.push(b);
+    else { runs.push(cur); cur = null; }
+  }
+  if (cur) runs.push(cur);
+  /* 차를 조금 옮겨 다시 세운 건 하나로 */
+  const merged = [];
+  runs.filter(x => x[x.length - 1][0] - x[0][0] >= 30000).forEach(x => {   /* 지나가며 찍힌 점 하나짜리는 빼고 */
+    const y = merged[merged.length - 1];
+    if (y && x[0][0] - y[y.length - 1][0] < 90000 && dist(P(y[0]), P(x[0])) < 60) y.push(...x);
+    else merged.push(x.slice());
+  });
+  return merged.filter(x => x[x.length - 1][0] - x[0][0] >= GPS_MIN_STOP).map(x => {
+    const s0 = x[0], walk = x.find(q => dist(P(s0), P(q)) > 25);
+    return { from: s0[0], to: x[x.length - 1][0], lat: s0[1], lng: s0[2], walkAt: walk ? walk[0] : null, pts: x };
+  });
+}
+async function gpsPlan(r) {
+  const cands = await gpsStops(r);
+  const todo = r.addresses.filter(a => !a.done);
+  const noPos = todo.filter(a => a.status !== 'ok' || a.lat == null);
+  const far = [], hits = new Map();
+  todo.filter(a => a.status === 'ok' && a.lat != null).forEach(a => {
+    let best = null;
+    cands.forEach(c => {
+      let dm = 1e9, tm = c.from;
+      c.pts.forEach(q => { const d = dist(a, { lat: q[1], lng: q[2] }); if (d < dm) { dm = d; tm = q[0]; } });
+      if (dm > GPS_NEAR) return;
+      if (!best || dm < best.d - 20 || (Math.abs(dm - best.d) <= 20 && c.to - c.from > best.c.to - best.c.from)) best = { c, d: dm, t: tm };
+    });
+    if (!best) { far.push(a); return; }
+    if (!hits.has(best.c)) hits.set(best.c, []);
+    hits.get(best.c).push({ a, t: best.t });
+  });
+  /* 버튼으로 기록해 둔 정차와 시간이 겹치면 그 정차에 붙인다 */
+  const plan = [...hits.entries()].sort((x, y) => x[0].from - y[0].from).map(([c, list]) => {
+    const old = r.stops.find(s => s.arriveAt - 30000 <= c.to && (s.departAt || s.arriveAt) + 30000 >= c.from);
+    return { c, list, old };
+  });
+  return { cands, plan, noPos, far, todo };
+}
+function gpsApply(r, res) {
+  snap();
+  let added = 0, n = 0;
+  res.plan.forEach(({ c, list, old }) => {
+    let s = old;
+    if (!s) {
+      s = { id: uid(), no: 0, arriveAt: c.from, lat: c.lat, lng: c.lng, acc: null, walkAt: c.walkAt || c.from, departAt: c.to, auto: false, gps: true, memo: '' };
+      r.stops.push(s); added++;
+    }
+    list.forEach(({ a, t }) => { a.done = true; a.doneAt = t; a.stopId = s.id; n++; });
+  });
+  r.stops.sort((a, b) => a.arriveAt - b.arriveAt).forEach((s, i) => s.no = i + 1);
+  if (!r.start && r.stops.length) r.start = hm(r.stops[0].arriveAt);
+  save(); closeSheet(); render(); buzz(60);
+  toast(`정차 ${added}곳을 찾아 주소 ${n}건을 붙였어요`, '', undo);
+}
+async function openGpsMatch(r) {
+  if (!r) return;
+  if (r === curRound() && curStop(r)) { toast('지금 정차 중이에요 — [차 출발] 뒤에 해 주세요', 'err'); return; }
+  const waits = r.addresses.filter(a => a.status === 'wait').length;
+  sheet(`<h3>GPS로 정차 찾기</h3><p class="muted">GPS 길을 살펴보는 중…</p>`);
+  const res = await gpsPlan(r);
+  const nHit = res.plan.reduce((m, x) => m + x.list.length, 0), nNew = res.plan.filter(x => !x.old).length;
+  const line = a => esc(a.addr) + (a.detail ? ' ' + esc(a.detail) : '');
+  const why = !res.cands.length ? 'GPS 길에서 멈춘 곳을 못 찾았어요. 이 회차 동안 동선기록 앱(APK)이 켜져 있었는지, 실제 간 길 기록이 있는지 봐 주세요.'
+    : !res.todo.length ? '짝지을 주소가 없어요. 배달 후 캡처를 먼저 올려 주세요.' : '';
+  sheet(`<h3>GPS로 정차 찾기</h3>
+    <div class="metric"><div><b>${res.cands.length}</b><span>멈춘 곳</span></div><div><b>${nHit}</b><span>짝지은 주소</span></div><div><b>${res.far.length + res.noPos.length}</b><span>못 맞춘 주소</span></div></div>
+    ${waits ? `<div class="note" style="margin-top:12px">아직 위치를 찾는 주소가 ${waits}건 있어요. 잠시 뒤 다시 누르면 더 맞출 수 있어요.</div>` : ''}
+    ${why ? `<div class="note" style="margin-top:12px">${why}</div>` : ''}
+    ${res.plan.length ? `<div style="margin-top:12px">${res.plan.map(({ c, list, old }) => `<div class="li"><div class="grow">
+        <div class="a">${hm(c.from)}~${hm(c.to)} · ${list.length}건 ${old ? '<span class="pill">정차 ' + old.no + '에 붙임</span>' : '<span class="pill">새 정차</span>'}</div>
+        <div class="s">${list.slice(0, 3).map(x => line(x.a)).join(' · ')}${list.length > 3 ? ' 외 ' + (list.length - 3) + '건' : ''}</div></div></div>`).join('')}</div>` : ''}
+    ${res.far.length ? `<p class="help">멈춘 곳 150m 안에 없는 주소 ${res.far.length}건: ${res.far.slice(0, 4).map(line).join(' · ')}${res.far.length > 4 ? ' …' : ''} — 위치가 맞는지 목록에서 확인해 주세요.</p>` : ''}
+    ${res.noPos.length ? `<p class="help">위치를 못 찾은 주소 ${res.noPos.length}건은 짝짓지 못했어요.</p>` : ''}
+    ${res.plan.length ? `<button class="btn pri full" id="gmGo" style="margin-top:12px">이대로 넣기 (정차 ${nNew}곳 새로)</button>` : ''}
+    <button class="btn full" id="gmNo" style="margin-top:8px">닫기</button>`);
+  if ($('gmGo')) $('gmGo').onclick = () => gpsApply(r, res);
+  $('gmNo').onclick = closeSheet;
+}
+
 /* ═════════ 지도 보기 ═════════ */
 function openMapView() {
   const r = curRound();
@@ -1958,12 +2063,13 @@ function renderRec() {
     ${dayReport(d)}
     <div class="card" style="margin-top:12px"><h2>정차 ${stops.length}번</h2>
       ${stops.map(({ r, s }) => { const n = r.addresses.filter(a => a.stopId === s.id).length; return `<div class="li"><div class="grow">
-        <div class="a">${r.no}-${s.no} · ${hm(s.arriveAt)}~${hm(s.departAt) || '…'} · ${n}건 ${s.auto ? '<span class="pill">자동 마감</span>' : ''}</div>
+        <div class="a">${r.no}-${s.no} · ${hm(s.arriveAt)}~${hm(s.departAt) || '…'} · ${n}건 ${s.auto ? '<span class="pill">자동 마감</span>' : ''}${s.gps ? ' <span class="pill">GPS</span>' : ''}</div>
         <div class="s">짐 ${mins(s.arriveAt, s.walkAt) ?? '-'}분 · 도보 ${mins(s.walkAt, s.departAt) ?? '-'}분${s.memo ? ' · ' + esc(s.memo) : ''}</div></div>
         <button class="mini" data-se="${r.id}|${s.id}">고치기</button></div>`; }).join('') || '<p class="muted">정차 기록이 없어요.</p>'}
     </div>
     <div class="card"><h2>회차 기록</h2>${d.rounds.map(r => `<div class="li"><div class="grow"><div class="a">${r.no}회차 · ${esc(r.start || '')}~${esc(r.end || '')}${r === curRound() ? ' <span class="pill">하는 중</span>' : ''}</div>
       <div class="s">주소 ${r.addresses.length}건 · 배송 ${r.addresses.filter(a => a.done).length}건 · 정차 ${r.stops.length}번</div></div>
+      ${r.addresses.some(a => !a.done) ? `<button class="mini" data-gm="${r.id}">GPS 짝짓기</button>` : ''}
       <button class="mini" data-rd="${r.id}" style="color:var(--red)">지우기</button></div>`).join('')}
       <p class="help">잘못 시작한 회차·시험 기록을 지울 때 써요. 지운 직후에는 알림에서 되돌릴 수 있어요.</p></div>`;
   $('mBack').onclick = () => { view = 'main'; render(); };
@@ -1971,6 +2077,7 @@ function renderRec() {
   $('gpxBtn').onclick = () => $('gpxIn').click();
   $('gpxIn').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return; const ds = await importGpx(fs); if (ds.length) { if (ds.includes(recDay) || !S.days[ds[0]]) render(); else { recDay = ds[0]; render(); } } };
   document.querySelectorAll('[data-se]').forEach(b => b.onclick = () => { const [rid, sid] = b.dataset.se.split('|'); const r = d.rounds.find(x => x.id === rid); openStopEdit(r, r && r.stops.find(x => x.id === sid)); });
+  document.querySelectorAll('[data-gm]').forEach(b => b.onclick = () => openGpsMatch(d.rounds.find(x => x.id === b.dataset.gm)));
   document.querySelectorAll('[data-rd]').forEach(b => b.onclick = () => {
     const r = d.rounds.find(x => x.id === b.dataset.rd); if (!r) return;
     if (!confirm(`${recDay} ${r.no}회차 기록(주소 ${r.addresses.length}건·정차 ${r.stops.length}번)을 지울까요?`)) return;
