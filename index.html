@@ -565,7 +565,7 @@ async function routeLines(r, map, keep, alive = () => true) {
     const q = walkSeq(r, s);
     for (let i = 0; i + 1 < q.length; i++) {
       const w = await walkPath(q[i], q[i + 1]); if (!alive()) return;
-      keep(new naver.maps.Polyline({ map, path: w.c.map(([y, x]) => LL(y, x)), strokeWeight: 3, strokeColor: '#7C3AED', strokeOpacity: .85, strokeStyle: 'dot' }));
+      keep(new naver.maps.Polyline({ map, path: w.c.map(([y, x]) => LL(y, x)), strokeWeight: 5, strokeColor: '#7C3AED', strokeOpacity: .9, strokeStyle: 'shortdash', strokeLineCap: 'round' }));
     }
   }
 }
