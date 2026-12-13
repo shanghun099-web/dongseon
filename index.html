@@ -1664,7 +1664,9 @@ async function gpsStops(r) {
     if (y && x[0][0] - y[y.length - 1][0] < 90000 && dist(P(y[0]), P(x[0])) < 60) y.push(...x);
     else merged.push(x.slice());
   });
-  return merged.filter(x => x[x.length - 1][0] - x[0][0] >= GPS_MIN_STOP).map(x => {
+  /* 정차 = 차가 안 달린 시간(걷는 시간 포함). 90초 넘게, 또는 45초라도 차에서 25m 넘게 걸어갔다 온 것 (빠른 배달). 신호 대기는 걸어가지 않아서 빠진다 */
+  const walked = x => x.some(q => dist(P(x[0]), P(q)) > 25);
+  return merged.filter(x => { const d = x[x.length - 1][0] - x[0][0]; return d >= GPS_MIN_STOP || (d >= 45000 && walked(x)); }).map(x => {
     const s0 = x[0]; let walk = x.find(q => dist(P(s0), P(q)) > 25);
     /* 지하·건물 안으로 끊겼다가 멀리서 다시 잡힌 경우: 짐 내린 시간과 걸은 시간을 나눌 수 없어 도착하자마자 걸은 걸로 친다 */
     if (walk) { const i = x.indexOf(walk); if (i > 0 && walk[0] - x[i - 1][0] >= 180000) walk = null; }
