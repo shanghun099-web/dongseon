@@ -550,6 +550,9 @@ function renderHome() {
   const oldApp = !APP && /Android/i.test(navigator.userAgent);
   $('main').innerHTML = `
     ${oldApp ? `<div class="note err" style="margin-bottom:12px"><b>예전 앱이에요.</b> 앞으로는 <b>"동선기록 GPS"</b> 앱(초록 GPS 표시 아이콘)을 써 주세요. 이 앱은 배송앱을 쓰는 동안 길을 기록하지 못해요.</div>` : ''}
+    ${done.length && done.every(r => r.closedAt) ? `<div class="card" style="border:2px solid var(--blue)"><h2>배달 다 끝났나요?</h2>
+      <p class="muted" style="margin:0">오늘 배달한 목록 캡처를 올리면 GPS로 회차별 정차를 찾아 짝지어요.${(day.pool || []).length ? ' (아직 안 넣은 주소 ' + day.pool.length + '건)' : ''}</p>
+      <button class="btn pri full" id="hmPool" style="margin-top:10px">${IC.up}배달 후 캡처 올리고 짝짓기</button></div>` : ''}
     <div class="card">
       <h2>오늘 회차</h2>
       <div class="rounds">${nos.map(n => { const tt = done.find(r => r.no === n) || {}; const fin = doneNo.has(n);
@@ -585,6 +588,7 @@ ${carry ? `<div class="note">앞 회차에서 넘긴 주소 ${carry}건이 같�
   const keepTime = () => {};   /* 회차 시간은 [출발]·[회차 마감] 으로 저절로 적는다 */
   $('dock').innerHTML = `<button class="big blue" id="goCap">${IC.up}<span>캡처 올리고 시작<small>${homeSel}회차 · 사진첩이 열려요</small></span></button>
     <div class="dock2"><button class="btn" id="goPaste">글자 붙여넣고 시작</button><button class="btn" id="goPlain">주소 없이 시작</button></div>`;
+  if ($('hmPool')) $('hmPool').onclick = () => { recDay = dayKey(); view = 'rec'; render(); };
   $('goCap').onclick = () => { keepTime(); if (!aiKeyOk()) return; pendingStart = homeSel; $('fileIn').click(); };
   $('goPaste').onclick = () => { keepTime(); startRound(homeSel); openPaste(); };
   $('goPlain').onclick = () => { keepTime(); startRound(homeSel); };
@@ -1061,12 +1065,14 @@ function openPaste() {
 $('fileIn').onchange = async e => {
   const files = [...e.target.files]; e.target.value = '';
   const ps = pendingStart; pendingStart = null;
+  const pd = capPool; capPool = null;
   if (!files.length) return;
   if (!aiKeyOk()) return;
+  if (pd) return readCaptures(files, pd);
   if (!curRound() && ps) startRound(ps);
   readCaptures(files);
 };
-async function readCaptures(files) {
+async function readCaptures(files, poolDay) {
   sheet(`<h3>캡처 읽는 중</h3><p id="capMsg" class="muted">사진 ${files.length}장 준비 중…</p>
     <p class="help">받는 분 이름·전화번호는 버리고 주소만 가져와요. 가능하면 캡처할 때 가려 주세요.</p>`);
   try {
@@ -1089,7 +1095,7 @@ async function readCaptures(files) {
       }
     }
     closeSheet();
-    const n = addAddresses(out, 'capture');
+    const n = poolDay ? addToPool(poolDay, out) : addAddresses(out, 'capture');
     toast(`주소 ${out.length}개를 읽었어요 · 새로 넣은 것 ${n}건`);
     if (switched) setTimeout(() => toast(switched), 3200);
   } catch (err) {
@@ -1136,6 +1142,13 @@ async function takeIncoming(blobs, texts) {
     if (ds.length && !files.length && !texts.length) { recDay = S.days[ds[ds.length - 1]] ? ds[ds.length - 1] : recDay; view = 'rec'; render(); return; }
   }
   if (!files.length && !texts.length) return;
+  const today = S.days[dayKey()];
+  if (!curRound() && today && today.rounds.length && confirm('오늘 배달 후 짝짓기에 넣을까요?\n([취소]를 누르면 새 회차를 시작해요)')) {
+    const k = dayKey(); recDay = k; view = 'rec'; render();
+    if (texts.length) { const n = addToPool(k, texts.join('\n').split(/\n+/).map(l => l.trim()).filter(Boolean)); toast('주소 ' + n + '건을 넣었어요'); }
+    if (files.length && aiKeyOk()) readCaptures(files, k);
+    return;
+  }
   if (!curRound()) {
     const day = S.days[dayKey()], doneNo = new Set((day ? day.rounds : []).map(r => r.no));
     let n = 1; while (doneNo.has(n)) n++;
@@ -1592,9 +1605,8 @@ async function gpsStops(r) {
     return { from: s0[0], to: x[x.length - 1][0], lat: s0[1], lng: s0[2], walkAt: walk ? walk[0] : null, pts: x };
   });
 }
-async function gpsPlan(r) {
-  const cands = await gpsStops(r);
-  const todo = r.addresses.filter(a => !a.done);
+/* 주소마다 150m 안에 지나간 멈춘 곳 중 가장 가까운 곳 (비슷하면 오래 머문 곳) */
+function gpsMatch(cands, todo, stopsOf) {
   const noPos = todo.filter(a => a.status !== 'ok' || a.lat == null);
   const far = [], hits = new Map();
   todo.filter(a => a.status === 'ok' && a.lat != null).forEach(a => {
@@ -1611,10 +1623,13 @@ async function gpsPlan(r) {
   });
   /* 버튼으로 기록해 둔 정차와 시간이 겹치면 그 정차에 붙인다 */
   const plan = [...hits.entries()].sort((x, y) => x[0].from - y[0].from).map(([c, list]) => {
-    const old = r.stops.find(s => s.arriveAt - 30000 <= c.to && (s.departAt || s.arriveAt) + 30000 >= c.from);
+    const old = stopsOf(c).find(s => s.arriveAt - 30000 <= c.to && (s.departAt || s.arriveAt) + 30000 >= c.from);
     return { c, list, old };
   });
   return { cands, plan, noPos, far, todo };
+}
+async function gpsPlan(r) {
+  return gpsMatch(await gpsStops(r), r.addresses.filter(a => !a.done), () => r.stops);
 }
 function gpsApply(r, res) {
   snap();
@@ -1632,6 +1647,84 @@ function gpsApply(r, res) {
   save(); closeSheet(); render(); buzz(60);
   toast(`정차 ${added}곳을 찾아 주소 ${n}건을 붙였어요`, '', undo);
 }
+/* ── 마감 뒤 집에서: 하루치 배달 목록 캡처를 '하루 주소 모음(pool)'에 넣고, GPS 로 회차별 정차에 나눠 넣는다 ── */
+let capPool = null;   /* 캡처를 고르면 이 날 주소 모음으로 */
+const poolOf = k => { const d = S.days[k]; if (!d) return null; d.pool = d.pool || []; return { addresses: d.pool }; };
+function addToPool(k, list) {
+  const P = poolOf(k); if (!P) return 0;
+  const d = S.days[k];
+  const have = new Set(d.rounds.flatMap(r => r.addresses.filter(a => a.done)).concat(d.pool).map(a => key(a.addr) + '|' + key(a.detail)));
+  let n = 0;
+  list.flatMap(expandUnits).forEach(x => {
+    const addr = (x.addr || x).toString().trim(), detail = (x.detail || '').toString().trim();
+    if (addr.length < 3) return;
+    const kk = key(addr) + '|' + key(detail); if (have.has(kk)) return;
+    have.add(kk); d.pool.push(newAddr(addr, detail, 'after')); n++;
+  });
+  save(); render(); geocodeAll(P);
+  return n;
+}
+async function dayPlan(k) {
+  const d = S.days[k], cands = [];
+  for (const r of d.rounds) (await gpsStops(r)).forEach(c => { c.r = r; cands.push(c); });
+  return gpsMatch(cands, (d.pool || []).slice(), c => c.r.stops);
+}
+function dayApply(k, res) {
+  snap();
+  const d = S.days[k], touched = new Set();
+  let added = 0, n = 0;
+  res.plan.forEach(({ c, list, old }) => {
+    const r = c.r; let s = old; touched.add(r);
+    if (!s) { s = { id: uid(), no: 0, arriveAt: c.from, lat: c.lat, lng: c.lng, acc: null, walkAt: c.walkAt || c.from, departAt: c.to, auto: false, gps: true, memo: '' }; r.stops.push(s); added++; }
+    list.forEach(({ a, t }) => {
+      d.pool = d.pool.filter(x => x !== a);
+      r.addresses.push(Object.assign(a, { done: true, doneAt: t, stopId: s.id }));
+      n++;
+    });
+  });
+  touched.forEach(r => { r.stops.sort((a, b) => a.arriveAt - b.arriveAt).forEach((s, i) => s.no = i + 1); if (!r.start && r.stops.length) r.start = hm(r.stops[0].arriveAt); });
+  save(); closeSheet(); render(); buzz(60);
+  toast(`정차 ${added}곳을 찾아 주소 ${n}건을 회차별로 넣었어요`, '', undo);
+}
+async function openDayMatch(k) {
+  sheet(`<h3>GPS로 짝짓기</h3><p class="muted">GPS 길을 살펴보는 중…</p>`);
+  const d = S.days[k], res = await dayPlan(k);
+  const waits = (d.pool || []).filter(a => a.status === 'wait').length;
+  const nHit = res.plan.reduce((m, x) => m + x.list.length, 0), nNew = res.plan.filter(x => !x.old).length;
+  const line = a => esc(a.addr) + (a.detail ? ' ' + esc(a.detail) : '');
+  const why = !res.cands.length ? '이 날 GPS 길에서 멈춘 곳을 못 찾았어요. 회차가 열려 있는 동안 "동선기록 GPS" 앱이 길을 기록했는지 봐 주세요.' : '';
+  sheet(`<h3>GPS로 짝짓기 · ${k}</h3>
+    <div class="metric"><div><b>${res.cands.length}</b><span>멈춘 곳</span></div><div><b>${nHit}</b><span>짝지은 주소</span></div><div><b>${res.far.length + res.noPos.length}</b><span>못 맞춘 주소</span></div></div>
+    ${waits ? `<div class="note" style="margin-top:12px">아직 위치를 찾는 주소가 ${waits}건 있어요. 잠시 뒤 다시 누르면 더 맞출 수 있어요.</div>` : ''}
+    ${why ? `<div class="note" style="margin-top:12px">${why}</div>` : ''}
+    ${d.rounds.map(r => { const ps = res.plan.filter(x => x.c.r === r); if (!ps.length) return ''; return `<h3 style="margin:14px 0 4px;font-size:16px">${r.no}회차 · 정차 ${ps.length}곳</h3>` + ps.map(({ c, list, old }) => `<div class="li"><div class="grow">
+        <div class="a">${hm(c.from)}~${hm(c.to)} · ${list.length}건 ${old ? '<span class="pill">정차 ' + old.no + '에 붙임</span>' : '<span class="pill">새 정차</span>'}</div>
+        <div class="s">${list.slice(0, 3).map(x => line(x.a)).join(' · ')}${list.length > 3 ? ' 외 ' + (list.length - 3) + '건' : ''}</div></div></div>`).join(''); }).join('')}
+    ${res.far.length ? `<p class="help">멈춘 곳 150m 안에 없는 주소 ${res.far.length}건: ${res.far.slice(0, 4).map(line).join(' · ')}${res.far.length > 4 ? ' …' : ''}</p>` : ''}
+    ${res.noPos.length ? `<p class="help">위치를 못 찾은 주소 ${res.noPos.length}건은 짝짓지 못했어요.</p>` : ''}
+    ${res.plan.length ? `<button class="btn pri full" id="dmGo" style="margin-top:12px">이대로 넣기 (정차 ${nNew}곳 새로)</button>` : ''}
+    <button class="btn full" id="dmNo" style="margin-top:8px">닫기</button>`);
+  if ($('dmGo')) $('dmGo').onclick = () => dayApply(k, res);
+  $('dmNo').onclick = closeSheet;
+}
+function poolCard(k) {
+  const d = S.days[k], pool = d.pool || [];
+  const w = pool.filter(a => a.status === 'wait').length, f = pool.filter(a => a.status === 'fail').length, ok = pool.length - w - f;
+  if (w && !geoBusy) setTimeout(() => geocodeAll(poolOf(k)), 300);
+  return `<div class="card" style="margin-top:12px;border:2px solid var(--blue)"><h2>배달 후 캡처로 짝짓기</h2>
+    <p class="muted" style="margin:0">회차를 다 마감한 뒤, 이 날 배달한 목록 캡처를 올리면 GPS로 회차별 정차를 찾아 주소를 나눠 넣어요.</p>
+    ${pool.length ? `<div class="note" style="margin-top:10px">아직 안 넣은 주소 ${pool.length}건 · 위치 찾음 ${ok}${w ? ' · 찾는 중 ' + w : ''}${f ? ' · 못 찾음 ' + f : ''}</div>` : ''}
+    <div class="btns"><button class="btn pri" id="plCap">${IC.up}캡처 올리기</button>
+      <button class="btn" id="plGo" ${ok ? '' : 'disabled'}>GPS로 짝짓기</button></div>
+    ${pool.length ? `<button class="btn full" id="plClr" style="margin-top:8px">남은 주소 ${pool.length}건 비우기</button>` : ''}
+    <p class="help">받는 분 이름·전화번호는 가리고 찍어요. 같은 주소를 두 번 올려도 한 번만 들어가요.</p></div>`;
+}
+function bindPool(k) {
+  $('plCap').onclick = () => { if (!aiKeyOk()) return; capPool = k; $('fileIn').click(); };
+  $('plGo').onclick = () => openDayMatch(k);
+  if ($('plClr')) $('plClr').onclick = () => { if (!confirm('아직 안 넣은 주소를 비울까요?')) return; snap(); S.days[k].pool = []; save(); render(); toast('비웠어요', '', undo); };
+}
+
 async function openGpsMatch(r) {
   if (!r) return;
   if (r === curRound() && curStop(r)) { toast('지금 정차 중이에요 — [차 출발] 뒤에 해 주세요', 'err'); return; }
@@ -2063,6 +2156,7 @@ function renderRec() {
       <input type="file" id="gpxIn" accept=".gpx,application/gpx+xml,application/xml,text/xml" multiple hidden>
       <p class="help">동선기록이 화면에 떠 있는 동안은 저절로 저장돼요. 배송앱을 볼 때·화면이 꺼졌을 때의 길은 GPS 기록 앱 파일로 채워요.</p>
       <a class="btn full" href="./guide.html" style="margin-top:8px;text-decoration:none;color:var(--text)">GPS Logger 사용법 보기</a></div>
+    ${poolCard(recDay)}
     ${dayReport(d)}
     <div class="card" style="margin-top:12px"><h2>정차 ${stops.length}번</h2>
       ${stops.map(({ r, s }) => { const n = r.addresses.filter(a => a.stopId === s.id).length; return `<div class="li"><div class="grow">
@@ -2076,6 +2170,7 @@ function renderRec() {
       <button class="mini" data-rd="${r.id}" style="color:var(--red)">지우기</button></div>`).join('')}
       <p class="help">잘못 시작한 회차·시험 기록을 지울 때 써요. 지운 직후에는 알림에서 되돌릴 수 있어요.</p></div>`;
   $('mBack').onclick = () => { view = 'main'; render(); };
+  bindPool(recDay);
   IDB.get('trk:' + recDay).then(t => { if ($('trkInfo')) $('trkInfo').textContent = t && t.length ? `이 날 길 점 ${t.length}개 · ${hm(t[0][0])}~${hm(t[t.length - 1][0])}` : '이 날 저장된 실제 길이 없어요.'; }).catch(() => {});
   $('gpxBtn').onclick = () => $('gpxIn').click();
   $('gpxIn').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return; const ds = await importGpx(fs); if (ds.length) { if (ds.includes(recDay) || !S.days[ds[0]]) render(); else { recDay = ds[0]; render(); } } };
