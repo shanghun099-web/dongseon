@@ -204,7 +204,8 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 .pin.rd svg path{fill:#fff;stroke:var(--pc,#3DD68C);stroke-width:3}
 .pin.rd b{color:var(--pc,#0B2418)}
 .pin.done.rd .cnt{background:var(--pc,#3DD68C);color:#fff;border-color:#fff}
-.spin.pk{min-width:34px;height:30px;font-size:14px;font-weight:800;border-radius:8px;border-width:2.5px}
+/* 주차 = 출발처럼 검정 네모, 테두리만 회차 색 (사용자 12-15: 검정이 선·핀과 잘 갈린다) + 바깥 흰 테로 지도에서 떠 보이게 */
+.spin.pk{min-width:34px;height:30px;font-size:14px;font-weight:800;border-radius:8px;border:3px solid var(--pc,#fff);background:var(--dark);box-shadow:0 0 0 1.5px #fff,0 1px 3px rgba(0,0,0,.35)}
 /* 묶음 핀 오른쪽 위 작은 숫자 = 그 자리에 남은 건수 */
 .pin .cnt{position:absolute;top:-8px;right:-13px;min-width:20px;height:20px;padding:0 4px;border-radius:10px;background:#5CA8FF;color:#0B1E33;border:1.5px solid #fff;font-size:11.5px;font-weight:900;line-height:17px;text-align:center;font-variant-numeric:tabular-nums}
 .pin.done .cnt{background:#3DD68C;color:#0B2418}
@@ -678,14 +679,14 @@ function roundPins(r, m, push, onPt) {
     if (!left) mk._el.style.setProperty('--pc', rcol(r));
     push(mk); onPt(h);
   });
-  r.stops.forEach(s => { if (s.lat == null) return; const mk = nPin(m, s.lat, s.lng, 'stop', 'P' + s.no, 3); mk._el.classList.add('pk'); mk._el.style.background = rcol(r); push(mk); onPt(s); });
+  r.stops.forEach(s => { if (s.lat == null) return; const mk = nPin(m, s.lat, s.lng, 'stop', 'P' + s.no, 3); mk._el.classList.add('pk'); mk._el.style.setProperty('--pc', rcol(r)); push(mk); onPt(s); });
 }
 /* 지도 아래 설명: 지금 그린 회차만 색으로 */
 function legendHtml(rounds) {
   const sw = c => `<i style="display:inline-block;width:18px;height:5px;border-radius:3px;background:${c};vertical-align:middle;margin-right:4px"></i>`;
   return (rounds.length ? rounds.map(r => sw(rcol(r)) + r.no + '회차').join(' &nbsp;') + '<br>' : '') +
     '실선 = 실제 간 길 (차·걸음, 길에 맞춰 그림) ·긴 점선 = 도로로 추정 · 짧은 점선 = 걸은 길 추정 · <span style="color:#DC2626;font-weight:700">빨간 점선 = GPS 끊김</span><br>' +
-    '꽉 찬 네모 P3 = 3번째 주차 · 흰 핀 = 배달한 집 (누르면 몇 번째 주차인지) · 주황 핀 = 아직 남은 주소';
+    '검정 네모 P3 = 3번째 주차 (테두리 = 회차 색) ·흰 핀 = 배달한 집 (누르면 몇 번째 주차인지) · 주황 핀 = 아직 남은 주소';
 }
 
 function render() {
