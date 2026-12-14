@@ -451,12 +451,50 @@ const NP = name => {   /* APK 의 기능(플러그인) 부르기. 화면은 GitH
   } catch (e) { return null; }
 };
 const BG = NP('BackgroundGeolocation'), SHARE_IN = NP('ShareIn'), FSYS = NP('Filesystem'), SHARE = NP('Share'), TRK = NP('TrackStore');
+/* GPS 일지 (12-15 사용자 요청: 2회차 GPS 끊김 원인 가리기). 지도에는 안 쓰고 원인 볼 때만 쓴다.
+   'glog:날짜' = { m: { 분(ms): [받은 수, 너무 부정확해 버린 수, 약한 수, 가장 정확한 오차m] }, ev: [[시각, '기록 시작' 같은 글]] }
+   폰 안쪽 파일엔 폰이 준 위치가 하나도 안 빠지고 다 있어서, APK 는 그걸로 센다 (웹앱은 받은 자리에서 센다).
+   폰은 15m 넘게 움직여야 위치를 주므로, 차가 서 있을 때 0개인 건 정상 */
+let glQ = Promise.resolve();
+function glogAdd(locs, evs) {
+  const run = glQ.then(async () => {
+    const by = {};
+    const day = t => (by[dayKey(t)] = by[dayKey(t)] || { m: {}, ev: [] });
+    (locs || []).forEach(([t, acc]) => {
+      const m = day(t).m, k = Math.floor(t / 60000) * 60000, b = m[k] = m[k] || [0, 0, 0, 9999];
+      b[0]++; if (!(acc <= 150)) b[1]++; else if (acc > 60) b[2]++;
+      if (acc > 0) b[3] = Math.min(b[3], Math.round(acc));
+    });
+    (evs || []).forEach(e => day(e[0]).ev.push(e));
+    for (const k of Object.keys(by)) {
+      const o = (await IDB.get('glog:' + k)) || { m: {}, ev: [] };
+      for (const [mk, b] of Object.entries(by[k].m)) { const a = o.m[mk]; o.m[mk] = a ? [a[0] + b[0], a[1] + b[1], a[2] + b[2], Math.min(a[3], b[3])] : b; }
+      o.ev = o.ev.concat(by[k].ev).slice(-300);
+      await IDB.set('glog:' + k, o);
+    }
+  });
+  glQ = run.catch(() => {}); return run;
+}
+const glogEv = txt => glogAdd(null, [[Date.now(), txt]]).catch(() => {});
+/* 끊긴 구간 [a,b] 동안 일지가 뭐라고 하는지 한 줄로 */
+function glogSay(o, a, b) {
+  if (!o) return '';
+  let n = 0, drop = 0, wk = 0, best = 9999;
+  for (const [k, v] of Object.entries(o.m)) { const t = +k; if (t >= a - 59999 && t <= b) { n += v[0]; drop += v[1]; wk += v[2]; best = Math.min(best, v[3]); } }
+  const ev = o.ev.filter(e => e[0] >= a && e[0] <= b).map(e => hm(e[0]) + ' ' + e[1]);
+  const evs = ev.length ? '<br>· 그 사이 일: ' + esc(ev.slice(0, 6).join(', ')) + (ev.length > 6 ? ' 외 ' + (ev.length - 6) + '개' : '') : '';
+  if (!n) return '<br>· GPS 일지: 그 사이 폰이 준 위치 0개 → <b>신호가 아예 없었어요</b> (지하·실내) 또는 차가 계속 서 있었어요' + evs;
+  return `<br>· GPS 일지: 그 사이 폰이 준 위치 ${n}개 — 너무 부정확해 버림 ${drop}개 · 약한 신호 ${wk}개 · 가장 정확한 게 오차 ${best}m` +
+    (drop + wk >= n * .8 ? ' → <b>신호는 있었지만 부정확했어요</b> (고층·실내)' : '') + evs;
+}
 /* 폰 안쪽(자바)이 화면이 뒤에 있는 동안 받아 둔 길 점을 가져온다 (새 APK 부터) */
 async function trkNative() {
   if (!TRK || !TRK.take) return 0;
   try {
     const { text } = await TRK.take(); if (!text) return 0;
-    const pts = text.split('\n').map(l => l.split(',').map(Number)).filter(x => x.length >= 3 && x[0] > 0 && (!x[3] || x[3] <= 150)).map(x => [x[0], r5(x[1]), r5(x[2]), Math.round(x[3] || 0)]);
+    const raw = text.split('\n').map(l => l.split(',').map(Number)).filter(x => x.length >= 3 && x[0] > 0);
+    glogAdd(raw.map(x => [x[0], x[3] || 0])).catch(() => {});   /* 버리는 것까지 전부 일지에 */
+    const pts = raw.filter(x => !x[3] || x[3] <= 150).map(x => [x[0], r5(x[1]), r5(x[2]), Math.round(x[3] || 0)]);
     if (pts.length) await addTrack(pts);
     return pts.length;
   } catch (e) { return 0; }
@@ -467,6 +505,7 @@ async function trkNative() {
 let trkWatch = null, trkBuf = [], trkLast = null, trkTimer = null, trkLive = null, trkBusy = false;
 function trkFlush() { if (!trkBuf.length) return; const b = trkBuf; trkBuf = []; addTrack(b).catch(() => {}); }
 function trkPoint(lat, lng, acc, t) {
+  if (!APP) glogAdd([[t, acc]]).catch(() => {});   /* APK 는 폰 안쪽 파일로 센다 (겹치지 않게) */
   if (!(acc <= 150)) return;
   const p = [t, r5(lat), r5(lng), Math.round(acc)];
   if (trkLast && t - trkLast[0] < 60000 && !(weak(trkLast) && fine(p)) && dist({ lat: trkLast[1], lng: trkLast[2] }, { lat, lng }) < 20) return;
@@ -482,22 +521,22 @@ async function trkSync() {
     if (want && trkWatch == null) {
       if (APP) {
         trkWatch = await BG.addWatcher({ backgroundTitle: '동선기록 길 기록 중', backgroundMessage: '회차를 마감하면 저절로 멈춰요', requestPermissions: true, stale: false, distanceFilter: 15 },
-          (loc, err) => { if (err) { if (err.code === 'NOT_AUTHORIZED') toast('위치 권한을 "허용"해야 길을 기록해요', 'err'); return; } trkPoint(loc.latitude, loc.longitude, loc.accuracy, loc.time || Date.now()); });
+          (loc, err) => { if (err) { glogEv('위치 오류 ' + (err.code || err.message || '')); if (err.code === 'NOT_AUTHORIZED') toast('위치 권한을 "허용"해야 길을 기록해요', 'err'); return; } trkPoint(loc.latitude, loc.longitude, loc.accuracy, loc.time || Date.now()); });
       } else {
         trkWatch = navigator.geolocation.watchPosition(p => trkPoint(p.coords.latitude, p.coords.longitude, p.coords.accuracy, Date.now()),
-          () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+          e => glogEv('위치 오류 ' + (e && e.code)), { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
       }
-      trkTimer = setInterval(trkFlush, 30000);
+      trkTimer = setInterval(trkFlush, 30000); glogEv('길 기록 시작');
     } else if (!want && trkWatch != null) {
       if (APP) await BG.removeWatcher({ id: trkWatch }); else navigator.geolocation.clearWatch(trkWatch);
-      trkWatch = null; clearInterval(trkTimer); trkFlush();
+      trkWatch = null; clearInterval(trkTimer); trkFlush(); glogEv('길 기록 멈춤');
     }
-  } catch (e) { trkWatch = null; } finally { trkBusy = false; }
+  } catch (e) { trkWatch = null; glogEv('길 기록 켜기 실패 ' + (e && e.message || '')); } finally { trkBusy = false; }
 }
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-15b';
+const APPVER = '2026-12-15c';
 async function checkUpdate() {
   if (document.hidden || curRound() || !navigator.onLine) return;
   try {
@@ -2412,7 +2451,7 @@ function renderRec() {
       <p class="help">잘못 시작한 회차·시험 기록을 지울 때 써요. 지운 직후에는 알림에서 되돌릴 수 있어요.</p></div>`;
   $('mBack').onclick = () => { view = 'main'; render(); };
   bindPool(recDay);
-  IDB.get('trk:' + recDay).then(t => {
+  Promise.all([IDB.get('trk:' + recDay), IDB.get('glog:' + recDay).catch(() => null)]).then(([t, gl]) => {
     const el = $('trkInfo'); if (!el) return;
     if (!t || !t.length) { el.textContent = '이 날 저장된 실제 길이 없어요.'; return; }
     /* 회차마다 점 수와 GPS 끊긴 구간 */
@@ -2421,7 +2460,7 @@ function renderRec() {
       const a = (r.leftAt || r.startedAt) - 60000, b = (r.closedAt || Date.now()) + 60000;
       const p = t.filter(q => q[0] >= a && q[0] <= b), g = trkGaps(p), w = p.filter(weak).length;
       return `<div style="margin-top:6px"><b style="color:${rcol(r)}">${r.no}회차</b> · 길 점 ${p.filter(fine).length}개${w ? ' · 약한 신호 ' + w + '개' : ''}` +
-        (g.length ? g.map(x => `<br><span style="color:var(--red);font-weight:700">GPS 끊김 ${hm(x.a[0])}~${hm(x.b[0])} (${dur(x.b[0] - x.a[0])})</span>${x.weak ? ' — 약한 신호만 ' + x.weak + '개' : ''}`).join('') : ' · 끊김 없음') + '</div>';
+        (g.length ? g.map(x => `<br><span style="color:var(--red);font-weight:700">GPS 끊김 ${hm(x.a[0])}~${hm(x.b[0])} (${dur(x.b[0] - x.a[0])})</span>${x.weak ? ' — 약한 신호만 ' + x.weak + '개' : ''}${glogSay(gl, x.a[0], x.b[0])}`).join('') : ' · 끊김 없음') + '</div>';
     }).join('');
     el.innerHTML = `이 날 길 점 ${t.length}개 · ${hm(t[0][0])}~${hm(t[t.length - 1][0])}${rows}`;
   }).catch(() => {});
