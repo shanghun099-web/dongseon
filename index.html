@@ -618,9 +618,9 @@ async function routeLines(r, map, keep, alive = () => true) {
 function roundPins(r, m, push, onPt) {
   groupsOf(r).forEach(g => {
     const h = g.items[0], n = g.items.length, left = g.items.filter(a => !a.done).length;
-    const sn = g.items.filter(a => a.done && a.stopId).map(a => (r.stops.find(s => s.id === a.stopId) || {}).no).filter(Boolean);
-    const cnt = n === 1 ? '' : (left ? String(left) : '✓');
-    const mk = nPin(m, h.lat, h.lng, left ? '' : 'done rd', left || !sn.length ? String(g.no) : String(Math.min(...sn)), left ? 2 : 1, cnt, () => openGroup(r, g));
+    /* 배달한 집 핀은 숫자 없이 (한 주차에서 여러 집이면 같은 숫자가 겹쳐 어지러웠다). 순서는 꽉 찬 네모 P1·P2… 에만, 핀을 누르면 몇 번째 주차인지 보인다 */
+    const cnt = n === 1 || !left ? '' : String(left);   /* 작은 동그라미 = 남은 건수 (다 배달한 핀엔 없음) */
+    const mk = nPin(m, h.lat, h.lng, left ? '' : 'done rd', left ? String(g.no) : '', left ? 2 : 1, cnt, () => openGroup(r, g));
     if (!left) mk._el.style.setProperty('--pc', rcol(r));
     push(mk); onPt(h);
   });
@@ -631,7 +631,7 @@ function legendHtml(rounds) {
   const sw = c => `<i style="display:inline-block;width:18px;height:5px;border-radius:3px;background:${c};vertical-align:middle;margin-right:4px"></i>`;
   return (rounds.length ? rounds.map(r => sw(rcol(r)) + r.no + '회차').join(' &nbsp;') + '<br>' : '') +
     '실선 = 실제 간 길 · 긴 점선 = 도로로 추정 · 짧은 점선 = 단지 안 걸은 길(추정) · <span style="color:#DC2626;font-weight:700">빨간 점선 = GPS 끊김</span><br>' +
-    '꽉 찬 네모 P3 = 3번째 주차 · 흰 핀 = 배달한 집 (숫자 = 몇 번째 주차에서 배달) · 주황 핀 = 아직 남은 주소';
+    '꽉 찬 네모 P3 = 3번째 주차 · 흰 핀 = 배달한 집 (누르면 몇 번째 주차인지) · 주황 핀 = 아직 남은 주소';
 }
 
 function render() {
@@ -1486,7 +1486,10 @@ function openGroup(r, g) {
   const h = g.items[0], left = g.items.filter(a => !a.done).length;
   const canEdit = r === curRound();
   sheet(`<h3>${esc(h.addr)}${dongOf(h) ? ' ' + dongOf(h) + '동' : ''}</h3>
-    <p class="muted" style="margin:0 0 8px">${g.items.length}건 · 남은 ${left}건</p>
+    <p class="muted" style="margin:0 0 8px">${g.items.length}건 · 남은 ${left}건${(() => {   /* 지도 핀에 숫자가 없어서, 몇 번째 주차에서 배달했는지 여기서 보여 준다 */
+      const ps = [...new Set(g.items.filter(a => a.done && a.stopId).map(a => (r.stops.find(s => s.id === a.stopId) || {}).no).filter(Boolean))].sort((x, y) => x - y);
+      return ps.length ? ` · <b style="color:${rcol(r)}">${r.no}회차 ${ps.map(n => n + '번째').join('·')} 주차(${ps.map(n => 'P' + n).join('·')})에서 배달</b>` : '';
+    })()}</p>
     ${g.items.map(a => `<div class="li"><span class="dot ${a.done ? 'done' : ''}"></span>
       <div class="grow"><div class="a">${esc(a.addr)}${a.detail ? ' <span class="muted">' + esc(a.detail) + '</span>' : ''}</div>
       <div class="s">${a.done ? '배달완료 ' + hm(a.doneAt) : '남음'}</div></div>
