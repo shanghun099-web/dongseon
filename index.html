@@ -2717,7 +2717,17 @@ function closeSheet() { $('sheet').classList.remove('open'); $('dim').classList.
 var backGuard = !!(history.state && history.state.ds), backSkip = 0, backTimer = 0, exitArmed = false, exitTimer = 0;
 const layerOpen = () => $('sheet').classList.contains('open') || !$('mv').hidden || view !== 'main';
 const roundOn = () => phase() !== 'none';
+/* 새 APK: 폰 뒤로가기를 앱 안쪽(자바)이 받아 dsBack() 에 묻는다.
+   열린 창·큰 지도·기록 화면 → 닫고 첫 화면으로 / 첫 화면 → 앱 닫기 (회차 중이면 길 기록이 끊기지 않게 뒤로 숨기기만) */
+const NATIVE_BACK = APP && (Capacitor.PluginHeaders || []).some(h => h.name === 'TrackStore' && h.methods.some(m => m.name === 'backReady'));
+window.dsBack = () => {
+  if ($('sheet').classList.contains('open')) { closeSheet(); return 'ok'; }
+  if (!$('mv').hidden) { mvClose(); return 'ok'; }
+  if (view !== 'main') { view = 'main'; render(); return 'ok'; }
+  return roundOn() ? 'bg' : 'exit';
+};
 function syncBack() {
+  if (NATIVE_BACK) return;
   clearTimeout(backTimer);
   backTimer = setTimeout(() => {   /* 닫고 바로 여는 경우(시트 → 큰 지도)를 한 번에 판단하려고 잠깐 뒤에 */
     const want = layerOpen() || (roundOn() && !exitArmed);
