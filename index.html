@@ -537,6 +537,38 @@ async function roadPath(a, b) {
   } catch (e) {}
   return null;
 }
+/* 실제 간 길을 길 위에 맞추기 (OSRM match). GPS 점을 그냥 이으면 건물·단지를 가로질러서,
+   차로 간 구간은 차도에, 정차 중 걸은 구간은 보행로에 붙인다. 공개 서버는 한 번에 10점까지라 10점씩(1점 겹치게) 나눠 묻고,
+   서버 부담을 줄이려 1초에 한 번만 묻는다. 맞춘 결과는 'mm:' 로 기억. 엉뚱하게 돌아가는 결과(원래 길의 2.5배+200m 넘게 김)는 버리고 점 그대로 쓴다 */
+let mmLast = 0;
+const pathLen = c => c.reduce((m, p, i) => i ? m + dist({ lat: c[i - 1][0], lng: c[i - 1][1] }, { lat: p[0], lng: p[1] }) : 0, 0);
+async function snapPath(pts, foot) {
+  if (pts.length < 2) return null;
+  const k = 'mm:' + (foot ? 'f' : 'c') + ':' + pts[0][0] + ':' + pts[pts.length - 1][0] + ':' + pts.length;
+  const hit = await IDB.get(k).catch(() => null); if (hit) return hit;
+  const host = foot ? 'https://routing.openstreetmap.de/routed-foot/match/v1/foot/' : 'https://router.project-osrm.org/match/v1/driving/';
+  const out = []; let netFail = false;
+  for (let i = 0; i < pts.length - 1; i += 9) {
+    const ch = pts.slice(i, i + 10), raw = ch.map(p => [p[1], p[2]]);
+    let c = null;
+    try {
+      const wait = mmLast + 1000 - Date.now(); if (wait > 0) await new Promise(z => setTimeout(z, wait));
+      mmLast = Date.now();
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 8000);
+      const u = host + ch.map(p => p[2] + ',' + p[1]).join(';') + '?overview=full&geometries=geojson&gaps=ignore'
+        + '&radiuses=' + ch.map(() => 30).join(';') + '&timestamps=' + ch.map(p => Math.round(p[0] / 1000)).join(';');
+      const j = await (await fetch(u, { signal: ac.signal })).json(); clearTimeout(tm);
+      if (j.code === 'Ok' && j.matchings && j.matchings.length) {
+        c = j.matchings.flatMap(m => m.geometry.coordinates.map(([x, y]) => [r5(y), r5(x)]));
+        if (c.length < 2 || pathLen(c) > pathLen(raw) * 2.5 + 200) c = null;
+      }
+    } catch (e) { netFail = true; }
+    c = c || raw;
+    out.push(...(out.length ? c.slice(1) : c));
+  }
+  if (!netFail) IDB.set(k, out).catch(() => {});   /* 인터넷이 안 됐던 때는 기억하지 않고 다음에 다시 묻는다 */
+  return out;
+}
 /* 걷는 길: 보행자 길(단지 안 통로 포함, OpenStreetMap) 따라. { c: [[lat,lng]…], m: 거리, s: 걸리는 초 } */
 async function walkPath(a, b) {
   const k = 'walk:' + r5(a.lat) + ',' + r5(a.lng) + '>' + r5(b.lat) + ',' + r5(b.lng);
@@ -587,10 +619,31 @@ async function routeLines(r, map, keep, alive = () => true) {
   const all = ((await IDB.get('trk:' + k).catch(() => null)) || []).concat(trkBuf).filter(p => p[0] >= t0 && p[0] <= t1).sort((a, b) => a[0] - b[0]);
   const tr = all.filter(fine), col = rcol(r);
   if (!alive()) return;
-  let seg = [], last = null;
-  const flush = (end) => { if (seg.length > 1 || (end && r === curRound())) { last = new naver.maps.Polyline({ map, path: seg.map(p => LL(p[1], p[2])), strokeWeight: 5, strokeColor: col, strokeOpacity: .85 }); keep(last); } seg = []; };
-  tr.forEach((p, i) => { if (i && p[0] - tr[i - 1][0] > 240000) flush(); seg.push(p); }); flush(true);
+  /* 실제 길을 '차로 간 조각'과 '정차 중 걸은 조각'으로 나눈다 (4분 넘게 비면 끊는다).
+     차 = 굵은 실선, 걸음 = 가는 실선. 먼저 점을 이어 바로 그리고, 길에 맞춘 선이 오면 하나씩 바꿔 끼운다 */
+  const inStop = p => r.stops.some(s => s.arriveAt && p[0] >= s.arriveAt && p[0] <= (s.departAt || s.arriveAt));
+  const pieces = []; let seg = [], last = null;
+  const flush = (end) => { if (seg.length > 1 || (end && r === curRound() && seg.length)) pieces.push(seg); seg = []; };
+  tr.forEach((p, i) => {
+    if (i && p[0] - tr[i - 1][0] > 240000) flush();
+    else if (i && inStop(p) !== inStop(tr[i - 1])) { const q = seg[seg.length - 1]; flush(); if (q) seg.push(q); }   /* 차↔걸음 바뀌는 곳은 이어지게 한 점을 같이 쓴다 */
+    seg.push(p);
+  });
+  flush(true);
+  const drawn = pieces.map(x => {
+    const foot = inStop(x[x.length - 1]);
+    last = new naver.maps.Polyline({ map, path: x.map(p => LL(p[1], p[2])), strokeWeight: foot ? 3 : 5, strokeColor: col, strokeOpacity: foot ? .7 : .85 });
+    keep(last); return { x, foot, pl: last };
+  });
   if (r === curRound() && last) trkLive = last;   /* 새 위치가 오면 이 선 끝에 이어 붙인다 */
+  (async () => {   /* 길에 맞추기는 뒤에서 하나씩 (지금 하는 회차의 마지막 조각은 실시간으로 늘어나서 그대로 둔다) */
+    for (const d of drawn) {
+      if (!alive()) return;
+      if (d.pl === trkLive) continue;
+      const c = await snapPath(d.x, d.foot);
+      if (c && alive()) d.pl.setPath(c.map(([y, x]) => LL(y, x)));
+    }
+  })();
   const gaps = trkGaps(all);
   gaps.forEach(({ a, b }) => keep(new naver.maps.Polyline({ map, path: [LL(a[1], a[2]), LL(b[1], b[2])], strokeWeight: 4, strokeColor: '#DC2626', strokeOpacity: .9, strokeStyle: 'dot', strokeLineCap: 'round' })));
   const sp = startPt(r);
@@ -607,6 +660,7 @@ async function routeLines(r, map, keep, alive = () => true) {
   }
   /* 단지 안에서 걸은 길 (짧은 점선, 추정) */
   for (const s of r.stops) {
+    if (tr.filter(p => p[0] >= s.arriveAt && p[0] <= (s.departAt || s.arriveAt)).length >= 4) continue;   /* 실제 걸은 길(가는 실선)이 있으면 추정선은 안 긋는다 */
     const q = walkSeq(r, s);
     for (let i = 0; i + 1 < q.length; i++) {
       const w = await walkPath(q[i], q[i + 1]); if (!alive()) return;
@@ -630,7 +684,7 @@ function roundPins(r, m, push, onPt) {
 function legendHtml(rounds) {
   const sw = c => `<i style="display:inline-block;width:18px;height:5px;border-radius:3px;background:${c};vertical-align:middle;margin-right:4px"></i>`;
   return (rounds.length ? rounds.map(r => sw(rcol(r)) + r.no + '회차').join(' &nbsp;') + '<br>' : '') +
-    '실선 = 실제 간 길 · 긴 점선 = 도로로 추정 · 짧은 점선 = 단지 안 걸은 길(추정) · <span style="color:#DC2626;font-weight:700">빨간 점선 = GPS 끊김</span><br>' +
+    '굵은 실선 = 실제 차로 간 길 · 가는 실선 = 실제 걸은 길 (둘 다 길에 맞춰 그림) · 긴 점선 = 도로로 추정 · 짧은 점선 = 걸은 길 추정 · <span style="color:#DC2626;font-weight:700">빨간 점선 = GPS 끊김</span><br>' +
     '꽉 찬 네모 P3 = 3번째 주차 · 흰 핀 = 배달한 집 (누르면 몇 번째 주차인지) · 주황 핀 = 아직 남은 주소';
 }
 
