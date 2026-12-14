@@ -536,7 +536,29 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-15c';
+const APPVER = '2026-12-15d';
+/* 한 번만 (12-15): 예전 규칙으로 GPS 가 멀쩡한 정차에 '400m 짐작'으로 붙은 주소를 남은 주소로 돌려놓는다. 되돌리기 가능 */
+async function fixFarOnce() {
+  if (localStorage.getItem('dongseon.fix1215') || curRound()) return;
+  let n = 0, first = true;
+  for (const k of Object.keys(S.days)) {
+    const d = S.days[k], tr = ((await IDB.get('trk:' + k).catch(() => null)) || []).filter(fine);
+    for (const r of d.rounds) for (const s of r.stops) {
+      const bad = r.addresses.filter(a => a.stopId === s.id && /^\d+m$/.test(a.check || ''));
+      if (!bad.length) continue;
+      const x = tr.filter(p => p[0] >= s.arriveAt - 60000 && p[0] <= (s.departAt || s.arriveAt) + 60000);
+      if (x.length < 3 || stopLost(x)) continue;   /* 길 기록이 없거나 정말 끊긴 정차는 그대로 */
+      if (first) { snap(); first = false; }
+      bad.forEach(a => { Object.assign(a, { done: false, doneAt: null, stopId: null, check: null }); });
+      r.addresses = r.addresses.filter(a => !bad.includes(a));
+      if (s.order) s.order = s.order.filter(id => !bad.some(a => a.id === id));
+      d.pool = (d.pool || []).concat(bad); n += bad.length;
+    }
+  }
+  localStorage.setItem('dongseon.fix1215', '1');
+  if (n) { save(); render(); toast(`가지 않은 정차에 붙어 있던 주소 ${n}건을 '남은 주소'로 돌려놨어요`, '', undo); }
+}
+setTimeout(fixFarOnce, 1500);
 async function checkUpdate() {
   if (document.hidden || curRound() || !navigator.onLine) return;
   try {
@@ -1837,9 +1859,13 @@ async function gpsStops(r) {
     const s0 = x[0]; let walk = x.find(q => dist(P(s0), P(q)) > 25);
     /* 지하·건물 안으로 끊겼다가 멀리서 다시 잡힌 경우: 짐 내린 시간과 걸은 시간을 나눌 수 없어 도착하자마자 걸은 걸로 친다 */
     if (walk) { const i = x.indexOf(walk); if (i > 0 && walk[0] - x[i - 1][0] >= 180000) walk = null; }
-    return { from: s0[0], to: x[x.length - 1][0], lat: s0[1], lng: s0[2], walkAt: walk ? walk[0] : null, pts: x };
+    return { from: s0[0], to: x[x.length - 1][0], lat: s0[1], lng: s0[2], walkAt: walk ? walk[0] : null, pts: x, lost: stopLost(x) };
   });
 }
+/* 정차 중에 GPS 가 3분 넘게 끊겼는지 (지하주차장·건물 안으로 들어갔다는 표시).
+   안 끊겼으면 폰을 든 기사가 계속 그 근처에 있었다는 뜻 → 먼 주소를 '짐작해서' 붙이면 안 된다
+   (12-14 1회차 P2: GPS 가 내내 잘 잡혔는데 400m 떨어진 우성7차 5건이 붙었음. 그 시간에 우성7차 200m 안을 지난 적이 없었다) */
+const stopLost = x => x.some((q, i) => i && q[0] - x[i - 1][0] >= 180000);
 /* 주소마다 150m 안에 지나간 멈춘 곳 중 가장 가까운 곳 (비슷하면 오래 머문 곳) */
 function gpsMatch(cands, todo, stopsOf) {
   const noPos = todo.filter(a => a.status !== 'ok' || a.lat == null);
@@ -1867,7 +1893,7 @@ function gpsMatch(cands, todo, stopsOf) {
   });
   /* ② 3분 넘게 머문 정차 중 400m 안 (터미널 근처 정차는 빼고) */
   const dps = (CFG.depots || []).filter(d => d.lat != null);
-  const ok2 = cands.filter(c => c.to - c.from >= 180000 && !dps.some(d => dist(d, c) < 200));
+  const ok2 = cands.filter(c => c.lost && c.to - c.from >= 180000 && !dps.some(d => dist(d, c) < 200));   /* GPS 가 끊긴 정차에만 */
   left2.forEach(a => {
     let best = null;
     ok2.forEach(c => { const n = near(a, c); if (n.d <= GPS_FAR && (!best || n.d < best.d)) best = { c, d: n.d, t: n.t }; });
@@ -2526,7 +2552,7 @@ function openStopEdit(r, s, draft) {
     ${ck ? `<div class="note" style="margin-top:10px">GPS가 끊긴 정차라 <b>확인 ${ck}건</b>은 앱이 짐작해서 붙였어요. 순서·옮기기로 맞춘 뒤 <b>[이대로 맞아요]</b>를 눌러 주세요.</div>` : ''}
     <label class="f" for="sPark">주차한 곳</label><input id="sPark" value="${esc(st.park)}" placeholder="지하2층 B구역 / 정문 앞 / 후문 경비실 옆">
     <label class="f">돈 순서 <span class="muted" style="font-weight:500">(화살표로 위아래)</span></label>
-    ${L.length ? L.map((a, i) => `<div class="ord"><span class="no">${i + 1}</span><div class="grow" style="min-width:0"><div class="a" style="font-weight:700">${esc(a.detail || a.addr)}${a.check ? ` <span class="pill ck">확인${/m$/.test(a.check) ? ' ' + esc(a.check) : ''}</span>` : ''}</div>${a.detail && a.addr !== top ? `<div class="s">${esc(a.addr)}</div>` : ''}</div>
+    ${L.length ? L.map((a, i) => `<div class="ord"><span class="no">${i + 1}</span><div class="grow" style="min-width:0"><div class="a" style="font-weight:700">${esc(a.addr)}${a.check ? ` <span class="pill ck">확인${/m$/.test(a.check) ? ' ' + esc(a.check) : ''}</span>` : ''}</div>${a.detail ? `<div class="s" style="font-weight:600;color:var(--text)">${esc(a.detail)}</div>` : ''}</div>
       <button class="ib" data-up="${i}" aria-label="${i + 1}번 위로" ${i ? '' : 'disabled'}>${IC.up}</button><button class="ib" data-dn="${i}" aria-label="${i + 1}번 아래로" ${i < L.length - 1 ? '' : 'disabled'}>${IC.down}</button>
       <button class="mini" data-mv="${a.id}">옮기기</button></div>`).join('') : '<p class="muted">이 정차에 붙은 주소가 없어요.</p>'}
     <label class="f" for="sMemo">메모 · 루트 설명</label>
