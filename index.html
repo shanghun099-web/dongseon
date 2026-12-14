@@ -536,18 +536,21 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-15e';
-/* 한 번만 (12-15): 예전 규칙으로 GPS 가 멀쩡한 정차에 '400m 짐작'으로 붙은 주소를 남은 주소로 돌려놓는다. 되돌리기 가능 */
+const APPVER = '2026-12-15f';
+/* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
+   - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
+   - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
 async function fixFarOnce() {
-  if (localStorage.getItem('dongseon.fix1215') || curRound()) return;
+  if (localStorage.getItem('dongseon.fix1215b') || curRound()) return;
   let n = 0, first = true;
   for (const k of Object.keys(S.days)) {
     const d = S.days[k], tr = ((await IDB.get('trk:' + k).catch(() => null)) || []).filter(fine);
     for (const r of d.rounds) for (const s of r.stops) {
-      const bad = r.addresses.filter(a => a.stopId === s.id && /^\d+m$/.test(a.check || ''));
-      if (!bad.length) continue;
-      const x = tr.filter(p => p[0] >= s.arriveAt - 60000 && p[0] <= (s.departAt || s.arriveAt) + 60000);
+      const x = tr.filter(p => p[0] >= s.arriveAt - 30000 && p[0] <= (s.departAt || s.arriveAt) + 30000);
       if (x.length < 3 || stopLost(x)) continue;   /* 길 기록이 없거나 정말 끊긴 정차는 그대로 */
+      const far = a => a.lat != null && x.every(p => dist(a, { lat: p[1], lng: p[2] }) > GPS_NEAR);
+      const bad = r.addresses.filter(a => a.stopId === s.id && (/^\d+m$/.test(a.check || '') || (a.src === 'after' && far(a))));
+      if (!bad.length) continue;
       if (first) { snap(); first = false; }
       bad.forEach(a => { Object.assign(a, { done: false, doneAt: null, stopId: null, check: null }); });
       r.addresses = r.addresses.filter(a => !bad.includes(a));
@@ -555,7 +558,7 @@ async function fixFarOnce() {
       d.pool = (d.pool || []).concat(bad); n += bad.length;
     }
   }
-  localStorage.setItem('dongseon.fix1215', '1');
+  localStorage.setItem('dongseon.fix1215b', '1');
   if (n) { save(); render(); toast(`가지 않은 정차에 붙어 있던 주소 ${n}건을 '남은 주소'로 돌려놨어요`, '', undo); }
 }
 setTimeout(fixFarOnce, 1500);
@@ -1664,7 +1667,7 @@ const kw = (q, o) => new Promise(res => places.keywordSearch(q, (r, s) => res(s 
 const roadShort = t => t ? String(t).replace(/^서울\S*\s+\S+구\s+/, '').trim() : '';
 function adr(a) {
   if (!a) return '';
-  if (!a.road) return a.addr;
+  if (!a.road) return roadShort(a.addr) || a.addr;
   const rest = /번지/.test(a.addr) ? a.addr.replace(/^.*?번지\s*/, '') : a.addr.replace(/^.*?\S+(로|길)\s*\d+(-\d+)?(?![\d-])\s*/, '');
   return (a.road + ' ' + rest).trim();
 }
@@ -1689,6 +1692,7 @@ async function roadAll() {
         got.set(k, rd);
       }
       a.road = got.get(k); if (a.road) n++;
+      if (n && n % 10 === 0) { save(); render(); }   /* 중간에 앱을 닫아도 찾은 만큼은 남게 */
     }
     save(); if (n) render();
   } catch (e) {} finally { roadBusy = false; }
@@ -1855,7 +1859,9 @@ function openCloseRound() {
    - 시속 14km(초속 4m) 넘게 움직이면 운전, 아니면 멈춤·걷기
    - 1분 30초 넘게 운전하지 않은 구간 = 정차 후보 (시작점 = 차 세운 곳)
    - 주소에서 150m 안에 지나간 정차 후보 중 가장 가까운 곳에 붙인다 */
-const GPS_DRIVE = 4, GPS_MIN_STOP = 90000, GPS_NEAR = 150, GPS_FAR = 400;
+/* GPS_NEAR 150 → 60 (12-15): 폰을 들고 걸어가니 실제로 배달한 집은 길 점에서 모두 24m 안이었다 (12-14 1회차 39건).
+   150m 로 두면 차로 들어가야 하는 옆 아파트(루체하임, 79~135m)까지 길가 정차에 붙었다. 사용자: "걸어서 어떻게 아파트에 들어가" */
+const GPS_DRIVE = 4, GPS_MIN_STOP = 90000, GPS_NEAR = 60, GPS_FAR = 400;
 /* 지하주차장·엘리베이터·건물 안: GPS 가 끊겨 '들어간 곳'과 '나온 곳' 점만 남는다. 그 사이는 정차 시간으로 친다.
    큰 단지에서 입구와 먼 동은 150m 밖일 수 있어서
    ① 같은 단지의 다른 동이 붙은 정차에 같이 붙이고 ② 그래도 없으면 3분 넘게 머문 정차 중 400m 안 가장 가까운 곳 (터미널 근처 제외) — 둘 다 '확인' 표시 */
@@ -1921,7 +1927,7 @@ function gpsMatch(cands, todo, stopsOf) {
   const left2 = [];
   left.forEach(a => {
     const b = baseOf(a.addr), cnt = new Map();
-    hits.forEach((list, c) => { const n = list.filter(x => baseOf(x.a.addr) === b).length; if (n) cnt.set(c, n); });
+    hits.forEach((list, c) => { if (!c.lost) return; const n = list.filter(x => baseOf(x.a.addr) === b).length; if (n) cnt.set(c, n); });   /* GPS 가 멀쩡했으면 걸어간 길이 남았을 테니 짐작하지 않는다 */
     if (!cnt.size) { left2.push(a); return; }
     const c = [...cnt.entries()].sort((x, y) => y[1] - x[1] || near(a, x[0]).d - near(a, y[0]).d)[0][0];
     put(c, { a, t: near(a, c).t, check: '같은 단지' });
