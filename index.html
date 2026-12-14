@@ -536,7 +536,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-15f';
+const APPVER = '2026-12-15g';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -1288,7 +1288,7 @@ function addAddresses(list, src, target) {
   list.forEach(x => {
     const addr = (x.addr || x).toString().trim(); const detail = (x.detail || '').toString().trim();
     if (addr.length < 3) return;
-    const k = key(addr) + '|' + key(detail); if (have.has(k)) return;
+    const k = key(addr) + '|' + key(detail); if (have.has(k) || r.addresses.some(a => sameHouse(a, { addr, detail }))) return;   /* 같은 집 다시 올려도 한 번만 */
     have.add(k); r.addresses.push(newAddr(addr, detail, src)); n++;
   });
   save(); reviewOpen = true; render(); geocodeAll(r);
@@ -2004,18 +2004,34 @@ function afterRoundCap(r, read, n) {
 /* ── 마감 뒤 집에서: 하루치 배달 목록 캡처를 '하루 주소 모음(pool)'에 넣고, GPS 로 회차별 정차에 나눠 넣는다 ── */
 let capPool = null;   /* 캡처를 고르면 이 날 주소 모음으로 */
 const poolOf = k => { const d = S.days[k]; if (!d) return null; d.pool = d.pool || []; return { addresses: d.pool }; };
+/* 같은 집인지: 글자가 같거나, 글자 모양은 달라도 같은 건물·같은 동·같은 호 ("110-503" 과 "110동 503호") */
+const hoNum = a => { const u = unitText(a); return (u.match(/(\d+)\s*호/) || u.match(/\d{3,4}-(\d{3,4})/) || [])[1] || ''; };
+function sameHouse(a, b) {
+  if (key(a.addr) + '|' + key(a.detail) === key(b.addr) + '|' + key(b.detail)) return true;
+  const h = hoNum(a); return !!h && h === hoNum(b) && baseOf(a.addr) === baseOf(b.addr) && dongOf(a) === dongOf(b);
+}
+/* 배달 후 전체 리스트 → 남은 주소.
+   12-15 사용자 방식: 큰 단지 주소만 미리 올려 회차에 넣고 → 끝나고 전체 리스트를 다시 올린다.
+   - 이미 배달완료(누른 집)거나 남은 주소에 있는 집은 건너뛴다
+   - 미리 올렸지만 안 누른 집은 새로 만들지 않고 그 주소를 남은 주소로 옮긴다 (두 번 들어가지 않게, 찾아 둔 위치 그대로) */
 function addToPool(k, list) {
   const P = poolOf(k); if (!P) return 0;
   const d = S.days[k];
-  const have = new Set(d.rounds.flatMap(r => r.addresses.filter(a => a.done)).concat(d.pool).map(a => key(a.addr) + '|' + key(a.detail)));
-  let n = 0;
+  const done = d.rounds.flatMap(r => r.addresses.filter(a => a.done));
+  let n = 0, moved = 0;
   list.flatMap(expandUnits).forEach(x => {
     const addr = (x.addr || x).toString().trim(), detail = (x.detail || '').toString().trim();
     if (addr.length < 3) return;
-    const kk = key(addr) + '|' + key(detail); if (have.has(kk)) return;
-    have.add(kk); d.pool.push(newAddr(addr, detail, 'after')); n++;
+    const t = { addr, detail };
+    if (done.some(a => sameHouse(a, t)) || d.pool.some(a => sameHouse(a, t))) return;
+    for (const r of d.rounds) {
+      const a = r.addresses.find(z => !z.done && sameHouse(z, t));
+      if (a) { r.addresses = r.addresses.filter(z => z !== a); d.pool.push(a); moved++; return; }
+    }
+    d.pool.push(newAddr(addr, detail, 'after')); n++;
   });
   save(); render(); geocodeAll(P);
+  if (moved) setTimeout(() => toast(`미리 올린 주소 ${moved}건은 겹쳐서 하나로 합쳤어요`), 3200);
   return n;
 }
 async function dayPlan(k) {
