@@ -536,7 +536,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-15d';
+const APPVER = '2026-12-15e';
 /* 한 번만 (12-15): 예전 규칙으로 GPS 가 멀쩡한 정차에 '400m 짐작'으로 붙은 주소를 남은 주소로 돌려놓는다. 되돌리기 가능 */
 async function fixFarOnce() {
   if (localStorage.getItem('dongseon.fix1215') || curRound()) return;
@@ -953,7 +953,7 @@ function reviewList(r) {
   const row = (a, short) => `
     <div class="li ${a.status === 'fail' ? 'fail' : ''}">
       <span class="dot ${a.done ? 'done' : a.status === 'fail' ? 'fail' : a.status === 'wait' ? 'wait' : ''}"></span>
-      <div class="grow"><div class="a">${short ? esc(hoText(a)) : esc(a.addr) + (a.detail ? ' <span class="muted">' + esc(a.detail) + '</span>' : '')}</div>
+      <div class="grow"><div class="a">${short ? esc(hoText(a)) : esc(adr(a)) + (a.detail ? ' <span class="muted">' + esc(a.detail) + '</span>' : '')}</div>
         <div class="s">${a.done ? '배달완료 ' + hm(a.doneAt) : a.status === 'fail' ? '위치를 못 찾음' : a.status === 'wait' ? '찾는 중' : esc(a.found || '')}${a.fixed ? ' · 손으로 고침' : ''}</div></div>
       <button class="mini" data-ed="${a.id}">고치기</button>
     </div>`;
@@ -982,7 +982,7 @@ function complexes(list) {
 function complexTitle(items) {
   const a = items[0], nm = items.map(bldName).concat([knownName(baseOf(a.addr))]).filter(Boolean).sort((x, y) => x.length - y.length)[0] || '';
   const bm = new Map(); items.forEach(x => { const b = baseRaw(x.addr) || x.addr, k = b.replace(/\s+/g, ''); if (!bm.has(k) || /\s/.test(b)) bm.set(k, b); });   /* 띄어쓰기만 다른 건 하나로 */
-  const base = [...bm.values()].join(' · ');
+  const roads = [...new Set(items.map(x => x.road).filter(Boolean))], base = roads.length ? roads.join(' · ') : [...bm.values()].join(' · ');
   return { big: nm || base, small: nm ? base : '' };
 }
 /* 동 소제목 아래 한 줄: 호수만 ("206호"), 없으면 동·호 글자 */
@@ -1029,7 +1029,7 @@ function renderPark(r, s) {
     <div class="card">
       <h2>짐 챙기는 중</h2>
       <p class="muted" style="margin:0">${s.lat == null ? 'GPS 잡는 중… 못 잡아도 괜찮아요.' : '근처 오늘 주소 ' + near.length + '곳 (' + rad() + 'm 안)'}</p>
-      ${near.slice(0, 4).map(a => `<div class="li"><span class="dot"></span><div class="grow a">${esc(a.addr)}</div><span class="muted">${a._d != null ? a._d + 'm' : ''}</span></div>`).join('')}
+      ${near.slice(0, 4).map(a => `<div class="li"><span class="dot"></span><div class="grow a">${esc(adr(a))}</div><span class="muted">${a._d != null ? a._d + 'm' : ''}</span></div>`).join('')}
     </div>
     ${memoCard(s)}`;
   bindMemo(s);
@@ -1072,7 +1072,7 @@ function renderWalk(r, s) {
       const rows = its => its.map(a => `<div class="arow">
         <button class="addr ${a.stopId === s.id ? 'on' : ''}" data-ck="${a.id}">
           <span class="bx">${a.stopId === s.id ? IC.check : ''}</span>
-          <span class="grow"><span class="a">${esc(one ? a.addr : hoText(a))}</span>${one && a.detail ? '<br><span class="d">' + esc(a.detail) + '</span>' : ''}</span>
+          <span class="grow"><span class="a">${esc(one ? adr(a) : hoText(a))}</span>${one && a.detail ? '<br><span class="d">' + esc(a.detail) + '</span>' : ''}</span>
           <span class="m">${a.stopId === s.id ? hm(a.doneAt) : (a._d != null ? a._d + 'm' : '')}</span>
         </button><button class="ed" data-ed="${a.id}" aria-label="${esc(a.addr)} 고치기·지우기">${IC.edit}</button></div>`).join('');
       if (one) return rows(c.items);
@@ -1206,7 +1206,7 @@ function openAddAddr(r, s) {
     let html = '';
     /* 오늘 목록에 있는 같은 주소 (누르면 바로 체크) */
     const sim = q ? similar(r, q) : [];
-    if (sim.length) html += '<p class="help">오늘 목록에 있어요. 맞으면 누르세요.</p>' + sim.map(a => `<button class="addr" data-pick="${a.id}"><span class="grow"><span class="a">${esc(a.addr)}</span>${a.detail ? '<br><span class="d">' + esc(a.detail) + '</span>' : ''}</span></button>`).join('');
+    if (sim.length) html += '<p class="help">오늘 목록에 있어요. 맞으면 누르세요.</p>' + sim.map(a => `<button class="addr" data-pick="${a.id}"><span class="grow"><span class="a">${esc(adr(a))}</span>${a.detail ? '<br><span class="d">' + esc(a.detail) + '</span>' : ''}</span></button>`).join('');
     /* 지난 건물: 글자가 있으면 글자로, 없으면 이 정차 근처 순서로 */
     let list = H.filter(h => h.lat != null || q);
     if (q) list = list.filter(h => key(h.addr).includes(qk) || key(h.name).includes(qk) || lev(qk, key(h.addr)) / Math.max(qk.length, key(h.addr).length, 1) < 0.35).sort((x, y) => y.n - x.n);
@@ -1616,13 +1616,13 @@ function groupsOf(r) {
 function openGroup(r, g) {
   const h = g.items[0], left = g.items.filter(a => !a.done).length;
   const canEdit = r === curRound();
-  sheet(`<h3>${esc(h.addr)}${dongOf(h) ? ' ' + dongOf(h) + '동' : ''}</h3>
+  sheet(`<h3>${esc(adr(h))}${dongOf(h) && !new RegExp(dongOf(h) + '동').test(adr(h)) ? ' ' + dongOf(h) + '동' : ''}</h3>
     <p class="muted" style="margin:0 0 8px">${g.items.length}건 · 남은 ${left}건${(() => {   /* 지도 핀에 숫자가 없어서, 몇 번째 주차에서 배달했는지 여기서 보여 준다 */
       const ps = [...new Set(g.items.filter(a => a.done && a.stopId).map(a => (r.stops.find(s => s.id === a.stopId) || {}).no).filter(Boolean))].sort((x, y) => x - y);
       return ps.length ? ` · <b style="color:${rcol(r)}">${r.no}회차 ${ps.map(n => n + '번째').join('·')} 주차(${ps.map(n => 'P' + n).join('·')})에서 배달</b>` : '';
     })()}</p>
     ${g.items.map(a => `<div class="li"><span class="dot ${a.done ? 'done' : ''}"></span>
-      <div class="grow"><div class="a">${esc(a.addr)}${a.detail ? ' <span class="muted">' + esc(a.detail) + '</span>' : ''}</div>
+      <div class="grow"><div class="a">${esc(adr(a))}${a.detail ? ' <span class="muted">' + esc(a.detail) + '</span>' : ''}</div>
       <div class="s">${a.done ? '배달완료 ' + hm(a.doneAt) : '남음'}</div></div>
       ${canEdit ? `<button class="mini" data-ged="${a.id}">고치기</button>` : ''}</div>`).join('')}`);
   document.querySelectorAll('[data-ged]').forEach(b => b.onclick = () => openEdit(b.dataset.ged));
@@ -1650,15 +1650,50 @@ function searchOne(text) {
   return new Promise(res => {
     const q = hasRegion(text) ? text : (CFG.region ? CFG.region + ' ' + text : text);
     geocoder.addressSearch(q, (r, st) => {
-      if (st === kakao.maps.services.Status.OK && r.length) return res({ lat: +r[0].y, lng: +r[0].x, found: r[0].address_name, bname: (r[0].road_address && r[0].road_address.building_name) || '' });
+      if (st === kakao.maps.services.Status.OK && r.length) return res({ lat: +r[0].y, lng: +r[0].x, found: r[0].address_name, bname: (r[0].road_address && r[0].road_address.building_name) || '', road: roadShort(r[0].road_address && r[0].road_address.address_name) });
       places.keywordSearch(q, (r2, s2) => {
-        if (s2 === kakao.maps.services.Status.OK && r2.length) return res({ lat: +r2[0].y, lng: +r2[0].x, found: r2[0].place_name + ' (' + (r2[0].road_address_name || r2[0].address_name) + ')' });
+        if (s2 === kakao.maps.services.Status.OK && r2.length) return res({ lat: +r2[0].y, lng: +r2[0].x, found: r2[0].place_name + ' (' + (r2[0].road_address_name || r2[0].address_name) + ')', road: roadShort(r2[0].road_address_name) });
         res(null);
       });
     });
   });
 }
 const kw = (q, o) => new Promise(res => places.keywordSearch(q, (r, s) => res(s === kakao.maps.services.Status.OK ? r : []), o || {}));
+/* 도로명주소 (12-15 사용자: 지번 '일원 615번지' 말고 '양재대로31길 21' 처럼 보고 싶다).
+   a.road = '양재대로31길 21' (서울 강남구는 뺌). 화면에는 adr(a) = 도로명 + 단지 이름·동. 도로명을 못 찾으면 원래 글자 그대로 */
+const roadShort = t => t ? String(t).replace(/^서울\S*\s+\S+구\s+/, '').trim() : '';
+function adr(a) {
+  if (!a) return '';
+  if (!a.road) return a.addr;
+  const rest = /번지/.test(a.addr) ? a.addr.replace(/^.*?번지\s*/, '') : a.addr.replace(/^.*?\S+(로|길)\s*\d+(-\d+)?(?![\d-])\s*/, '');
+  return (a.road + ' ' + rest).trim();
+}
+/* 도로명이 없는 예전 주소 채우기 (같은 글자는 한 번만 묻는다). 찾아봤는데 없으면 road = '' */
+let roadBusy = false;
+async function roadAll() {
+  if (roadBusy || !CFG.kakaoKey) return; roadBusy = true;
+  try {
+    const all = Object.values(S.days).flatMap(d => d.rounds.flatMap(r => r.addresses).concat(d.pool || [])).filter(a => a.road === undefined && a.status === 'ok');
+    if (!all.length) return;
+    await kakao_();
+    const got = new Map(); let n = 0;
+    for (const a of all) {
+      const k = key(geoText(a.addr));
+      if (!got.has(k)) {
+        /* ① 주소 글자 그대로 ② 번지만 ("일원 615번지") ③ 찾아 둔 위치로 */
+        const reg = t => hasRegion(t) ? t : (CFG.region ? CFG.region + ' ' : '') + t;
+        const ask = t => new Promise(res => geocoder.addressSearch(reg(t), (r, st) => res(st === kakao.maps.services.Status.OK && r.length && r[0].road_address ? roadShort(r[0].road_address.address_name) : '')));
+        let rd = await ask(geoText(a.addr));
+        const b0 = baseRaw(geoText(a.addr)); if (!rd && b0 && b0 !== geoText(a.addr)) rd = await ask(b0);
+        if (!rd && a.lat != null) rd = await new Promise(res => geocoder.coord2Address(a.lng, a.lat, (r, st) => res(st === kakao.maps.services.Status.OK && r.length && r[0].road_address ? roadShort(r[0].road_address.address_name) : '')));
+        got.set(k, rd);
+      }
+      a.road = got.get(k); if (a.road) n++;
+    }
+    save(); if (n) render();
+  } catch (e) {} finally { roadBusy = false; }
+}
+setTimeout(roadAll, 2500);
 /* 아파트 동 위치: "단지이름 121동" 으로 카카오 장소를 찾는다. 단지 점에서 1.2km 안, 이름에 그 동 번호가 있는 것만 */
 async function dongPos(a, dg) {
   const names = dongNames(a);
@@ -1694,7 +1729,7 @@ async function geocodeAll(r) {
       }
       save();
     }
-    render();
+    render(); roadAll();
   } finally { geoBusy = false; }
 }
 
@@ -2004,7 +2039,7 @@ async function openDayMatch(k) {
   const d = S.days[k], res = await dayPlan(k);
   const waits = (d.pool || []).filter(a => a.status === 'wait').length;
   const nHit = res.plan.reduce((m, x) => m + x.list.length, 0), nNew = res.plan.filter(x => !x.old).length;
-  const line = a => esc(a.addr) + (a.detail ? ' ' + esc(a.detail) : '');
+  const line = a => esc(adr(a)) + (a.detail ? ' ' + esc(a.detail) : '');
   const why = !res.cands.length ? '이 날 GPS 길에서 멈춘 곳을 못 찾았어요. 회차가 열려 있는 동안 "동선기록 GPS" 앱이 길을 기록했는지 봐 주세요.' : '';
   sheet(`<h3>GPS로 짝짓기 · ${k}</h3>
     <div class="metric"><div><b>${res.cands.length}</b><span>멈춘 곳</span></div><div><b>${nHit}</b><span>짝지은 주소</span></div><div><b>${res.far.length + res.noPos.length}</b><span>못 맞춘 주소</span></div></div>
@@ -2047,7 +2082,7 @@ async function openGpsMatch(r) {
   sheet(`<h3>GPS로 정차 찾기</h3><p class="muted">GPS 길을 살펴보는 중…</p>`);
   const res = await gpsPlan(r);
   const nHit = res.plan.reduce((m, x) => m + x.list.length, 0), nNew = res.plan.filter(x => !x.old).length;
-  const line = a => esc(a.addr) + (a.detail ? ' ' + esc(a.detail) : '');
+  const line = a => esc(adr(a)) + (a.detail ? ' ' + esc(a.detail) : '');
   const why = !res.cands.length ? 'GPS 길에서 멈춘 곳을 못 찾았어요. 이 회차 동안 동선기록 앱(APK)이 켜져 있었는지, 실제 간 길 기록이 있는지 봐 주세요.'
     : !res.todo.length ? '짝지을 주소가 없어요. 배달 후 캡처를 먼저 올려 주세요.' : '';
   sheet(`<h3>GPS로 정차 찾기</h3>
@@ -2546,13 +2581,13 @@ function openStopEdit(r, s, draft) {
   const byId = new Map(r.addresses.map(a => [a.id, a]));
   st.order = st.order.filter(id => byId.has(id) && byId.get(id).stopId === s.id);
   const L = st.order.map(id => byId.get(id)), ck = L.filter(a => a.check).length;
-  const top = L.length ? L[0].addr : '';
+  const top = L.length ? adr(L[0]) : '';
   sheet(`<h3 style="margin-bottom:2px">정차 ${r.no}-${s.no} · ${hm(s.arriveAt)}~${hm(s.departAt) || '…'}</h3>
-    ${top ? `<p class="muted" style="margin:0">${esc(top)}${L.some(a => a.addr !== top) ? ' 외' : ''}</p>` : ''}
+    ${top ? `<p class="muted" style="margin:0">${esc(top)}${L.some(a => adr(a) !== top) ? ' 외' : ''}</p>` : ''}
     ${ck ? `<div class="note" style="margin-top:10px">GPS가 끊긴 정차라 <b>확인 ${ck}건</b>은 앱이 짐작해서 붙였어요. 순서·옮기기로 맞춘 뒤 <b>[이대로 맞아요]</b>를 눌러 주세요.</div>` : ''}
     <label class="f" for="sPark">주차한 곳</label><input id="sPark" value="${esc(st.park)}" placeholder="지하2층 B구역 / 정문 앞 / 후문 경비실 옆">
     <label class="f">돈 순서 <span class="muted" style="font-weight:500">(화살표로 위아래)</span></label>
-    ${L.length ? L.map((a, i) => `<div class="ord"><span class="no">${i + 1}</span><div class="grow" style="min-width:0"><div class="a" style="font-weight:700">${esc(a.addr)}${a.check ? ` <span class="pill ck">확인${/m$/.test(a.check) ? ' ' + esc(a.check) : ''}</span>` : ''}</div>${a.detail ? `<div class="s" style="font-weight:600;color:var(--text)">${esc(a.detail)}</div>` : ''}</div>
+    ${L.length ? L.map((a, i) => `<div class="ord"><span class="no">${i + 1}</span><div class="grow" style="min-width:0"><div class="a" style="font-weight:700">${esc(adr(a))}${a.check ? ` <span class="pill ck">확인${/m$/.test(a.check) ? ' ' + esc(a.check) : ''}</span>` : ''}</div>${a.detail ? `<div class="s" style="font-weight:600;color:var(--text)">${esc(a.detail)}</div>` : ''}</div>
       <button class="ib" data-up="${i}" aria-label="${i + 1}번 위로" ${i ? '' : 'disabled'}>${IC.up}</button><button class="ib" data-dn="${i}" aria-label="${i + 1}번 아래로" ${i < L.length - 1 ? '' : 'disabled'}>${IC.down}</button>
       <button class="mini" data-mv="${a.id}">옮기기</button></div>`).join('') : '<p class="muted">이 정차에 붙은 주소가 없어요.</p>'}
     <label class="f" for="sMemo">메모 · 루트 설명</label>
@@ -2627,7 +2662,7 @@ function openStopAdd(k, keep) {
   const d = S.days[k]; if (!d || !d.rounds.length) return toast('이 날 회차가 없어요', 'err');
   const groups = [{ name: '아직 안 넣은 주소', list: d.pool || [] }].concat(d.rounds.map(r => ({ name: r.no + '회차에서 아직 안 한 주소', list: r.addresses.filter(a => !a.done) }))).filter(g => g.list.length);
   const T = keep || {};
-  const line = a => esc(a.addr) + (a.detail ? ' <b>' + esc(a.detail) + '</b>' : '');
+  const line = a => esc(adr(a)) + (a.detail ? ' <b>' + esc(a.detail) + '</b>' : '');
   sheet(`<h3>완료시간으로 넣기 · ${k}</h3>
     <p class="muted" style="margin:0">배달 사진에 찍힌 <b>완료시간</b>만 넣어요. 머문 시간·돈 순서·주차 자리는 앱이 계산해요.<br>숫자 4개만 치면 다음 칸으로 넘어가요: <b>1320</b> → 13:20, <b>0950</b> → 09:50<br>같은 단지는 <b>한 집만</b> 넣어도 나머지 동이 그 정차에 같이 들어가요.</p>
     ${groups.length ? groups.map(g => `<div class="muted" style="margin:12px 0 2px;font-weight:700">${g.name} ${g.list.length}건</div>` + g.list.map(a => `<div class="pick"><span class="grow" style="min-width:0">${line(a)}${a.status === 'fail' ? ' <span class="pill">위치 못 찾음</span>' : ''}</span>
@@ -2722,7 +2757,7 @@ function openAddrMove(r, s, a, st) {
       <span>정차 ${x.r.no}-${x.s.no} · ${hm(x.s.arriveAt)}~${hm(x.s.departAt) || '…'}${m != null ? ' · ' + (m >= 1000 ? (m / 1000).toFixed(1) + 'km' : m + 'm') : ''}</span>
       <small class="muted" style="font-weight:500">${n.length ? esc(n[0].detail || n[0].addr) + (n.length > 1 ? ' 외 ' + (n.length - 1) + '건' : '') : '주소 없음'}${x.s.park ? ' · 주차 ' + esc(x.s.park) : ''}</small></button>`; };
   sheet(`<h3>옮기기</h3>
-    <p style="margin:0 0 6px"><b>${esc(a.addr)}${a.detail ? ' ' + esc(a.detail) : ''}</b></p>
+    <p style="margin:0 0 6px"><b>${esc(adr(a))}${a.detail ? ' ' + esc(a.detail) : ''}</b></p>
     <p class="muted" style="margin:0">지금: 정차 ${r.no}-${s.no} (${hm(s.arriveAt)}). 어디로 옮길까요?</p>
     ${near.length ? `<label class="f">가까운 정차</label>${near.map(row).join('')}` : ''}
     ${all.length > near.length ? `<label class="f">이 날 모든 정차 (시간 순)</label>${all.filter(x => !near.includes(x)).map(row).join('')}` : ''}
