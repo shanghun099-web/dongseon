@@ -199,6 +199,11 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 .pin.done{opacity:.85}
 .pin.done svg path{fill:#3DD68C}
 .pin.done b{color:#0B2418}
+/* 끝난 주소 = 회차 색 핀 (숫자 = 몇 번째 정차) */
+.pin.rd{opacity:1}
+.pin.rd svg path{fill:var(--pc,#3DD68C)}
+.pin.rd b{color:#fff}
+.pin.rd .cnt{background:#fff;color:var(--pc,#0B2418);border-color:var(--pc,#fff)}
 /* 묶음 핀 오른쪽 위 작은 숫자 = 그 자리에 남은 건수 */
 .pin .cnt{position:absolute;top:-8px;right:-13px;min-width:20px;height:20px;padding:0 4px;border-radius:10px;background:#5CA8FF;color:#0B1E33;border:1.5px solid #fff;font-size:11.5px;font-weight:900;line-height:17px;text-align:center;font-variant-numeric:tabular-nums}
 .pin.done .cnt{background:#3DD68C;color:#0B2418}
@@ -404,14 +409,20 @@ const IDB = (() => {
   return { get: k => tx('readonly', s => s.get(k)), set: (k, v) => tx('readwrite', s => s.put(v, k)), del: k => tx('readwrite', s => s.delete(k)), keys: () => tx('readonly', s => s.getAllKeys()) };
 })();
 const r5 = x => Math.round(x * 1e5) / 1e5;
-/* 점 줄이기: 20m 넘게 움직였거나 60초 지난 점만 남긴다 */
+/* 길 점 = [시각, 위도, 경도, 오차m]. 오차 60m 넘는 점(지하·고층 단지에서 약한 신호)은 '약한 점'으로 남겨 두기만 하고
+   선·정차 찾기에는 쓰지 않는다 — 나중에 "GPS 가 약했는지, 기록 자체가 없었는지" 가릴 수 있게 */
+const weak = p => p[3] > 60, fine = p => !weak(p);
+/* 점 줄이기: 20m 넘게 움직였거나 60초 지난 점만 남긴다 (약한 점 바로 뒤의 좋은 점은 남긴다) */
 function thin(pts) {
   const out = [];
-  pts.forEach(p => { const q = out[out.length - 1]; if (!q || p[0] - q[0] >= 60000 || dist({ lat: q[1], lng: q[2] }, { lat: p[1], lng: p[2] }) >= 20) out.push(p); });
+  pts.forEach(p => { const q = out[out.length - 1]; if (!q || p[0] - q[0] >= 60000 || (weak(q) && fine(p)) || dist({ lat: q[1], lng: q[2] }, { lat: p[1], lng: p[2] }) >= 20) out.push(p); });
   return out;
 }
-/* 날짜별로 합쳐 저장 (시각 순, 1초 안에 겹치는 점은 하나) */
-async function addTrack(pts) {
+/* 날짜별로 합쳐 저장 (시각 순, 1초 안에 겹치는 점은 하나).
+   저장은 한 줄로 세워서 하나씩 한다 — 두 저장이 겹치면 늦게 끝난 쪽이 먼저 것을 덮어써 점이 사라진다 */
+let trkQ = Promise.resolve();
+function addTrack(pts) { const run = trkQ.then(() => addTrack0(pts)); trkQ = run.catch(() => {}); return run; }
+async function addTrack0(pts) {
   const by = {};
   pts.forEach(p => { (by[dayKey(p[0])] = by[dayKey(p[0])] || []).push(p); });
   for (const k of Object.keys(by)) {
@@ -443,7 +454,7 @@ async function trkNative() {
   if (!TRK || !TRK.take) return 0;
   try {
     const { text } = await TRK.take(); if (!text) return 0;
-    const pts = text.split('\n').map(l => l.split(',').map(Number)).filter(x => x.length >= 3 && x[0] > 0 && (!x[3] || x[3] <= 60)).map(x => [x[0], r5(x[1]), r5(x[2])]);
+    const pts = text.split('\n').map(l => l.split(',').map(Number)).filter(x => x.length >= 3 && x[0] > 0 && (!x[3] || x[3] <= 150)).map(x => [x[0], r5(x[1]), r5(x[2]), Math.round(x[3] || 0)]);
     if (pts.length) await addTrack(pts);
     return pts.length;
   } catch (e) { return 0; }
@@ -454,11 +465,12 @@ async function trkNative() {
 let trkWatch = null, trkBuf = [], trkLast = null, trkTimer = null, trkLive = null, trkBusy = false;
 function trkFlush() { if (!trkBuf.length) return; const b = trkBuf; trkBuf = []; addTrack(b).catch(() => {}); }
 function trkPoint(lat, lng, acc, t) {
-  if (acc > 60) return;
-  if (trkLast && t - trkLast[0] < 60000 && dist({ lat: trkLast[1], lng: trkLast[2] }, { lat, lng }) < 20) return;
-  trkLast = [t, r5(lat), r5(lng)]; trkBuf.push(trkLast);
+  if (!(acc <= 150)) return;
+  const p = [t, r5(lat), r5(lng), Math.round(acc)];
+  if (trkLast && t - trkLast[0] < 60000 && !(weak(trkLast) && fine(p)) && dist({ lat: trkLast[1], lng: trkLast[2] }, { lat, lng }) < 20) return;
+  trkLast = p; trkBuf.push(p);
   if (trkBuf.length >= (APP ? 5 : 20)) trkFlush();
-  try { if (trkLive && trkLive.getMap()) trkLive.getPath().push(LL(trkLast[1], trkLast[2])); } catch (e) {}   /* 열린 지도에 실시간으로 선 잇기 */
+  try { if (fine(p) && trkLive && trkLive.getMap()) trkLive.getPath().push(LL(p[1], p[2])); } catch (e) {}   /* 열린 지도에 실시간으로 선 잇기 */
 }
 async function trkSync() {
   if (trkBusy) return; trkBusy = true;
@@ -550,36 +562,72 @@ function walkSeq(r, s) {
   seq.push({ lat: s.lat, lng: s.lng });
   return seq;
 }
-/* 한 회차의 선 그리기: 실제 길 = 파란 실선, 실제 길이 없는 구간 = 도로 추정 회색 점선 (추정도 안 되면 직선 점선) */
+/* 회차 색: 1회차 파랑 · 2회차 분홍 · 3회차 초록 · 4회차 갈색 (선·정차 네모·배달한 핀이 모두 이 색) */
+const RC = ['#2563EB', '#DB2777', '#059669', '#B45309', '#7C3AED'], RCN = ['파랑', '분홍', '초록', '갈색', '보라'];
+const rcol = r => RC[((r.no || 1) - 1) % RC.length], rcolName = r => RCN[((r.no || 1) - 1) % RCN.length];
+/* GPS 끊김: 좋은 점 사이가 10분 넘게 비었고 300m 넘게 옮겨져 있으면 (그 사이 길을 모른다) */
+function trkGaps(tr) {
+  const g = [], f = tr.filter(fine);
+  for (let i = 1; i < f.length; i++) {
+    const a = f[i - 1], b = f[i];
+    if (b[0] - a[0] > 600000 && dist({ lat: a[1], lng: a[2] }, { lat: b[1], lng: b[2] }) > 300) g.push({ a, b, weak: tr.filter(p => weak(p) && p[0] > a[0] && p[0] < b[0]).length });
+  }
+  return g;
+}
+/* 한 회차의 선 그리기 (색 = 회차 색): 실제 길 = 실선, 실제 길이 없는 구간 = 도로 추정 긴 점선 (추정도 안 되면 직선),
+   단지 안 걸은 길 = 짧은 점선, GPS 끊긴 구간 = 빨간 점선 직선 */
 async function routeLines(r, map, keep, alive = () => true) {
   const k = Object.keys(S.days).find(d => S.days[d].rounds.includes(r)); if (!k) return;
   await trkNative();
   const t0 = (r.leftAt || r.startedAt) - 60000, t1 = (r.closedAt || Date.now()) + 60000;
-  const tr = ((await IDB.get('trk:' + k).catch(() => null)) || []).concat(trkBuf).filter(p => p[0] >= t0 && p[0] <= t1).sort((a, b) => a[0] - b[0]);
+  const all = ((await IDB.get('trk:' + k).catch(() => null)) || []).concat(trkBuf).filter(p => p[0] >= t0 && p[0] <= t1).sort((a, b) => a[0] - b[0]);
+  const tr = all.filter(fine), col = rcol(r);
   if (!alive()) return;
   let seg = [], last = null;
-  const flush = (end) => { if (seg.length > 1 || (end && r === curRound())) { last = new naver.maps.Polyline({ map, path: seg.map(p => LL(p[1], p[2])), strokeWeight: 5, strokeColor: '#2563EB', strokeOpacity: .85 }); keep(last); } seg = []; };
+  const flush = (end) => { if (seg.length > 1 || (end && r === curRound())) { last = new naver.maps.Polyline({ map, path: seg.map(p => LL(p[1], p[2])), strokeWeight: 5, strokeColor: col, strokeOpacity: .85 }); keep(last); } seg = []; };
   tr.forEach((p, i) => { if (i && p[0] - tr[i - 1][0] > 240000) flush(); seg.push(p); }); flush(true);
   if (r === curRound() && last) trkLive = last;   /* 새 위치가 오면 이 선 끝에 이어 붙인다 */
+  const gaps = trkGaps(all);
+  gaps.forEach(({ a, b }) => keep(new naver.maps.Polyline({ map, path: [LL(a[1], a[2]), LL(b[1], b[2])], strokeWeight: 4, strokeColor: '#DC2626', strokeOpacity: .9, strokeStyle: 'dot', strokeLineCap: 'round' })));
   const sp = startPt(r);
   const seq = (sp ? [{ lat: sp.lat, lng: sp.lng, t: r.leftAt || r.startedAt, d: r.leftAt || r.startedAt }] : [])
     .concat(r.stops.filter(s => s.lat != null).map(s => ({ lat: s.lat, lng: s.lng, t: s.arriveAt, d: s.departAt || s.arriveAt })));
   for (let i = 0; i + 1 < seq.length; i++) {
     const a = seq[i], b = seq[i + 1];
     if (tr.filter(p => p[0] >= a.d && p[0] <= b.t).length >= 3) continue;     /* 이 구간은 실제 길이 있음 */
+    if (gaps.some(g => g.a[0] < b.t && g.b[0] > a.d)) continue;                /* GPS 끊긴 구간은 빨간 점선으로 이미 표시 */
     if (dist(a, b) < 30) continue;
     const c = (await roadPath(a, b)) || [[a.lat, a.lng], [b.lat, b.lng]];
     if (!alive()) return;
-    keep(new naver.maps.Polyline({ map, path: c.map(([y, x]) => LL(y, x)), strokeWeight: 4, strokeColor: '#475569', strokeOpacity: .75, strokeStyle: 'shortdash' }));
+    keep(new naver.maps.Polyline({ map, path: c.map(([y, x]) => LL(y, x)), strokeWeight: 4, strokeColor: col, strokeOpacity: .55, strokeStyle: 'longdash' }));
   }
-  /* 단지 안에서 걸은 길 (보라 점선, 추정) */
+  /* 단지 안에서 걸은 길 (짧은 점선, 추정) */
   for (const s of r.stops) {
     const q = walkSeq(r, s);
     for (let i = 0; i + 1 < q.length; i++) {
       const w = await walkPath(q[i], q[i + 1]); if (!alive()) return;
-      keep(new naver.maps.Polyline({ map, path: w.c.map(([y, x]) => LL(y, x)), strokeWeight: 5, strokeColor: '#7C3AED', strokeOpacity: .9, strokeStyle: 'shortdash', strokeLineCap: 'round' }));
+      keep(new naver.maps.Polyline({ map, path: w.c.map(([y, x]) => LL(y, x)), strokeWeight: 4, strokeColor: col, strokeOpacity: .9, strokeStyle: 'shortdot', strokeLineCap: 'round' }));
     }
   }
+}
+/* 회차 핀: 배달한 핀 = 회차 색 + '몇 번째 정차에서 배달했는지' 숫자, 남은 핀 = 주황 + 목록 번호 */
+function roundPins(r, m, push, onPt) {
+  groupsOf(r).forEach(g => {
+    const h = g.items[0], n = g.items.length, left = g.items.filter(a => !a.done).length;
+    const sn = g.items.filter(a => a.done && a.stopId).map(a => (r.stops.find(s => s.id === a.stopId) || {}).no).filter(Boolean);
+    const cnt = n === 1 ? '' : (left ? String(left) : '✓');
+    const mk = nPin(m, h.lat, h.lng, left ? '' : 'done rd', left || !sn.length ? String(g.no) : String(Math.min(...sn)), left ? 2 : 1, cnt, () => openGroup(r, g));
+    if (!left) mk._el.style.setProperty('--pc', rcol(r));
+    push(mk); onPt(h);
+  });
+  r.stops.forEach(s => { if (s.lat == null) return; const mk = nPin(m, s.lat, s.lng, 'stop', 'P' + s.no, 3); mk._el.style.background = rcol(r); push(mk); onPt(s); });
+}
+/* 지도 아래 설명: 지금 그린 회차만 색으로 */
+function legendHtml(rounds) {
+  const sw = c => `<i style="display:inline-block;width:18px;height:5px;border-radius:3px;background:${c};vertical-align:middle;margin-right:4px"></i>`;
+  return (rounds.length ? rounds.map(r => sw(rcol(r)) + r.no + '회차').join(' &nbsp;') + '<br>' : '') +
+    '실선 = 실제 간 길 · 긴 점선 = 도로로 추정 · 짧은 점선 = 단지 안 걸은 길(추정) · <span style="color:#DC2626;font-weight:700">빨간 점선 = GPS 끊김</span><br>' +
+    '네모 P3 = 3번째 정차 · 색 핀 숫자 = 몇 번째 정차에서 배달했는지 · 주황 핀 = 아직 남은 주소';
 }
 
 function render() {
@@ -1645,15 +1693,18 @@ async function gpsStops(r) {
   /* 앞 회차가 끝난 뒤 ~ 이 회차 마감까지 (회차를 늦게 시작해도 그날 길을 다 본다) */
   const prevEnd = rs.slice(0, i).reduce((m, x) => Math.max(m, x.closedAt || 0), 0);
   const t0 = prevEnd, t1 = r.closedAt || Date.now();
-  const pts = ((await IDB.get('trk:' + k).catch(() => null)) || []).concat(trkBuf).filter(p => p[0] > t0 && p[0] <= t1).sort((a, b) => a[0] - b[0]);
+  const pts = ((await IDB.get('trk:' + k).catch(() => null)) || []).concat(trkBuf).filter(p => p[0] > t0 && p[0] <= t1 && fine(p)).sort((a, b) => a[0] - b[0]);
   const P = q => ({ lat: q[1], lng: q[2] });
   let runs = [], cur = null;
   for (let j = 0; j < pts.length; j++) {
     const a = pts[j], b = pts[j + 1];
     if (!cur) cur = [a];
     if (!b) break;
-    const dt = (b[0] - a[0]) / 1000, v = dt > 0 ? dist(P(a), P(b)) / dt : 99;
-    if (v < GPS_DRIVE) cur.push(b);
+    const dt = (b[0] - a[0]) / 1000, dd = dist(P(a), P(b)), v = dt > 0 ? dd / dt : 99;
+    /* GPS 가 오래 끊긴 건 정차가 아니다 (12-14 2회차: 2시간 23분 끊김이 정차 하나로 잡혀 주소 23건이 몰림).
+       지하주차장에 세우고 단지를 도는 건 40분 안, 나온 자리가 600m 안이면 정차로 본다 */
+    const lost = dt > 2400 || (dt > 600 && dd > 600);
+    if (v < GPS_DRIVE && !lost) cur.push(b);
     else { runs.push(cur); cur = null; }
   }
   if (cur) runs.push(cur);
@@ -1886,16 +1937,10 @@ function drawRoute(box, rounds) {
     const pts = [];
     const add = (lat, lng, cls, txt, z) => { nPin(m, lat, lng, cls, txt, z); pts.push(LL(lat, lng)); };
     rounds.forEach(r => {
-      groupsOf(r).forEach(g => {
-        const h = g.items[0], n = g.items.length, left = g.items.filter(a => !a.done).length;
-        const cnt = n === 1 ? '' : (left ? String(left) : '✓');
-        nPin(m, h.lat, h.lng, left ? '' : 'done', String(g.no), left ? 2 : 1, cnt, () => openGroup(r, g));
-        pts.push(LL(h.lat, h.lng));
-      });
       const sp = startPt(r);
       if (sp) add(sp.lat, sp.lng, 'stop', '출발', 3);
       routeLines(r, m, () => {});
-      r.stops.forEach(s => { if (s.lat != null) add(s.lat, s.lng, 'stop', 'P' + s.no, 3); });
+      roundPins(r, m, () => {}, p => pts.push(LL(p.lat, p.lng)));
     });
     if (pts.length === 1) m.setCenter(pts[0]);
     else if (pts.length) { const b = new naver.maps.LatLngBounds(pts[0], pts[0]); pts.forEach(p => b.extend(p)); m.fitBounds(b, { top: 40, right: 40, bottom: 40, left: 40 }); }
@@ -1939,17 +1984,12 @@ function mvOpen(o) {
     }
     mapAngle = 0; vScale = 1; applyMapRotation(); mvResize();
     mvObjs.forEach(x => x.setMap(null)); mvObjs = []; mvPts = []; mvGen++;
+    if (!mvPickA) $('mvLegend').innerHTML = legendHtml(o.rounds || []) + '<br>두 손가락: 벌리면 확대 · 비틀면 회전 · 두 번 탭: 확대';
     (o.rounds || []).forEach(r => {
-      groupsOf(r).forEach(g => {
-        const h = g.items[0], n = g.items.length, left = g.items.filter(a => !a.done).length;
-        const cnt = n === 1 ? '' : (left ? String(left) : '✓');
-        mvObjs.push(nPin(VM, h.lat, h.lng, left ? '' : 'done', String(g.no), left ? 2 : 1, cnt, () => openGroup(r, g)));
-        mvPts.push({ lat: h.lat, lng: h.lng });
-      });
       const sp = startPt(r);
       if (sp) { mvObjs.push(nPin(VM, sp.lat, sp.lng, 'stop', '출발', 3)); mvPts.push({ lat: sp.lat, lng: sp.lng }); }
       const gen = mvGen; routeLines(r, VM, o => mvObjs.push(o), () => gen === mvGen);
-      r.stops.forEach(s => { if (s.lat != null) { mvObjs.push(nPin(VM, s.lat, s.lng, 'stop', 'P' + s.no, 3)); mvPts.push({ lat: s.lat, lng: s.lng }); } });
+      roundPins(r, VM, o => mvObjs.push(o), p => mvPts.push({ lat: p.lat, lng: p.lng }));
     });
     pinsUpright();
     if (mvPickA) {
@@ -2270,7 +2310,7 @@ function renderRec() {
       <select id="rDay">${days.map(k => `<option ${k === recDay ? 'selected' : ''}>${k}</option>`).join('')}</select>
       <div class="btns"><button class="btn" id="cDay">${IC.down}이 날 CSV</button><button class="btn" id="cAll">${IC.down}전체 CSV</button></div></div>
     <div id="mapbox" style="height:38vh">지도 불러오는 중…</div>
-    <p class="help" style="margin:6px 0 0">파란 실선 = 실제 간 길 · 회색 점선 = 실제 길이 없어 도로로 추정한 길 · 보라 점선 = 단지 안에서 돈 순서대로 걸은 길(추정)</p>
+    <p class="help" style="margin:6px 0 0">${legendHtml(d.rounds)}</p>
     <button class="btn full" id="rBig" style="margin-top:8px">지도 크게 보기 (확대·회전)</button>
     <div class="card" style="margin-top:12px"><h2>실제 간 길</h2>
       <p class="muted" id="trkInfo" style="margin:0">확인 중…</p>
@@ -2295,7 +2335,19 @@ function renderRec() {
       <p class="help">잘못 시작한 회차·시험 기록을 지울 때 써요. 지운 직후에는 알림에서 되돌릴 수 있어요.</p></div>`;
   $('mBack').onclick = () => { view = 'main'; render(); };
   bindPool(recDay);
-  IDB.get('trk:' + recDay).then(t => { if ($('trkInfo')) $('trkInfo').textContent = t && t.length ? `이 날 길 점 ${t.length}개 · ${hm(t[0][0])}~${hm(t[t.length - 1][0])}` : '이 날 저장된 실제 길이 없어요.'; }).catch(() => {});
+  IDB.get('trk:' + recDay).then(t => {
+    const el = $('trkInfo'); if (!el) return;
+    if (!t || !t.length) { el.textContent = '이 날 저장된 실제 길이 없어요.'; return; }
+    /* 회차마다 점 수와 GPS 끊긴 구간 */
+    const dur = ms => { const m = Math.round(ms / 60000); return m >= 60 ? Math.floor(m / 60) + '시간 ' + (m % 60) + '분' : m + '분'; };
+    const rows = d.rounds.map(r => {
+      const a = (r.leftAt || r.startedAt) - 60000, b = (r.closedAt || Date.now()) + 60000;
+      const p = t.filter(q => q[0] >= a && q[0] <= b), g = trkGaps(p), w = p.filter(weak).length;
+      return `<div style="margin-top:6px"><b style="color:${rcol(r)}">${r.no}회차</b> · 길 점 ${p.filter(fine).length}개${w ? ' · 약한 신호 ' + w + '개' : ''}` +
+        (g.length ? g.map(x => `<br><span style="color:var(--red);font-weight:700">GPS 끊김 ${hm(x.a[0])}~${hm(x.b[0])} (${dur(x.b[0] - x.a[0])})</span>${x.weak ? ' — 약한 신호만 ' + x.weak + '개' : ''}`).join('') : ' · 끊김 없음') + '</div>';
+    }).join('');
+    el.innerHTML = `이 날 길 점 ${t.length}개 · ${hm(t[0][0])}~${hm(t[t.length - 1][0])}${rows}`;
+  }).catch(() => {});
   $('gpxBtn').onclick = () => $('gpxIn').click();
   $('gpxIn').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return; const ds = await importGpx(fs); if (ds.length) { if (ds.includes(recDay) || !S.days[ds[0]]) render(); else { recDay = ds[0]; render(); } } };
   if ($('bStopAdd')) $('bStopAdd').onclick = () => openStopAdd(recDay);
