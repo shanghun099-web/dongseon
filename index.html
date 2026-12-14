@@ -554,10 +554,13 @@ async function walkPath(a, b) {
   return { c: [[a.lat, a.lng], [b.lat, b.lng]], m, s: Math.round(m / 1.2), guess: true };
 }
 /* 정차 하나에서 걸은 길: 주차 자리 → 돈 순서대로 동 → 다시 주차 자리 */
+/* 걸은 길은 주차한 곳에서 250m 안 주소만 잇는다. 짐 들고 그보다 멀리 걸어갈 리 없어서,
+   더 먼 주소(GPS 가 끊겨 잘못 붙었거나 400m 규칙으로 '확인' 붙은 것)는 선을 긋지 않는다 (12-14: 430~905m 짜리 선이 그어졌었음) */
+const WALK_MAX = 250;
 function walkSeq(r, s) {
   if (s.lat == null) return [];
   const seq = [{ lat: s.lat, lng: s.lng }];
-  stopAddrs(r, s).filter(a => a.lat != null).forEach(a => { const l = seq[seq.length - 1]; if (dist(l, a) > 15) seq.push({ lat: a.lat, lng: a.lng }); });
+  stopAddrs(r, s).filter(a => a.lat != null && dist(s, a) <= WALK_MAX).forEach(a => { const l = seq[seq.length - 1]; if (dist(l, a) > 15) seq.push({ lat: a.lat, lng: a.lng }); });
   if (seq.length < 2) return [];
   seq.push({ lat: s.lat, lng: s.lng });
   return seq;
