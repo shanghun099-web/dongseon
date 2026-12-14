@@ -632,7 +632,7 @@ async function routeLines(r, map, keep, alive = () => true) {
   flush(true);
   const drawn = pieces.map(x => {
     const foot = inStop(x[x.length - 1]);
-    last = new naver.maps.Polyline({ map, path: x.map(p => LL(p[1], p[2])), strokeWeight: foot ? 3 : 5, strokeColor: col, strokeOpacity: foot ? .7 : .85 });
+    last = new naver.maps.Polyline({ map, path: x.map(p => LL(p[1], p[2])), strokeWeight: 5, strokeColor: col, strokeOpacity: .85 });   /* 차·걸음 같은 굵기 (사용자: 굵기가 섞이면 지저분) — 길 맞추기만 차도/보행로로 다르게 */
     keep(last); return { x, foot, pl: last };
   });
   if (r === curRound() && last) trkLive = last;   /* 새 위치가 오면 이 선 끝에 이어 붙인다 */
@@ -684,7 +684,7 @@ function roundPins(r, m, push, onPt) {
 function legendHtml(rounds) {
   const sw = c => `<i style="display:inline-block;width:18px;height:5px;border-radius:3px;background:${c};vertical-align:middle;margin-right:4px"></i>`;
   return (rounds.length ? rounds.map(r => sw(rcol(r)) + r.no + '회차').join(' &nbsp;') + '<br>' : '') +
-    '굵은 실선 = 실제 차로 간 길 · 가는 실선 = 실제 걸은 길 (둘 다 길에 맞춰 그림) · 긴 점선 = 도로로 추정 · 짧은 점선 = 걸은 길 추정 · <span style="color:#DC2626;font-weight:700">빨간 점선 = GPS 끊김</span><br>' +
+    '실선 = 실제 간 길 (차·걸음, 길에 맞춰 그림) ·긴 점선 = 도로로 추정 · 짧은 점선 = 걸은 길 추정 · <span style="color:#DC2626;font-weight:700">빨간 점선 = GPS 끊김</span><br>' +
     '꽉 찬 네모 P3 = 3번째 주차 · 흰 핀 = 배달한 집 (누르면 몇 번째 주차인지) · 주황 핀 = 아직 남은 주소';
 }
 
