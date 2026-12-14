@@ -495,6 +495,21 @@ async function trkSync() {
   } catch (e) { trkWatch = null; } finally { trkBusy = false; }
 }
 document.addEventListener('visibilitychange', trkSync);
+/* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
+   앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
+const APPVER = '2026-12-15b';
+async function checkUpdate() {
+  if (document.hidden || curRound() || !navigator.onLine) return;
+  try {
+    const t = await (await fetch('./?ver=' + Date.now(), { cache: 'no-store' })).text();
+    const m = t.match(/const APPVER = '([^']+)'/);
+    /* 더 새 판일 때만, 그리고 같은 판으로는 한 번만 (인터넷 쪽에 옛 판이 남아 있어도 계속 다시 불러오지 않게) */
+    const tried = sessionStorage.getItem('dongseon.upd');
+    if (m && m[1] > APPVER && tried !== m[1] && !curRound()) { sessionStorage.setItem('dongseon.upd', m[1]); toast('새 판으로 바꾸는 중…'); setTimeout(() => location.reload(), 600); }
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', checkUpdate);
+setTimeout(checkUpdate, 4000);
 window.addEventListener('pagehide', trkFlush);
 document.addEventListener('visibilitychange', () => { if (document.hidden) trkFlush(); });
 /* 파일 저장: 웹은 내려받기, APK 는 공유 창 (드라이브·내 파일·카톡 나에게 등으로 보관) */
