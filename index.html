@@ -628,7 +628,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-16e';
+const APPVER = '2026-12-17a';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -2079,12 +2079,12 @@ function openDoneRound(r) {
     <p class="muted" style="margin:0">주소 ${r.addresses.length}건 · 짝지은 것 ${dn}건 · 정차 ${r.stops.length}번${left ? ` · <b>아직 안 짝지은 주소 ${left}건</b>` : ''}</p>
     <button class="btn pri full" id="drCap" style="margin-top:14px;flex-direction:column;gap:2px">${IC.up}${r.no}회차 배달 캡처 올리기<small style="font-weight:500">이 회차에 배달한 목록 캡처 (여러 장 한꺼번에)</small></button>
     ${left ? `<button class="btn full" id="drGps" style="margin-top:8px">GPS로 짝짓기 (${left}건)</button>
-    <button class="btn full" id="drTime" style="margin-top:8px">완료시간으로 넣기 (${left}건)</button>` : ''}
+    <button class="btn full" id="drMap" style="margin-top:8px">${IC.map || ''}지도에서 집과 P 잇기</button>` : ''}
     <button class="btn full" id="drRec" style="margin-top:8px">이 날 기록 보기</button>
     <button class="btn warn full" id="drOpen" style="margin-top:8px">${r.no}회차 다시 열기 (마감을 잘못 눌렀을 때)</button>`);
   $('drCap').onclick = () => { if (!aiKeyOk()) return; capRound = r; closeSheet(); $('fileIn').click(); };
   if ($('drGps')) $('drGps').onclick = () => openGpsMatch(r);
-  if ($('drTime')) $('drTime').onclick = () => openStopAdd(k);
+  if ($('drMap')) $('drMap').onclick = () => { closeSheet(); openPairMap(k); };
   $('drRec').onclick = () => { closeSheet(); recDay = k; view = 'rec'; render(); };
   $('drOpen').onclick = () => {
     if (!confirm(`${r.no}회차를 다시 열까요? 마감 시각이 지워지고 그 회차로 돌아가요.`)) return;
@@ -2098,11 +2098,9 @@ function afterRoundCap(r, read, n) {
     <p class="muted" style="margin:0">캡처에서 주소 ${read}개를 읽었어요 · 새로 넣은 것 ${n}건 (같은 주소는 한 번만)</p>
     <p style="margin:12px 0 0">이제 배달한 곳과 짝지어요. 위치 찾기가 끝나야 짝지을 수 있어요.</p>
     <button class="btn pri full" id="acGps" style="margin-top:12px">GPS로 짝짓기 (${left}건)</button>
-    <button class="btn full" id="acTime" style="margin-top:8px">GPS가 없으면: 완료시간으로 넣기</button>
     <button class="btn full" id="acMore" style="margin-top:8px">${IC.up}캡처 더 올리기</button>
     <button class="btn full" id="acNo" style="margin-top:8px">나중에 하기</button>`);
   $('acGps').onclick = () => openGpsMatch(r);
-  $('acTime').onclick = () => openStopAdd(dayOfRound(r));
   $('acMore').onclick = () => { capRound = r; closeSheet(); $('fileIn').click(); };
   $('acNo').onclick = closeSheet;
 }
@@ -2192,7 +2190,8 @@ function poolCard(k) {
     <div class="btns"><button class="btn pri" id="plCap">${IC.up}캡처 올리기</button>
       <button class="btn" id="plGo" ${ok ? '' : 'disabled'}>GPS로 짝짓기</button></div>
     ${d.rounds.some(r => r.stops.length) && (pool.length || d.rounds.some(r => r.addresses.length)) ? `<button class="btn pri full" id="plMap" style="margin-top:8px">${IC.map || ''}지도에서 집과 P 잇기</button>` : ''}
-    ${pool.length ? `<button class="btn full" id="plAdd" style="margin-top:8px">${IC.plus}못 맞춘 주소, 완료시간으로 넣기</button>
+    ${f ? `<button class="btn full" id="plFix" style="margin-top:8px">위치 못 찾은 주소 ${f}건 고치기</button>` : ''}
+    ${pool.length ? `
     <button class="btn full" id="plClr" style="margin-top:8px">남은 주소 ${pool.length}건 비우기</button>` : ''}
     <p class="help">받는 분 이름·전화번호는 가리고 찍어요. 같은 주소를 두 번 올려도 한 번만 들어가요.</p></div>`;
 }
@@ -2200,7 +2199,7 @@ function bindPool(k) {
   $('plCap').onclick = () => { if (!aiKeyOk()) return; capPool = k; $('fileIn').click(); };
   $('plGo').onclick = () => openDayMatch(k);
   if ($('plMap')) $('plMap').onclick = () => openPairMap(k);
-  if ($('plAdd')) $('plAdd').onclick = () => openStopAdd(k);
+  if ($('plFix')) $('plFix').onclick = () => openFixAddrs(k);
   if ($('plClr')) $('plClr').onclick = () => { if (!confirm('아직 안 넣은 주소를 비울까요?')) return; snap(); S.days[k].pool = []; save(); render(); toast('비웠어요', '', undo); };
 }
 
@@ -2391,7 +2390,7 @@ function pmBar() {
   else if (PM.sel.size) {
     const anyIn = all.some(a => PM.sel.has(a.id) && pmIn(a, SI));
     h = `<p style="font-size:19px"><b>${PM.sel.size}집 골랐어요</b></p><p class="muted">→ 이 집들 배달할 때 <b>차 세운 P</b>를 누르세요</p>
-      <div class="btns"><button class="btn" id="pmClr">다시 고르기</button>${anyIn ? '<button class="btn" id="pmFree">이은 것 풀기</button>' : ''}</div>`;
+      <div class="btns"><button class="btn" id="pmClr">다시 고르기</button>${PM.sel.size <= 3 ? '<button class="btn" id="pmFix">주소 고치기</button>' : ''}${anyIn ? '<button class="btn" id="pmFree">이은 것 풀기</button>' : ''}</div>`;
   } else if (x) {
     const mine = all.filter(a => a.stopId === x.s.id && a.done), want = x.s.cnt;
     const left = want != null ? want - mine.length : null;
@@ -2410,7 +2409,8 @@ function pmBar() {
   on('pmFree', () => { snap(); const n = all.filter(a => PM.sel.has(a.id) && pmIn(a, SI)); n.forEach(pmUnbind); PM.sel.clear(); pmRefresh(`${n.length}집을 풀었어요`); });
   on('pmAuto', pmAuto);
   on('pmAdd', () => { PM.cross = { kind: 'add' }; PM.focus = null; $('mvCross').hidden = false; pmDraw(); pmBar(); });
-  on('pmNoPos', pmNoPosList);
+  on('pmNoPos', () => openFixAddrs(PM.k));
+  on('pmFix', () => openFixAddrs(PM.k, [...PM.sel]));
   if (x) {
     on('pmX', () => { PM.focus = null; pmDraw(); pmBar(); });
     on('pmTime', () => pmTime(x));
@@ -2427,6 +2427,34 @@ function pmBar() {
     $('pmPrev').onclick = () => i > 0 && pmGo(ord[i - 1].s.id);
     $('pmNext').onclick = () => i < ord.length - 1 && pmGo(ord[i + 1].s.id);
   }
+}
+/* 주소 글자 고치기 → 다시 찾기 → 지도에 핀 (12-17 사용자: 캡처를 글자로 읽다 틀린 주소는 내가 고치면 다시 꽂아 줘)
+   ids 없으면 그날 위치 못 찾은 주소 전부, 있으면 그 주소들(지도에서 고른 핀 — 엉뚱한 자리에 꽂힌 것도 고칠 수 있게) */
+async function geoOne(a) { while (geoBusy) await new Promise(z => setTimeout(z, 300)); await geocodeAll({ addresses: [a] }); }
+function openFixAddrs(k, ids) {
+  const all = pmAll(k), list = ids ? all.filter(a => ids.includes(a.id)) : all.filter(a => a.lat == null && !a.done);
+  if (!list.length) { closeSheet(); toast('위치 못 찾은 주소가 없어요'); return; }
+  sheet(`<h3>${ids ? '주소 고치기' : '위치 못 찾은 주소 ' + list.length + '건'}</h3>
+    <p class="muted" style="margin:0 0 6px">캡처 글자를 잘못 읽은 곳을 고치고 [찾기]를 누르면 지도에 핀이 꽂혀요. 예: 영등대로 → 영동대로, 일원로 8길 → 일원로8길</p>
+    ${list.map(a => `<div style="padding:8px 0;border-top:1px solid var(--line)">
+      <div class="muted" style="font-size:13px">${a.detail ? esc(a.detail) + ' · ' : ''}${a.status === 'wait' ? '찾는 중…' : a.lat == null ? '<b style="color:#DC2626">못 찾음</b>' : '찾음: ' + esc(a.found || adr(a))}</div>
+      <div style="display:flex;gap:8px;margin-top:4px"><input data-fi="${a.id}" value="${esc(a.addr)}" style="flex:1;min-width:0" aria-label="주소 글자">
+      <button class="btn pri" data-fg="${a.id}" style="flex:0 0 70px;min-height:48px">찾기</button></div>
+      ${PM && a.lat == null ? `<button class="mini${PM.sel.has(a.id) ? ' on' : ''}" data-fs="${a.id}" style="margin-top:6px">${PM.sel.has(a.id) ? '골랐음 — 지도에서 P 누르기' : '그래도 못 찾으면: 골라서 P에 잇기'}</button>` : ''}</div>`).join('')}
+    <button class="btn full" id="fxNo" style="margin-top:12px">닫기</button>`);
+  $('fxNo').onclick = () => { closeSheet(); if (PM) { pmDraw(); pmBar(); } else render(); };
+  document.querySelectorAll('[data-fs]').forEach(b => b.onclick = () => { const id = b.dataset.fs; PM.sel.has(id) ? PM.sel.delete(id) : PM.sel.add(id); PM.focus = null; openFixAddrs(k, ids); });
+  document.querySelectorAll('[data-fg]').forEach(b => b.onclick = async () => {
+    const a = list.find(z => z.id === b.dataset.fg), t = document.querySelector(`[data-fi="${a.id}"]`).value.trim();
+    if (t.length < 3) return toast('주소를 넣어 주세요', 'err');
+    snap(); Object.assign(a, { addr: t, status: 'wait', fixed: false, lat: null, lng: null, road: undefined, ocrTry: true }); save();
+    b.disabled = true; b.textContent = '찾는 중';
+    await geoOne(a);
+    const ok = a.status === 'ok' && a.lat != null;
+    toast(ok ? '찾았어요 — 지도에 핀을 꽂았어요' : '아직 못 찾았어요. 길 이름과 번호를 확인해 주세요', ok ? '' : 'err');
+    if (PM) { pmDraw(); pmBar(); if (ok) VM.setCenter(LL(a.lat, a.lng)); }
+    if ($('sheet').classList.contains('open')) openFixAddrs(k, ids);
+  });
 }
 /* 지도에 못 꽂는 주소 (위치를 못 찾음): 골라서 P에 잇거나, 글자를 고쳐 다시 찾기 */
 function pmNoPosList() {
@@ -2881,8 +2909,6 @@ function renderRec() {
         <div class="a">${r.no}-${s.no} · ${hm(s.arriveAt)}~${hm(s.departAt) || '…'} · ${stopCnt(r, s)}건${s.cnt != null && r.addresses.some(a => a.done) && n !== s.cnt ? ` <span class="pill ck">주소 ${n}건 · ${s.cnt > n ? (s.cnt - n) + '건 모자람' : (n - s.cnt) + '건 많음'}</span>` : ''} ${s.auto ? '<span class="pill">자동 마감</span>' : ''}${s.gps ? ' <span class="pill gp">GPS</span>' : ''}${s.manual ? ' <span class="pill">' + (s.est ? '추정' : '직접') + '</span>' : ''}${ck ? ' <span class="pill ck">확인 ' + ck + '건</span>' : ''}</div>
         <div class="s">짐 ${mins(s.arriveAt, s.walkAt) ?? '-'}분 · 도보 ${mins(s.walkAt, s.departAt) ?? '-'}분${s.park ? ' · 주차 ' + esc(s.park) : ''}${s.memo ? ' · ' + esc(s.memo) : ''}</div></div>
         <button class="mini" data-se="${r.id}|${s.id}">고치기</button></div>`; }).join('') || '<p class="muted">정차 기록이 없어요.</p>'}
-      ${d.rounds.length ? `<button class="btn full" id="bStopAdd" style="margin-top:10px">${IC.plus}완료시간으로 정차 넣기</button>
-      <p class="help">GPS로 못 맞춘 주소는 배달 사진에 찍힌 완료시간만 넣으면 앱이 정차를 만들어요.</p>` : ''}
     </div>
     <div class="card"><h2>회차 기록</h2>${d.rounds.map(r => `<div class="li"><div class="grow"><div class="a">${r.no}회차 · ${esc(r.start || '')}~${esc(r.end || '')}${r === curRound() ? ' <span class="pill">하는 중</span>' : ''}</div>
       <div class="s">주소 ${r.addresses.length}건 · 배송 ${r.addresses.filter(a => a.done).length}건 · 정차 ${r.stops.length}번</div></div>
@@ -2906,7 +2932,6 @@ function renderRec() {
   }).catch(() => {});
   $('gpxBtn').onclick = () => $('gpxIn').click();
   $('gpxIn').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return; const ds = await importGpx(fs); if (ds.length) { if (ds.includes(recDay) || !S.days[ds[0]]) render(); else { recDay = ds[0]; render(); } } };
-  if ($('bStopAdd')) $('bStopAdd').onclick = () => openStopAdd(recDay);
   document.querySelectorAll('[data-se]').forEach(b => b.onclick = () => { const [rid, sid] = b.dataset.se.split('|'); const r = d.rounds.find(x => x.id === rid); openStopEdit(r, r && r.stops.find(x => x.id === sid)); });
   document.querySelectorAll('[data-gm]').forEach(b => b.onclick = () => openGpsMatch(d.rounds.find(x => x.id === b.dataset.gm)));
   document.querySelectorAll('[data-rd]').forEach(b => b.onclick = () => {
