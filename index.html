@@ -318,7 +318,7 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
   <div id="mvWrap"><div id="mvMap"></div></div>
   <div id="mvCross" hidden></div>
   <div class="mvbar">
-    <button class="mvb" id="mvBack" aria-label="지도 닫기"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>닫기</button>
+    <button class="mvb" id="mvBack" aria-label="뒤로"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>뒤로</button>
     <div id="mvTitle"></div>
     <button class="mvb" id="mvAngle" hidden aria-label="지도를 북쪽으로 돌리기"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 3l4 9h-8z" fill="currentColor"/><path d="M12 12v9"/></svg><span id="mvAngleT">0°</span> 북쪽으로</button>
   </div>
@@ -392,8 +392,8 @@ const stopCnt = (r, s) => s.cnt != null ? s.cnt : stopN(r, s);
 const roundCnt = r => r.stops.reduce((m, s) => m + stopCnt(r, s), 0);
 const cntRow = (c, attr) => `<div class="cnts" role="group" aria-label="배송 건수">${[1, 2, 3, 4].map(n => `<button class="cn ${c === n ? 'on' : ''}" ${attr}="${n}" aria-pressed="${c === n}">${n}</button>`).join('')}<button class="cn ${c >= 5 ? 'on' : ''}" ${attr}="more" aria-pressed="${c >= 5}">${c >= 5 ? c : '5+'}</button></div>`;
 /* 5건 넘을 때 고르기 */
-function pickMany(cur, done) {
-  sheet(`<h3>배송 몇 건?</h3><div class="cnts" style="grid-template-columns:repeat(4,1fr)">${Array.from({ length: 16 }, (_, i) => i + 5).map(n => `<button class="cn ${cur === n ? 'on' : ''}" data-pm="${n}">${n}</button>`).join('')}</div>`);
+function pickMany(cur, done, up = null) {
+  sheet(`<h3>배송 몇 건?</h3><div class="cnts" style="grid-template-columns:repeat(4,1fr)">${Array.from({ length: 16 }, (_, i) => i + 5).map(n => `<button class="cn ${cur === n ? 'on' : ''}" data-pm="${n}">${n}</button>`).join('')}</div>`, up);
   document.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => { closeSheet(); done(+b.dataset.pm); });
 }
 /* 누르는 순간 화면 가운데에 크게 (1.2초) */
@@ -634,7 +634,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-17f';
+const APPVER = '2026-12-17g';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -2474,7 +2474,7 @@ function pmTime(x) {
   });
   document.querySelectorAll('[data-ptc]').forEach(b => b.onclick = () => {
     const set = n => { snap(); x.s.cnt = n; save(); pmDraw(); pmBar(); buzz(15); pmTime(x); };
-    b.dataset.ptc === 'more' ? pickMany(x.s.cnt, set) : set(+b.dataset.ptc);
+    b.dataset.ptc === 'more' ? pickMany(x.s.cnt, set, () => pmTime(x)) : set(+b.dataset.ptc);
   });
 }
 function pmBar() {
@@ -2559,8 +2559,8 @@ function pmList() {
   document.querySelectorAll('[data-lf]').forEach(b => b.onclick = () => { pmListAll = b.dataset.lf === '1'; pmList(); });
   document.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => {
     const a = all.find(z => z.id === b.dataset.lg); if (!a) return;
-    if (a.lat == null) return openFixAddrs(k, [a.id]);
-    closeSheet(); pmGoPin(a);
+    if (a.lat == null) { openFixAddrs(k, [a.id]); sheetUp = pmList; return; }
+    closeSheet(); pmGoPin(a); PM.ret = pmList;   /* 뒤로가기 = 목록으로 */
   });
 }
 /* 지도를 그 핀으로 옮기고 잠깐 반짝 */
@@ -2578,6 +2578,7 @@ async function geoOne(a) { while (geoBusy) await new Promise(z => setTimeout(z, 
 function openFixAddrs(k, ids) {
   const all = pmAll(k), list = ids ? all.filter(a => ids.includes(a.id)) : all.filter(a => a.lat == null && !a.done);
   if (!list.length) { closeSheet(); if (PM) { pmDraw(); pmBar(); } toast(ids ? '고칠 집이 없어요' : '위치 못 찾은 주소가 없어요'); return; }
+  const up0 = $('sheet').classList.contains('open') ? sheetUp : null;   /* 다시 그릴 때도 앞 창 기억 */
   sheet(`<h3>${ids ? '집 고치기 · ' + list.length + '건' : '위치 못 찾은 주소 ' + list.length + '건'}</h3>
     <p class="muted" style="margin:0 0 6px">주소 글자를 고치고 [찾기]를 누르면 지도에 다시 꽂혀요. 예: 영등대로 → 영동대로, 일원로 8길 → 일원로8길</p>
     ${list.map(a => `<div style="padding:8px 0;border-top:1px solid var(--line)">
@@ -2588,7 +2589,7 @@ function openFixAddrs(k, ids) {
       <button class="btn del" data-fx="${a.id}" style="flex:0 0 76px;min-height:48px;padding:0;white-space:nowrap">지우기</button></div>
       ${PM && a.lat == null ? `<button class="mini${PM.sel.has(a.id) ? ' on' : ''}" data-fs="${a.id}" style="margin-top:6px">${PM.sel.has(a.id) ? '골랐음 — 지도에서 P 누르기' : '그래도 못 찾으면: 골라서 P에 잇기'}</button>` : ''}</div>`).join('')}
     ${PM && ids && list.some(a => a.lat != null) ? '<button class="btn full" id="fxMove" style="margin-top:12px">지도 십자로 자리 옮기기</button>' : ''}
-    <button class="btn full" id="fxNo" style="margin-top:8px">닫기</button>`);
+    <button class="btn full" id="fxNo" style="margin-top:8px">닫기</button>`, up0);
   /* 동·호수는 칸을 벗어나면 저장 */
   const keepDetail = () => list.forEach(a => { const el = document.querySelector(`[data-fd="${a.id}"]`); if (el && el.value.trim() !== (a.detail || '')) { a.detail = el.value.trim(); save(); } });
   $('fxNo').onclick = () => { keepDetail(); closeSheet(); if (PM) { pmDraw(); pmBar(); } else render(); };
@@ -3041,7 +3042,7 @@ function preloadTiles(z) {
   if (tileSeen.size > 3000) tileSeen.clear();
 }
 /* 지도 화면 버튼 */
-$('mvBack').onclick = mvClose;
+$('mvBack').onclick = () => { if (!$('sheet').classList.contains('open')) stepBack(); };
 $('mvAngle').onclick = resetRotation;
 $('mvFitB').onclick = () => mvFit(true);
 $('mvMeB').onclick = () => mvLocate(true);
@@ -3338,7 +3339,7 @@ function openAddrMove(r, s, a, st) {
     ${near.length ? `<label class="f">가까운 정차</label>${near.map(row).join('')}` : ''}
     ${all.length > near.length ? `<label class="f">이 날 모든 정차 (시간 순)</label>${all.filter(x => !near.includes(x)).map(row).join('')}` : ''}
     <button class="btn warn full" id="mvUndone" style="margin-top:14px">배달 안 한 걸로 (정차에서 빼기)</button>
-    <button class="btn full" id="mvBack" style="margin-top:8px">돌아가기</button>`);
+    <button class="btn full" id="amBack" style="margin-top:8px">돌아가기</button>`, () => openStopEdit(r, s, st));
   const back = () => openStopEdit(r, s, st);
   document.querySelectorAll('[data-to]').forEach(b => b.onclick = () => {
     const [rid, sid] = b.dataset.to.split('|'), r2 = d.rounds.find(x => x.id === rid), s2 = r2 && r2.stops.find(x => x.id === sid); if (!s2) return;
@@ -3353,7 +3354,7 @@ function openAddrMove(r, s, a, st) {
     st.order = st.order.filter(id => id !== a.id);
     save(); render(); toast('안 한 걸로 돌렸어요', '', undo); back();
   };
-  $('mvBack').onclick = back;
+  $('amBack').onclick = back;
 }
 /* 이 날 분석: 회차마다 걸린 시간·시간당 배송·정차에서 머문 시간·체크 없는 정차 */
 function dayReport(d) {
@@ -3508,13 +3509,15 @@ async function loadModels(which) {
 }
 
 /* ═════════ 아래 시트 ═════════ */
-function sheet(html) {
+let sheetUp = null;   /* 뒤로가기 때 다시 열 앞 창 (없으면 그냥 닫기) */
+function sheet(html, up = null) {
+  sheetUp = up;
   $('sheet').innerHTML = html; $('sheet').classList.add('open'); $('dim').classList.add('show'); syncBack();
   /* 화면 읽기 순서를 시트로 옮긴다 (입력 칸에 바로 가면 폰 키보드가 튀어나와서 시트 자체에 둔다) */
   $('sheet').setAttribute('tabindex', '-1'); setTimeout(() => $('sheet').focus({ preventScroll: true }), 220);
 }
 document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if ($('sheet').classList.contains('open')) closeSheet(); else if (!$('mv').hidden) mvClose(); });
-function closeSheet() { $('sheet').classList.remove('open'); $('dim').classList.remove('show'); syncBack(); }
+function closeSheet() { sheetUp = null; $('sheet').classList.remove('open'); $('dim').classList.remove('show'); syncBack(); }
 
 /* ═════════ 폰 뒤로가기 ═════════
    시트·큰 지도·기록 화면이 열려 있으면 뒤로가기 = 그것만 닫고 앞 화면으로.
@@ -3528,9 +3531,22 @@ const roundOn = () => phase() !== 'none';
 /* 새 APK: 폰 뒤로가기를 앱 안쪽(자바)이 받아 dsBack() 에 묻는다.
    열린 창·큰 지도·기록 화면 → 닫고 첫 화면으로 / 첫 화면 → 앱 닫기 (회차 중이면 길 기록이 끊기지 않게 뒤로 숨기기만) */
 const NATIVE_BACK = APP && (Capacitor.PluginHeaders || []).some(h => h.name === 'TrackStore' && h.methods.some(m => m.name === 'backReady'));
+/* 한 단계 뒤로 (12-17 사용자: 뒤로가기 = 바로 전 단계). 창 → 앞 창 / 잇기 지도: 십자 → P 카드 → 고른 핀 → 목록 → 지도 닫기 */
+function stepBack() {
+  if ($('sheet').classList.contains('open')) { const up = sheetUp; closeSheet(); if (up) up(); return true; }
+  if (!$('mv').hidden) {
+    if (PM) {
+      if (PM.cross) { PM.cross = null; $('mvCross').hidden = true; pmDraw(); pmBar(); return true; }
+      if (PM.focus) { PM.focus = null; pmDraw(); pmBar(); return true; }
+      if (PM.sel.size) { PM.sel.clear(); pmDraw(); pmBar(); return true; }
+      if (PM.ret) { const f = PM.ret; PM.ret = null; f(); return true; }
+    }
+    mvClose(); return true;
+  }
+  return false;
+}
 window.dsBack = () => {
-  if ($('sheet').classList.contains('open')) { closeSheet(); return 'ok'; }
-  if (!$('mv').hidden) { mvClose(); return 'ok'; }
+  if (stepBack()) return 'ok';
   if (view !== 'main') { view = 'main'; render(); return 'ok'; }
   return roundOn() ? 'bg' : 'exit';
 };
@@ -3546,8 +3562,7 @@ function syncBack() {
 addEventListener('popstate', () => {
   backGuard = false;
   if (backSkip) { backSkip--; syncBack(); return; }
-  if ($('sheet').classList.contains('open')) closeSheet();
-  else if (!$('mv').hidden) mvClose();
+  if (stepBack()) { /* 한 단계 */ }
   else if (view !== 'main') { view = 'main'; render(); }
   else if (roundOn()) {
     /* 회차 중 첫 번째 뒤로가기: 닫지 않고 알려 준다. 3초 안에 또 누르면 (막는 칸이 없어서) 그대로 닫힌다 */
