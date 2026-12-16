@@ -634,7 +634,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-17h';
+const APPVER = '2026-12-17i';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -2259,10 +2259,12 @@ function pmDraw(onPt) {
     if (PM.blink && PM.blink === gkey(h)) mk._el.classList.add('blink');
     PM.objs.push(mk); if (onPt) onPt({ lat: h.lat, lng: h.lng });
   });
-  /* P → 집 점선 (걸어서 배달) */
+  /* P → 집 점선: 늘 다 그리면 남의 P 옆 집까지 가는 선이 'P와 P 사이 점선'처럼 보였다 (12-17 상록아파트).
+     그래서 지금 연 P(카드), 방금 이은 P, 고른 핀의 선만 그린다. 나머지는 핀 안 P 번호로 */
   const seen = new Set();
   all.forEach(a => {
     if (a.lat == null || !pmIn(a, SI)) return;
+    if (!(a.stopId === foc || a.stopId === PM.show || PM.sel.has(a.id))) return;
     const x = SI.get(a.stopId), key2 = a.stopId + '|' + gkey(a); if (x.s.lat == null || seen.has(key2)) return; seen.add(key2);
     PM.objs.push(new naver.maps.Polyline({ map: VM, path: [LL(x.s.lat, x.s.lng), LL(a.lat, a.lng)], strokeWeight: foc === a.stopId ? 4 : 3, strokeColor: rcol(x.r), strokeOpacity: foc && foc !== a.stopId ? .18 : .9, strokeStyle: 'shortdash', strokeLineCap: 'round' }));
   });
@@ -2320,7 +2322,7 @@ function pmStopTap(id) {
   if (!PM.sel.size) { PM.focus = PM.focus === id ? null : id; buzz(15); pmDraw(); pmBar(); return; }
   snap();
   const list = pmAll(PM.k).filter(a => PM.sel.has(a.id));
-  list.forEach(a => pmBind(a, x.r, x.s)); PM.sel.clear();
+  list.forEach(a => pmBind(a, x.r, x.s)); PM.sel.clear(); PM.show = id;   /* 방금 이은 P 의 점선을 보여 준다 */
   const n = pmAll(PM.k).filter(a => a.stopId === id && a.done).length, want = x.s.cnt;
   buzz(40);
   pmRefresh(`P${x.s.no} ← ${list.length}집 이었어요` + (want != null ? (n === want ? ` · 누른 ${want}건과 딱 맞음` : ` · 누른 ${want}건 / 이은 ${n}집`) : ''));
@@ -2356,7 +2358,7 @@ function pmHomeLink(r) {
     r.stops.push(s);
   }
   const list = pmAll(PM.k).filter(a => PM.sel.has(a.id));
-  list.forEach(a => pmBind(a, r, s)); PM.sel.clear(); pmRenumber(r);
+  list.forEach(a => pmBind(a, r, s)); PM.sel.clear(); PM.show = s.id; pmRenumber(r);
   buzz(40);
   pmRefresh(`${r.no}회차 출발(P${s.no}) ← ${list.length}집 이었어요 · 터미널에서 걸어서 배달, 뒤 P 번호는 하나씩 밀렸어요`);
 }
@@ -2504,7 +2506,7 @@ function pmBar() {
       ${mine.map(a => `<div class="pmr"><span>${esc(adr(a))}${a.detail ? ' ' + esc(a.detail) : ''}</span><button class="mini" data-pmx="${a.id}" aria-label="이 집 빼기">✕</button></div>`).join('') || '<p class="muted">이은 집이 없어요. 집 핀을 고르고 이 P를 누르면 이어져요.</p>'}
       <div class="btns"><button class="btn ar" id="pmPrev" aria-label="앞 P">◀</button><button class="btn" id="pmTime">순서·시간</button><button class="btn" id="pmMove">자리</button><button class="btn del" id="pmDel">지우기</button><button class="btn ar" id="pmNext" aria-label="다음 P">▶</button></div>`;
   } else h = `<p><b>① 배달한 집 핀</b>을 누르고 → <b>② 차 세운 P</b>를 누르세요.</p>
-    <p class="muted">이은 집 ${bound} / ${all.length} · 고치기·지우기: P는 P만 누르기, 집은 핀 고르고 [집 고치기]</p>
+    <p class="muted">이은 집 ${bound} / ${all.length} · P만 누르면 이은 집이 점선으로 보이고 고치기·지우기</p>
     ${bound < all.length ? '<div class="btns"><button class="btn pri" id="pmAuto">가까운 P에 자동 잇기</button></div>' : ''}
     <div class="btns"><button class="btn" id="pmList">주소 목록</button><button class="btn" id="pmAddH">+ 집</button><button class="btn" id="pmAdd">+ P</button>${noPos.length ? `<button class="btn" id="pmNoPos">위치 없음 ${noPos.length}</button>` : ''}</div>`;
   $('pmBar').innerHTML = h;
