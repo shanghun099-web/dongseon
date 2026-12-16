@@ -348,7 +348,8 @@ function curStop(r = curRound()) {
   const s = r.stops[r.stops.length - 1];
   return (s && !s.departAt) ? s : null;
 }
-const phase = () => { const r = curRound(); if (!r) return 'none'; const s = curStop(r); return !s ? 'drive' : (s.walkAt ? 'walk' : 'park'); };
+/* 12-16 사용자: 버튼이 너무 많다 → [도착] 하나만. 도착하면 바로 집 목록(걷는 화면). 도보 출발·차 출발·터미널 출발은 GPS 로 저절로 (autoMove) */
+const phase = () => { const r = curRound(); if (!r) return 'none'; const s = curStop(r); return !s ? 'drive' : 'walk'; };
 const remain = r => r.addresses.filter(a => !a.done);
 
 /* ═════════ GPS ═════════ */
@@ -495,7 +496,7 @@ async function trkNative() {
     const raw = text.split('\n').map(l => l.split(',').map(Number)).filter(x => x.length >= 3 && x[0] > 0);
     glogAdd(raw.map(x => [x[0], x[3] || 0])).catch(() => {});   /* 버리는 것까지 전부 일지에 */
     const pts = raw.filter(x => !x[3] || x[3] <= 150).map(x => [x[0], r5(x[1]), r5(x[2]), Math.round(x[3] || 0)]);
-    if (pts.length) await addTrack(pts);
+    if (pts.length) { pts.slice().sort((a, b) => a[0] - b[0]).forEach(autoMove); await addTrack(pts); }   /* 화면이 뒤에 있던 동안 차가 떠났으면 지금 기록 */
     return pts.length;
   } catch (e) { return 0; }
 }
@@ -504,7 +505,37 @@ async function trkNative() {
    APK : [회차 시작] ~ [회차 마감] 내내, 화면이 꺼져도·배송앱을 써도 ("동선기록 길 기록 중" 알림이 뜬다) */
 let trkWatch = null, trkBuf = [], trkLast = null, trkTimer = null, trkLive = null, trkBusy = false;
 function trkFlush() { if (!trkBuf.length) return; const b = trkBuf; trkBuf = []; addTrack(b).catch(() => {}); }
+/* GPS 로 저절로 기록 (12-16)
+   - 터미널 출발: 출발지(없으면 회차 시작 뒤 첫 위치)에서 300m 넘게 벗어난 때
+   - 도보 출발: 도착한 자리에서 25m 넘게 떨어진 첫 위치 (지하라 GPS 가 없으면 비워 둔다)
+   - 차 출발: 도착한 자리 150m 밖에서 점 3개가 계속 멀어지며 평균 시속 14km(초속 4m) 넘게 → 150m 안에 마지막으로 있던 시각.
+     걷는 속도로는 안 바뀌고, 고층 단지에서 위치가 한 번 튀는 건 '계속 멀어짐' 조건으로 거른다 */
+let amT = 0, amNear = null, amFar = [];
+function autoMove(p) {
+  const r = curRound(); if (!r || !fine(p) || p[0] <= amT) return; amT = p[0];
+  const P = q => ({ lat: q[1], lng: q[2] });
+  if (!r.leftAt && !r.stops.length && p[0] >= (r.startedAt || 0)) {
+    const o = (r.depot && r.depot.lat != null) ? r.depot : (r.origin || (r.origin = { lat: p[1], lng: p[2] }));
+    if (dist(o, P(p)) > 300) { r.leftAt = p[0]; r.start = hm(p[0]); r.leftAuto = true; save(); render(); toast('터미널 출발 ' + hm(p[0]) + ' (저절로 기록)'); }
+  }
+  const s = curStop(r);
+  if (!s || p[0] <= s.arriveAt) { amNear = null; amFar = []; return; }
+  if (s.lat == null) { Object.assign(s, { lat: p[1], lng: p[2], acc: p[3] }); save(); amNear = p; return; }
+  const d = dist(s, P(p));
+  if (!s.walkAt && d > 25 && d <= 150) { s.walkAt = p[0]; s.walkAuto = true; save(); }
+  if (d <= 150) { amNear = p; amFar = []; return; }
+  const f0 = amFar[amFar.length - 1];
+  if (f0 && d <= dist(s, P(f0))) { amFar = [p]; return; }   /* 멀어지지 않으면 다시 센다 */
+  amFar.push(p);
+  if (amFar.length < 3) return;
+  const a = amNear || amFar[0], b = amFar[amFar.length - 1];
+  if (dist(P(a), P(b)) / Math.max(1, (b[0] - a[0]) / 1000) < GPS_DRIVE) { amFar = amFar.slice(1); return; }
+  snap(); s.departAt = amNear ? amNear[0] : amFar[0][0]; s.departAuto = true;
+  amNear = null; amFar = []; save(); render(); buzz(40);
+  toast('차 출발 ' + hm(s.departAt) + ' (저절로 기록) · 배송 ' + r.addresses.filter(a => a.stopId === s.id).length + '건', '', undo);
+}
 function trkPoint(lat, lng, acc, t) {
+  autoMove([t, r5(lat), r5(lng), Math.round(acc)]);
   if (!APP) glogAdd([[t, acc]]).catch(() => {});   /* APK 는 폰 안쪽 파일로 센다 (겹치지 않게) */
   if (!(acc <= 150)) return;
   const p = [t, r5(lat), r5(lng), Math.round(acc)];
@@ -536,7 +567,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-15g';
+const APPVER = '2026-12-16a';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -918,7 +949,7 @@ function renderDrive(r) {
   const waits = r.addresses.filter(a => a.status === 'wait').length;
   $('main').innerHTML = `
     ${!r.stops.length && !r.leftAt ? `<div class="state park">${IC.park}<span>${r.depot ? esc(r.depot.name) : '출발지'} · 상차 중</span><span class="t">출발 전</span></div>
-      <p class="help" style="margin:-4px 0 10px">물건 다 싣고 떠날 때 아래 <b>[출발]</b>을 누르세요. 바로 첫 집으로 가면 [도착(주차)]만 눌러도 돼요.</p>`
+      <p class="help" style="margin:-4px 0 10px">출발은 터미널을 벗어나면 <b>저절로</b> 적혀요. 큰 단지에선 입구에서 <b>[도착(주차)]</b>만 누르세요.</p>`
     : `<div class="state drive">${IC.car}<span>운전 중${r.leftAt && !r.stops.length ? ' · ' + hm(r.leftAt) + ' 출발' : ''}</span><span class="t">남은 ${rem.length}건</span></div>`}
     <div class="card">
       <div class="row"><h2 class="grow" style="margin:0">오늘 주소</h2><span class="muted">${r.addresses.length}건</span></div>
@@ -943,11 +974,9 @@ function renderDrive(r) {
   $('bRestart').onclick = () => openRestart(r);
   if ($('bGps')) $('bGps').onclick = () => openGpsMatch(r);
   bindReview(r);
-  if (!r.stops.length && !r.leftAt) {
-    $('dock').innerHTML = `<button class="big blue" id="bLeave">${IC.car}<span>출발<small>${r.depot ? esc(r.depot.name) + '에서 ' : ''}떠날 때 누르기</small></span></button>
-      <div class="dock2"><button class="btn" id="bArrive">${IC.park}도착(주차) — 출발 기록 없이</button></div>`;
-    $('bLeave').onclick = () => leaveDepot(r);
-  } else $('dock').innerHTML = `<button class="big blue" id="bArrive">${IC.park}<span>도착(주차)</span></button>`;
+  $('dock').innerHTML = `<button class="big blue" id="bArrive">${IC.park}<span>도착(주차)<small>큰 단지 입구에서 — 빌라는 안 눌러도 돼요</small></span></button>` +
+    (!r.stops.length && !r.leftAt ? `<div class="dock2"><button class="btn" id="bLeave">${IC.car}터미널 출발 (안 눌러도 저절로 기록)</button></div>` : '');
+  if ($('bLeave')) $('bLeave').onclick = () => leaveDepot(r);
   $('bArrive').onclick = arrive;
 }
 function reviewList(r) {
@@ -1052,13 +1081,14 @@ const RADII = [50, 100, 200, 300, 500];
    - 나머지는 반경 안에 있는 것만, 가까운 순서로 */
 function nearby(r, s) {
   const here = s && s.lat != null ? s : null;
-  return r.addresses
-    .filter(a => !a.done || a.stopId === s.id)
-    .map(a => Object.assign({}, a, { _d: here ? dist(here, a) : null }))
+  const L = r.addresses.filter(a => !a.done || a.stopId === s.id).map(a => Object.assign({}, a, { _d: here ? dist(here, a) : null }));
+  /* 큰 단지: 입구에 세우면 동들이 100~300m 밖이라 목록이 비었다 (12-16 시뮬레이션). 400m 안에 동 있는 단지가 있으면 그 단지 주소는 다 보여 준다 */
+  const cx = new Set(L.filter(a => a._d != null && a._d <= 400 && dongOf(a)).map(a => baseOf(a.addr)));
+  return L
     .filter(a => {
       if (a.stopId === s.id || !here) return true;
       if (a._d == null) return wide === 99999;
-      return a._d <= rad();
+      return a._d <= rad() || (wide !== 99999 && cx.has(baseOf(a.addr)));
     })
     .sort((a, b) => (a._d == null ? 1e9 : a._d) - (b._d == null ? 1e9 : b._d));
 }
@@ -1067,7 +1097,7 @@ function renderWalk(r, s) {
   const mine = r.addresses.filter(a => a.stopId === s.id);
   const noGps = s.lat == null;
   $('main').innerHTML = `
-    <div class="state walk">${IC.walk}<span>정차 ${s.no} · 도보 ${hm(s.walkAt)}~</span><span class="t">배송 ${mine.length}건</span></div>
+    <div class="state walk">${IC.walk}<span>정차 ${s.no} · ${hm(s.arriveAt)} 도착</span><span class="t">배송 ${mine.length}건</span></div>
     <p class="muted" style="margin:0 0 6px">배달 끝난 집을 누르세요. 다시 누르면 취소돼요.</p>
     ${!noGps && r.addresses.length ? `<div class="chips rad" role="group" aria-label="근처 반경">${RADII.concat([99999]).map(v => `<button class="chip ${rad() === v ? 'on' : ''}" data-rad="${v}" aria-pressed="${rad() === v}">${v === 99999 ? '전체' : v + 'm'}</button>`).join('')}</div>` : ''}
     ${list.length ? complexes(list).map(c => {
@@ -1103,10 +1133,11 @@ function renderWalk(r, s) {
   });
   $('bAddA').onclick = () => openAddAddr(r, s);
   bindMemo(s);
-  $('dock').innerHTML = `<button class="big" id="bDepart">${IC.car}<span>차 출발<small>차에 돌아와서 누르기</small></span></button>
-    <div class="dock2"><button class="btn" id="bNext">${IC.park}차 출발 깜빡함 → 다음 도착</button></div>`;
+  $('dock').innerHTML = `<button class="big blue" id="bNext">${IC.park}<span>다음 도착<small>차가 떠나면 저절로 '운전 중'으로 바뀌어요</small></span></button>
+    <div class="dock2"><button class="btn" id="bDepart">${IC.car}차 출발 지금 기록</button><button class="btn" id="bUndo">도착 취소</button></div>`;
   $('bDepart').onclick = () => depart(false);
-  $('bNext').onclick = async () => { depart(true); await arrive(); };
+  $('bNext').onclick = async () => { await trkNative(); if (curStop(r)) depart(true); await arrive(); };
+  $('bUndo').onclick = () => { if (confirm('이 도착 기록을 지울까요?')) { snap(); r.stops = r.stops.filter(x => x !== s); save(); render(); toast('도착을 지웠어요', '', undo); } };
 }
 function toggleDone(r, s, id) {
   const a = r.addresses.find(x => x.id === id); if (!a) return;
@@ -1565,7 +1596,9 @@ const dongOf = a => {
 /* 건물 주소 뼈대: "서울특별시 강남구 영동대로 22 디에이치 자이 개포" 와 "영동대로 22" 를 같은 건물로 본다 */
 function baseRaw(addr) {
   const t = String(addr || '');
-  return (t.match(/[가-힣0-9]+로\s*\d+(?:번)?길\s*\d+(?:-\d+)?/) || t.match(/[가-힣0-9]+(?:로|길)\s*\d+(?:-\d+)?/) ||   /* "양재대로 55길 10" 띄어 써도 */ t.match(/[가-힣]+동\s*\d+(?:-\d+)?/) || [''])[0];
+  return (t.match(/[가-힣0-9]+로\s*\d+(?:번)?길\s*\d+(?:-\d+)?/) || t.match(/[가-힣0-9]+(?:로|길)\s*\d+(?:-\d+)?/) ||   /* "양재대로 55길 10" 띄어 써도 */
+    t.match(/[가-힣]+\s*\d+(?:-\d+)?\s*번지/) ||   /* "일원 711번지 수서1단지아파트 108동" → "일원 711번지" (12-16: 동마다 다른 단지로 갈렸음) */
+    t.match(/[가-힣]+동\s*\d+(?:-\d+)?/) || [''])[0];
 }
 const base0 = addr => { const b = baseRaw(addr); return b ? b.replace(/\s+/g, '') : key(addr); };   /* 글자 그대로의 뼈대 */
 const sameOf = addr => (CFG.same || {})[base0(addr)] || null;                                        /* 합친 단지면 그 정보 */
