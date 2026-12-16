@@ -634,7 +634,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-17k';
+const APPVER = '2026-12-17l';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -2234,6 +2234,10 @@ const pmRenumber = r => r.stops.sort((a, b) => a.arriveAt - b.arriveAt).forEach(
 function openPairMap(k) {
   const d = S.days[k]; if (!d) return;
   PM = { k, sel: new Set(), focus: null, cross: null, objs: [] };
+  /* 캡처 글자 실수(영등대로 → 영동대로)가 남은 주소는 글자도 고친다 — 같은 건물이 핀 두 개로 겹쳐 보였다 (12-17 상록 909동) */
+  let fixedTxt = 0;
+  pmAll(k).forEach(a => { const t2 = ocrFix(a.addr); if (t2 !== a.addr) { a.ocr = a.ocr || a.addr; a.addr = t2; fixedTxt++; } });
+  if (fixedTxt) save();
   /* 위치를 못 찾은 주소: 글자 읽기 실수를 고쳐 한 번 더 찾아본다 (한 번만) */
   const fails = pmAll(k).filter(a => a.status === 'fail' && !a.ocrTry);
   if (fails.length) { fails.forEach(a => { a.ocrTry = true; a.status = 'wait'; }); save(); geocodeAll({ addresses: pmAll(k) }).then(() => { if (PM) { pmDraw(); pmBar(); } }); }
@@ -2244,6 +2248,9 @@ function pmDraw(onPt) {
   PM.objs.forEach(x => x.setMap(null)); PM.objs = [];
   const d = S.days[PM.k], SI = pmStops(d), groups = new Map(), foc = PM.focus, all = pmAll(PM.k);
   all.forEach(a => { if (a.lat == null) return; const g = gkey(a); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(a); });
+  /* 글자만 다른 같은 자리 핀은 하나로 (겹친 핀 아래 선이 숨어 엉뚱한 P 끼리 이은 것처럼 보였다) */
+  const heads = [];
+  [...groups.entries()].forEach(([g, items]) => { const h = heads.find(x => dist(x.items[0], items[0]) < 3); if (h) { h.items.push(...items); groups.delete(g); } else heads.push({ g, items }); });
   groups.forEach(items => {
     const h = items[0], free = items.filter(a => !pmIn(a, SI)), sel = items.filter(a => PM.sel.has(a.id));
     let mk;
