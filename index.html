@@ -634,7 +634,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-17j';
+const APPVER = '2026-12-17k';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -2264,9 +2264,10 @@ function pmDraw(onPt) {
   const seen = new Set();
   all.forEach(a => {
     if (a.lat == null || !pmIn(a, SI)) return;
-    if (!(PM.sel.has(a.id) || (PM.showIds && PM.showIds.has(a.id)))) return;   /* 12-17 사용자: 집 핀 누르면 그 P 까지 점선, P 누르면 점선 없이 고치기만 */
+    /* 이은 집 → P 점선은 늘 보인다 (12-17j 에 숨겼더니 이어진 게 안 보여 더 이상하다고 함). 고른 핀의 선은 굵게 */
     const x = SI.get(a.stopId), key2 = a.stopId + '|' + gkey(a); if (x.s.lat == null || seen.has(key2)) return; seen.add(key2);
-    PM.objs.push(new naver.maps.Polyline({ map: VM, path: [LL(x.s.lat, x.s.lng), LL(a.lat, a.lng)], strokeWeight: foc === a.stopId ? 4 : 3, strokeColor: rcol(x.r), strokeOpacity: foc && foc !== a.stopId ? .18 : .9, strokeStyle: 'shortdash', strokeLineCap: 'round' }));
+    const on = PM.sel.has(a.id) || (PM.showIds && PM.showIds.has(a.id));
+    PM.objs.push(new naver.maps.Polyline({ map: VM, path: [LL(x.s.lat, x.s.lng), LL(a.lat, a.lng)], strokeWeight: on ? 5 : 3, strokeColor: rcol(x.r), strokeOpacity: on ? 1 : .8, strokeStyle: 'shortdash', strokeLineCap: 'round', zIndex: on ? 3 : 1}));
   });
   d.rounds.forEach(r => r.stops.forEach(s => {
     if (s.lat == null) return;
@@ -2368,16 +2369,40 @@ function pmGo(id) {
   if (x && x.s.lat != null) flyTo(LL(x.s.lat, x.s.lng), Math.max(17, VM.getZoom()));
 }
 /* 자동으로 이어 보기: 주차한 곳에서 300m 안, 도착 때 누른 건수만큼 — 가까운 짝부터 */
+/* 잇기 점검: 이은 P 보다 다른 P 가 40m 넘게 더 가까운 집 (자동 잇기 예전 방식이 만든 먼 잇기 고치기) */
+function pmFar() {
+  const SI = pmStops(S.days[PM.k]), out = [];
+  pmAll(PM.k).forEach(a => {
+    if (a.lat == null || !pmIn(a, SI)) return; const x = SI.get(a.stopId); if (x.s.lat == null) return;
+    const own = dist(a, x.s); let best = null, bm = 1e9; SI.forEach(y => { if (y.s.lat == null) return; const m = dist(a, y.s); if (m < bm) { bm = m; best = y; } });
+    if (best && best.s !== x.s && own - bm > 40) out.push({ a, x, own: Math.round(own), y: best, m: Math.round(bm) });
+  });
+  return out;
+}
+function pmFarSheet() {
+  const list = pmFar(); if (!list.length) { closeSheet(); return toast('점검 끝 — 먼 잇기가 없어요'); }
+  sheet(`<h3>먼 잇기 ${list.length}개</h3>
+    <p class="muted" style="margin:0 0 6px">이은 P보다 다른 P가 훨씬 가까운 집이에요. 대부분 자동 잇기가 잘못 이은 거예요.</p>
+    ${list.map((f, i) => `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)">
+      <div style="flex:1;min-width:0"><b>${esc(adr(f.a))}${f.a.detail ? ' ' + esc(f.a.detail) : ''}</b><br><span class="muted" style="font-size:14px">지금 ${f.x.r.no}회 P${f.x.s.no} (${f.own}m) → ${f.y.r.no}회 P${f.y.s.no} (${f.m}m)</span></div>
+      <button class="btn" data-ff="${i}" style="flex:0 0 76px;min-height:48px;padding:0">옮기기</button></div>`).join('')}
+    <button class="btn pri full" id="ffAll" style="margin-top:12px">모두 가까운 P로 옮기기</button>
+    <button class="btn full" id="ffNo" style="margin-top:8px">그대로 두기</button>`);
+  $('ffNo').onclick = closeSheet;
+  const go = fs => { snap(); fs.forEach(f => pmBind(f.a, f.y.r, f.y.s)); PM.showIds = new Set(fs.map(f => f.a.id)); save(); pmDraw(); pmBar(); buzz(30); toast(`${fs.length}집을 가까운 P로 옮겼어요`, '', pmUndo); };
+  $('ffAll').onclick = () => { go(list); closeSheet(); };
+  document.querySelectorAll('[data-ff]').forEach(b => b.onclick = () => { go([list[+b.dataset.ff]]); pmFarSheet(); });
+}
 function pmAuto() {
   const d = S.days[PM.k], SI = pmStops(d), all = pmAll(PM.k);
   const free = all.filter(a => a.lat != null && !pmIn(a, SI));
-  const room = new Map(); SI.forEach(({ s }, id) => room.set(id, (s.cnt != null ? s.cnt : 1) - all.filter(a => a.stopId === id && a.done).length));
-  const pairs = [];
-  free.forEach(a => SI.forEach(x => { if (x.s.lat == null) return; const m = dist(a, x.s); if (m <= 300) pairs.push({ a, x, m }); }));
-  pairs.sort((p, q) => p.m - q.m);
-  snap(); const used = new Set(); let n = 0;
-  pairs.forEach(({ a, x }) => { if (used.has(a) || room.get(x.s.id) <= 0) return; used.add(a); room.set(x.s.id, room.get(x.s.id) - 1); pmBind(a, x.r, x.s); n++; });
-  if (!n) return toast('주차한 곳 300m 안에 이을 집이 없어요');
+  /* 집마다 가장 가까운 P (150m 안). 예전엔 누른 건수만큼 채우느라 꽉 찬 P 를 건너뛰고 먼 P 로 이어 이상했다 (12-17 909동 → 106m P11, 바로 옆 P14 29m) */
+  snap(); let n = 0;
+  free.forEach(a => {
+    let best = null, bm = 151; SI.forEach(x => { if (x.s.lat == null) return; const m = dist(a, x.s); if (m < bm) { bm = m; best = x; } });
+    if (best) { pmBind(a, best.r, best.s); a.auto = true; n++; }
+  });
+  if (!n) return toast('주차한 곳 150m 안에 이을 집이 없어요');
   PM.sel.clear(); PM.focus = null;
   pmRefresh(`가까운 P에 ${n}집 이었어요 — 틀린 선은 집 핀을 골라 다른 P를 누르세요`);
 }
@@ -2490,6 +2515,7 @@ function pmBar() {
   const d = S.days[PM.k], SI = pmStops(d), all = pmAll(PM.k);
   const bound = all.filter(a => pmIn(a, SI)).length, noPos = all.filter(a => a.lat == null && !pmIn(a, SI));
   const x = PM.focus && SI.get(PM.focus);
+  const far = pmFar().length;
   let h;
   if (PM.cross) { const ck = PM.cross.kind; h = `<p><b>십자</b>를 ${{ add: '차 세운 곳', move: 'P를 옮길 곳', hadd: '배달한 집', hmove: '집의 진짜 자리' }[ck]}에 맞추세요 (지도를 끌어서)</p>
     ${ck === 'add' ? '<p class="muted">시간은 그 자리를 지난 GPS 기록이나 앞뒤 P로 저절로 채워요.</p>' : ''}
@@ -2507,8 +2533,8 @@ function pmBar() {
       ${mine.map(a => `<div class="pmr"><span>${esc(adr(a))}${a.detail ? ' ' + esc(a.detail) : ''}</span><button class="mini" data-pmx="${a.id}" aria-label="이 집 빼기">✕</button></div>`).join('') || '<p class="muted">이은 집이 없어요. 집 핀을 고르고 이 P를 누르면 이어져요.</p>'}
       <div class="btns"><button class="btn ar" id="pmPrev" aria-label="앞 P">◀</button><button class="btn" id="pmTime">순서·시간</button><button class="btn" id="pmMove">자리</button><button class="btn del" id="pmDel">지우기</button><button class="btn ar" id="pmNext" aria-label="다음 P">▶</button></div>`;
   } else h = `<p><b>① 배달한 집 핀</b>을 누르고 → <b>② 차 세운 P</b>를 누르세요.</p>
-    <p class="muted">이은 집 ${bound} / ${all.length} · 집 핀을 누르면 그 P까지 점선 · P만 누르면 고치기</p>
-    ${bound < all.length ? '<div class="btns"><button class="btn pri" id="pmAuto">가까운 P에 자동 잇기</button></div>' : ''}
+    <p class="muted">이은 집 ${bound} / ${all.length} · 점선 = 그 P에서 배달 · P만 누르면 고치기</p>
+    ${bound < all.length || far ? `<div class="btns">${bound < all.length ? '<button class="btn pri" id="pmAuto">가까운 P에 자동 잇기</button>' : ''}${far ? `<button class="btn warn" id="pmFarB">먼 잇기 ${far}개 점검</button>` : ''}</div>` : ''}
     <div class="btns"><button class="btn" id="pmList">주소 목록</button><button class="btn" id="pmAddH">+ 집</button><button class="btn" id="pmAdd">+ P</button>${noPos.length ? `<button class="btn" id="pmNoPos">위치 없음 ${noPos.length}</button>` : ''}</div>`;
   $('pmBar').innerHTML = h;
   const on = (id, f) => { if ($(id)) $(id).onclick = f; };
@@ -2521,6 +2547,7 @@ function pmBar() {
   on('pmNoPos', () => openFixAddrs(PM.k));
   on('pmAddH', () => openHouseAdd(PM.k));
   on('pmList', pmList);
+  on('pmFarB', pmFarSheet);
   on('pmFix', () => openFixAddrs(PM.k, [...PM.sel]));
   if (x) {
     on('pmX', () => { PM.focus = null; pmDraw(); pmBar(); });
