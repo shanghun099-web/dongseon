@@ -634,7 +634,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-17m';
+const APPVER = '2026-12-17n';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -675,17 +675,42 @@ setTimeout(checkUpdate, 4000);
 window.addEventListener('pagehide', trkFlush);
 document.addEventListener('visibilitychange', () => { if (document.hidden) trkFlush(); });
 /* 파일 저장: 웹은 내려받기, APK 는 공유 창 (드라이브·내 파일·카톡 나에게 등으로 보관) */
-async function saveFile(name, text, type) {
+async function saveFile(name, text, type, dlgTitle) {
   if (APP && FSYS && SHARE) {
     try {
       const w = await FSYS.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
-      await SHARE.share({ title: name, files: [w.uri], dialogTitle: name + ' 저장할 곳 고르기' });
+      await SHARE.share({ title: name, files: [w.uri], dialogTitle: dlgTitle || name + ' 저장할 곳 고르기' });
+      return true;
     } catch (e) { if (!/cancel/i.test(String(e && e.message))) toast('파일을 저장하지 못했어요', 'err'); }
-    return;
+    return false;
   }
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+  return true;
+}
+/* 구글 드라이브 '배송동선' 폴더로 백업 (12-17 사용자). 공유 창에서 Drive → 폴더 고르기 — 드라이브가 마지막 폴더를 기억한다 */
+function bkAgo() { const t = CFG.lastBk; if (!t) return '아직 한 번도 안 했어요'; const dd = Math.floor((Date.now() - t) / 86400000); return new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + (dd ? ` (${dd}일 전)` : ' (오늘)'); }
+function openBackup(up) {
+  const days = Object.keys(S.days).filter(k => S.days[k].rounds.length).sort();
+  sheet(`<h3>구글 드라이브로 백업</h3>
+    <p class="muted" style="margin:0 0 8px">마지막 백업: <b>${bkAgo()}</b> · 기록 ${days.length}일${days.length ? ` (${days[0].slice(5).replace('-', '/')}~${days[days.length - 1].slice(5).replace('-', '/')})` : ''}</p>
+    <ol style="margin:0 0 8px 20px;padding:0;line-height:1.7">
+      <li>아래 <b>[드라이브로 백업하기]</b>를 누르세요</li>
+      <li>뜨는 창에서 <b>Drive</b>(드라이브)를 누르세요</li>
+      <li>폴더를 <b>배송동선</b>으로 고르고 <b>[업로드]</b> — 다음부터는 드라이브가 이 폴더를 기억해요</li>
+    </ol>
+    <p class="help">백업 파일에는 기록·실제 간 길·설정(API 키 포함)이 다 들어 있어요. 내 드라이브에만 두고 남에게 보내지 마세요.</p>
+    <button class="btn pri full" id="bkGo" style="margin-top:8px">${IC.down}드라이브로 백업하기</button>
+    <button class="btn full" id="bkNo" style="margin-top:8px">닫기</button>`, up);
+  $('bkNo').onclick = closeSheet;
+  $('bkGo').onclick = async () => {
+    $('bkGo').disabled = true;
+    const TRK = {}; try { for (const k of await IDB.keys()) if (String(k).startsWith('trk:')) TRK[k] = await IDB.get(k); } catch (e) {}
+    const ok = await saveFile('동선기록_백업_' + dayKey() + '_' + hm(Date.now()).replace(':', '') + '.json', JSON.stringify({ S, MEM, TRK, CFG, at: Date.now() }), 'application/json', 'Drive → 배송동선 폴더에 올리기');
+    if (ok) { CFG.lastBk = Date.now(); saveCfg(); toast('백업 파일을 넘겼어요 — 드라이브에서 [업로드]까지 눌러 주세요'); }
+    if ($('bkGo')) openBackup(up);
+  };
 }
 /* ③ GPS 기록 앱의 GPX 파일 읽기 */
 async function importGpx(files) {
@@ -3473,8 +3498,8 @@ function openSettings() {
     <div class="row"><span class="grow">${(CFG.depots || []).map(d => esc(d.name)).join(', ') || '<span class="muted">아직 없음</span>'}</span><button class="mini" id="sDp">관리</button></div>
     <label class="f" for="sRad">근처 주소 반경 (m)</label><input id="sRad" type="number" min="30" max="500" step="10" value="${CFG.radius}">
     <button class="btn pri full" id="sSave" style="margin-top:16px">저장</button>
-    <div class="btns"><button class="btn" id="sBk">${IC.down}백업 파일</button><button class="btn" id="sRs">${IC.up}백업 불러오기</button></div>
-    <p class="help">백업 파일에는 기록·실제 간 길·설정(API 키 포함)이 다 들어 있어요. 새 앱으로 옮길 때 쓰고, 남에게 보내지 마세요.</p>
+    <div class="btns"><button class="btn" id="sBk">${IC.down}드라이브 백업</button><button class="btn" id="sRs">${IC.up}백업 불러오기</button></div>
+    <p class="help">마지막 백업: ${bkAgo()} · 구글 드라이브 '배송동선' 폴더에 올려 두세요. [백업 불러오기]는 새 폰·새 앱으로 옮길 때.</p>
     <label class="f" style="margin-top:18px">기록 지우기</label>
     <p class="help" style="margin-top:0">키·출발지·주소 위치 기억은 그대로 남아요. 지우기 전에 [백업 파일]을 받아 두면 안심이에요.</p>
     <div class="btns"><button class="btn del" id="sDelDay">오늘 기록 지우기</button><button class="btn del" id="sDelAll">모든 기록 지우기</button></div>
@@ -3512,10 +3537,7 @@ function openSettings() {
     saveCfg(); closeSheet(); toast('설정을 저장했어요');
     if (oldK !== CFG.kakaoKey + '|' + CFG.naverKey) location.reload(); else render();
   };
-  $('sBk').onclick = async () => {
-    const TRK = {}; try { for (const k of await IDB.keys()) if (String(k).startsWith('trk:')) TRK[k] = await IDB.get(k); } catch (e) {}
-    await saveFile('동선기록_백업_' + dayKey() + '.json', JSON.stringify({ S, MEM, TRK, CFG, at: Date.now() }), 'application/json');
-  };
+  $('sBk').onclick = () => openBackup(openSettings);
   $('sRs').onclick = () => $('sRf').click();
   $('sRf').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
