@@ -252,6 +252,7 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 .pmlr .pmli{flex:1;min-width:0;border-top:0}
 .pmq{flex:0 0 60px;min-height:48px;border:0;border-left:1px solid var(--line);background:#fff;font-size:15px;font-weight:700;color:var(--sub)}
 .pmq.on{background:#1E293B;color:#fff}
+.pmq.pme{flex-basis:64px;color:#1D4ED8;font-weight:600}
 .pmli{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:48px;padding:6px 12px;border:0;border-top:1px solid var(--line);background:#fff;font-size:16px;text-align:left;color:var(--text)}
 .pmli:active{background:#EFF6FF}
 .pmli .pill{white-space:nowrap;flex:none}
@@ -661,7 +662,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-17r';
+const APPVER = '2026-12-17s';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -2648,13 +2649,15 @@ function pmList() {
   const place = items => { const f = items.find(a => a.found && !/손으로|기억/.test(a.found) && !/(로|길)\s*\d/.test(a.found));   /* 단지·건물 이름만 (주소 되풀이는 빼고) */ return f ? esc(f.found.replace(/\s*\d+동.*$/, '').replace(/^서울\S*\s*/, '')) : ''; };
   sheet(`<h3>캡처 주소 ${all.length}건${qtySum(all) !== all.length ? ' · 물건 ' + qtySum(all) + '개' : ''} · ${groups.size}곳</h3>
     <div class="chips" style="margin:0 0 6px"><button class="mini${pmListAll ? ' on' : ''}" data-lf="1">전체</button><button class="mini${!pmListAll ? ' on' : ''}" data-lf="0">안 이은 것 ${nLeft}</button></div>
-    <p class="muted" style="margin:0 0 4px">주소를 누르면 지도에서 그 핀으로 가요. 한 집에 물건이 여러 개면 오른쪽 <b>1개</b>를 눌러 2개·3개로.</p>
+    <p class="muted" style="margin:0 0 4px">주소를 누르면 지도에서 그 핀으로 가요. 한 집에 물건이 여러 개면 <b>1개</b>를 눌러 2개·3개로. 주소 글자가 틀렸으면 <b>고치기</b>.</p>
     ${gs.map(x => `<div style="margin-top:10px;border:1px solid var(--line);border-radius:12px;overflow:hidden">
-      <div style="background:#F1F5F9;padding:8px 12px"><b style="font-size:16px">${esc(x.g)}</b> <span class="muted">${qtySum(x.items)}개${place(x.items) ? ' · ' + place(x.items) : ''}</span></div>
-      ${x.items.map(a => `<div class="pmlr"><button class="pmli" data-lg="${a.id}"><span>${esc(unit(a))}</span>${tag(a)}</button><button class="pmq${qtyOf(a) > 1 ? ' on' : ''}" data-lq="${a.id}" aria-label="이 집 물건 수 바꾸기">${qtyOf(a)}개</button></div>`).join('')}</div>`).join('') || '<p class="muted">안 이은 주소가 없어요. 다 이었어요!</p>'}
+      <div style="background:#F1F5F9;padding:8px 12px"><div style="display:flex;align-items:center;gap:8px"><span style="flex:1;min-width:0"><b style="font-size:16px">${esc(x.g)}</b> <span class="muted">${qtySum(x.items)}개${place(x.items) ? ' · ' + place(x.items) : ''}</span></span>${x.items.length > 1 ? `<button class="mini" data-le="${x.items.map(a => a.id).join(',')}" aria-label="이 건물 주소 모두 고치기">모두 고치기</button>` : ''}</div></div>
+      ${x.items.map(a => `<div class="pmlr"><button class="pmli" data-lg="${a.id}"><span>${esc(unit(a))}</span>${tag(a)}</button><button class="pmq${qtyOf(a) > 1 ? ' on' : ''}" data-lq="${a.id}" aria-label="이 집 물건 수 바꾸기">${qtyOf(a)}개</button><button class="pmq pme" data-le="${a.id}" aria-label="이 주소 고치기">고치기</button></div>`).join('')}</div>`).join('') || '<p class="muted">안 이은 주소가 없어요. 다 이었어요!</p>'}
     <button class="btn full" id="plsNo" style="margin-top:12px">닫기</button>`);
   $('plsNo').onclick = closeSheet;
   document.querySelectorAll('[data-lf]').forEach(b => b.onclick = () => { pmListAll = b.dataset.lf === '1'; pmList(); });
+  /* 주소 고치기 (12-17 사용자: 주소 목록에서 주소 글자도 고치게) — 닫기 = 목록으로 */
+  document.querySelectorAll('[data-le]').forEach(b => b.onclick = () => openFixAddrs(k, b.dataset.le.split(','), pmList));
   document.querySelectorAll('[data-lq]').forEach(b => b.onclick = () => {   /* 1 → 2 → 3 → 4 → 5 → 1 */
     const a = all.find(z => z.id === b.dataset.lq); if (!a) return;
     snap(); const q = qtyOf(a) % 5 + 1; if (q > 1) a.qty = q; else delete a.qty; save();
@@ -2663,7 +2666,7 @@ function pmList() {
   });
   document.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => {
     const a = all.find(z => z.id === b.dataset.lg); if (!a) return;
-    if (a.lat == null) { openFixAddrs(k, [a.id]); sheetUp = pmList; return; }
+    if (a.lat == null) { openFixAddrs(k, [a.id], pmList); return; }
     closeSheet(); pmGoPin(a); PM.ret = pmList;   /* 뒤로가기 = 목록으로 */
   });
 }
@@ -2679,10 +2682,10 @@ function pmGoPin(a) {
 /* 주소 글자 고치기 → 다시 찾기 → 지도에 핀 (12-17 사용자: 캡처를 글자로 읽다 틀린 주소는 내가 고치면 다시 꽂아 줘)
    ids 없으면 그날 위치 못 찾은 주소 전부, 있으면 그 주소들(지도에서 고른 핀 — 엉뚱한 자리에 꽂힌 것도 고칠 수 있게) */
 async function geoOne(a) { while (geoBusy) await new Promise(z => setTimeout(z, 300)); await geocodeAll({ addresses: [a] }); }
-function openFixAddrs(k, ids) {
+function openFixAddrs(k, ids, up) {
   const all = pmAll(k), list = ids ? all.filter(a => ids.includes(a.id)) : all.filter(a => a.lat == null && !a.done);
   if (!list.length) { closeSheet(); if (PM) { pmDraw(); pmBar(); } toast(ids ? '고칠 집이 없어요' : '위치 못 찾은 주소가 없어요'); return; }
-  const up0 = $('sheet').classList.contains('open') ? sheetUp : null;   /* 다시 그릴 때도 앞 창 기억 */
+  const up0 = up || ($('sheet').classList.contains('open') ? sheetUp : null);   /* 다시 그릴 때도 앞 창 기억 (주소 목록에서 왔으면 닫기 = 목록으로) */
   sheet(`<h3>${ids ? '집 고치기 · ' + list.length + '건' : '위치 못 찾은 주소 ' + list.length + '건'}</h3>
     <p class="muted" style="margin:0 0 6px">주소 글자를 고치고 [찾기]를 누르면 지도에 다시 꽂혀요. 예: 영등대로 → 영동대로, 일원로 8길 → 일원로8길</p>
     ${list.map(a => `<div style="padding:8px 0;border-top:1px solid var(--line)">
@@ -2696,16 +2699,16 @@ function openFixAddrs(k, ids) {
     <button class="btn full" id="fxNo" style="margin-top:8px">닫기</button>`, up0);
   /* 동·호수는 칸을 벗어나면 저장 */
   const keepDetail = () => list.forEach(a => { const el = document.querySelector(`[data-fd="${a.id}"]`); if (el && el.value.trim() !== (a.detail || '')) { a.detail = el.value.trim(); save(); } });
-  $('fxNo').onclick = () => { keepDetail(); closeSheet(); if (PM) { pmDraw(); pmBar(); } else render(); };
+  $('fxNo').onclick = () => { keepDetail(); if (up && PM) { pmDraw(); pmBar(); up(); return; } closeSheet(); if (PM) { pmDraw(); pmBar(); } else render(); };
   if ($('fxMove')) $('fxMove').onclick = () => { keepDetail(); closeSheet(); const h = list.find(a => a.lat != null); PM.cross = { kind: 'hmove', ids: list.map(a => a.id) }; PM.focus = null; $('mvCross').hidden = false; VM.setCenter(LL(h.lat, h.lng)); pmDraw(); pmBar(); };
-  document.querySelectorAll('[data-fs]').forEach(b => b.onclick = () => { keepDetail(); const id = b.dataset.fs; PM.sel.has(id) ? PM.sel.delete(id) : PM.sel.add(id); PM.focus = null; openFixAddrs(k, ids); });
+  document.querySelectorAll('[data-fs]').forEach(b => b.onclick = () => { keepDetail(); const id = b.dataset.fs; PM.sel.has(id) ? PM.sel.delete(id) : PM.sel.add(id); PM.focus = null; openFixAddrs(k, ids, up); });
   document.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => {
     const a = list.find(z => z.id === b.dataset.fx);
     if (!confirm(`이 집을 지울까요?\n${a.addr}${a.detail ? ' ' + a.detail : ''}`)) return;
     snap(); const d = S.days[k];
     d.pool = (d.pool || []).filter(x => x !== a); d.rounds.forEach(r => { r.addresses = r.addresses.filter(x => x !== a); r.stops.forEach(s => { if (s.order) s.order = s.order.filter(id => id !== a.id); }); });
     if (PM) PM.sel.delete(a.id); save(); toast('지웠어요', '', PM ? pmUndo : undo);
-    const rest = ids ? ids.filter(id => id !== a.id) : null; openFixAddrs(k, rest && rest.length ? rest : (ids ? [] : null));
+    const rest = ids ? ids.filter(id => id !== a.id) : null; if (up && ids && !(rest && rest.length)) { if (PM) { pmDraw(); pmBar(); } return up(); } openFixAddrs(k, rest && rest.length ? rest : (ids ? [] : null), up);
   });
   document.querySelectorAll('[data-fg]').forEach(b => b.onclick = async () => {
     keepDetail();
@@ -2717,7 +2720,7 @@ function openFixAddrs(k, ids) {
     const ok = a.status === 'ok' && a.lat != null;
     toast(ok ? '찾았어요 — 지도에 핀을 꽂았어요' : '아직 못 찾았어요. 길 이름과 번호를 확인해 주세요', ok ? '' : 'err');
     if (PM) { pmDraw(); pmBar(); if (ok) VM.setCenter(LL(a.lat, a.lng)); }
-    if ($('sheet').classList.contains('open')) openFixAddrs(k, ids);
+    if ($('sheet').classList.contains('open')) openFixAddrs(k, ids, up);
   });
 }
 /* 집 핀 넣기: 주소로 찾아 꽂기 / 지도 십자 자리에 꽂기 */
