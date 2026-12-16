@@ -205,7 +205,10 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 #pmBar .btn{flex:1;min-height:52px;padding:0 8px}
 .pmh{display:flex;align-items:center;gap:10px;margin-bottom:6px;font-size:15px;line-height:1.35}
 .pmh .pb{min-width:48px;height:38px;font-size:19px;border-width:2px;border-radius:8px}
-.pmr{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:15px}
+.pmr{display:flex;align-items:center;gap:8px;padding:3px 0;border-top:1px solid var(--line);font-size:15px}
+.pmh span{flex:1;min-width:0;font-size:14px}
+.pmh .mini{min-width:44px;min-height:44px;padding:0}
+#pmBar .btn.ar{flex:0 0 46px;padding:0}
 .pmr span{flex:1;min-width:0}
 .pmr .mini{min-height:40px}
 #mvMap div:has(> .spin){overflow:visible !important}
@@ -215,6 +218,14 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 .spin .need.ok{background:#3DD68C;color:#0B2418}
 .spin .need.over{background:#DC2626;color:#fff}
 .pin.hl{filter:drop-shadow(0 0 2px #FACC15) drop-shadow(0 0 6px #FACC15)}
+/* 잇기 지도: 고른 집 = 큰 파란 핀 ✓ · 이은 집 = 작고 흐린 흰 핀 (남은 주황만 또렷하게) */
+.pin.sel{width:34px;height:52px}
+.pin.sel svg path{fill:#2563EB;stroke:#fff;stroke-width:2}
+.pin.sel b{top:5px;height:24px;line-height:24px;font-size:17px;color:#fff}
+.pin.small{width:20px;height:31px;opacity:.75}
+.pin.small b{top:2px;height:16px;line-height:16px;font-size:10px}
+.pin.dim{opacity:.35}
+.mini.on{background:var(--blue);color:#fff;border-color:var(--blue)}
 #mvPick .btns{display:flex;gap:8px}
 #mvPick .btn{flex:1;min-height:56px}
 #mvPick .btn.pri{flex:2}
@@ -617,7 +628,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-16d';
+const APPVER = '2026-12-16e';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -2180,7 +2191,7 @@ function poolCard(k) {
     ${pool.length ? `<div class="note" style="margin-top:10px">아직 안 넣은 주소 ${pool.length}건 · 위치 찾음 ${ok}${w ? ' · 찾는 중 ' + w : ''}${f ? ' · 못 찾음 ' + f : ''}</div>` : ''}
     <div class="btns"><button class="btn pri" id="plCap">${IC.up}캡처 올리기</button>
       <button class="btn" id="plGo" ${ok ? '' : 'disabled'}>GPS로 짝짓기</button></div>
-    ${d.rounds.some(r => r.stops.length) && (pool.length || d.rounds.some(r => r.addresses.length)) ? `<button class="btn pri full" id="plMap" style="margin-top:8px">${IC.map || ''}지도에서 P와 주소 묶기</button>` : ''}
+    ${d.rounds.some(r => r.stops.length) && (pool.length || d.rounds.some(r => r.addresses.length)) ? `<button class="btn pri full" id="plMap" style="margin-top:8px">${IC.map || ''}지도에서 집과 P 잇기</button>` : ''}
     ${pool.length ? `<button class="btn full" id="plAdd" style="margin-top:8px">${IC.plus}못 맞춘 주소, 완료시간으로 넣기</button>
     <button class="btn full" id="plClr" style="margin-top:8px">남은 주소 ${pool.length}건 비우기</button>` : ''}
     <p class="help">받는 분 이름·전화번호는 가리고 찍어요. 같은 주소를 두 번 올려도 한 번만 들어가요.</p></div>`;
@@ -2193,48 +2204,56 @@ function bindPool(k) {
   if ($('plClr')) $('plClr').onclick = () => { if (!confirm('아직 안 넣은 주소를 비울까요?')) return; snap(); S.days[k].pool = []; save(); render(); toast('비웠어요', '', undo); };
 }
 
-/* ═════════ 지도에서 P와 주소 묶기 ═════════
-   12-16 사용자: 주소 없이 [도착]만 누르고 다닌 날, 끝나고 캡처로 올린 주소를 글자로만 짝지으려니 보기 힘들다.
-   지도에 검정 네모 P(주차)와 주황 핀(아직 안 묶은 주소)을 같이 띄우고
-   ① P를 누르면 그 정차가 골라지고 ② 주황 핀을 누르면 그 P에 묶인다 (흰 핀 + P번호). 묶인 핀을 다시 누르면 풀린다.
-   P 옆 작은 동그라미 = 아직 더 묶을 건수 (도착 때 누른 배송 건수 기준) · 초록 ✓ = 딱 맞음 · 빨강 = 더 많이 묶음 */
+/* ═════════ 지도에서 집과 P 잇기 (12-16 사용자 설계) ═════════
+   사용자 머릿속 순서 그대로: "배달한 집 핀들을 고르고 → P를 누르면, P에 차 세우고 그 집들을 걸어서 배달했다".
+   ① 주황 핀(아직 안 이은 집)을 누르면 파랗게 골라짐(다시 누르면 풀림) ② P를 누르면 바로 이어짐 — 확인 창 없음, [되돌리기]
+   이은 집 = 작은 흰 핀(P번호) + P에서 그 집까지 점선(회차 색). 남은 주황 핀만 또렷하게 (제미나이 제안).
+   집을 안 고르고 P만 누르면 고치기 카드: 이은 집 ✕ · 시간 · 자리 옮기기 · P 지우기. 빠뜨린 P = [+ P 넣기] → 십자 → 시간은 GPS·앞뒤 P로 추정. */
 let PM = null;
 const pmAll = k => { const d = S.days[k]; return (d.pool || []).concat(d.rounds.flatMap(r => r.addresses)); };
 const pmStops = d => { const m = new Map(); d.rounds.forEach(r => r.stops.forEach(s => m.set(s.id, { r, s }))); return m; };
 const pmOrder = d => d.rounds.flatMap(r => r.stops.map(s => ({ r, s }))).sort((a, b) => a.s.arriveAt - b.s.arriveAt);
 const pmIn = (a, SI) => a.done && SI.has(a.stopId);
+const pmRenumber = r => r.stops.sort((a, b) => a.arriveAt - b.arriveAt).forEach((s, i) => s.no = i + 1);
 function openPairMap(k) {
   const d = S.days[k]; if (!d) return;
-  PM = { k, sel: null, objs: [] };
+  PM = { k, sel: new Set(), focus: null, cross: null, objs: [] };
   /* 위치를 못 찾은 주소: 글자 읽기 실수를 고쳐 한 번 더 찾아본다 (한 번만) */
   const fails = pmAll(k).filter(a => a.status === 'fail' && !a.ocrTry);
   if (fails.length) { fails.forEach(a => { a.ocrTry = true; a.status = 'wait'; }); save(); geocodeAll({ addresses: pmAll(k) }).then(() => { if (PM) { pmDraw(); pmBar(); } }); }
-  mvOpen({ title: k.slice(5).replace('-', '/') + ' P와 주소 묶기', rounds: d.rounds, pair: true });
+  mvOpen({ title: k.slice(5).replace('-', '/') + ' 집과 P 잇기', rounds: d.rounds, pair: true });
 }
 function pmDraw(onPt) {
   if (!PM || !VM) return;
   PM.objs.forEach(x => x.setMap(null)); PM.objs = [];
-  const d = S.days[PM.k], SI = pmStops(d), groups = new Map();
-  pmAll(PM.k).forEach(a => { if (a.lat == null) return; const g = gkey(a); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(a); });
+  const d = S.days[PM.k], SI = pmStops(d), groups = new Map(), foc = PM.focus, all = pmAll(PM.k);
+  all.forEach(a => { if (a.lat == null) return; const g = gkey(a); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(a); });
   groups.forEach(items => {
-    const h = items[0], free = items.filter(a => !pmIn(a, SI));
+    const h = items[0], free = items.filter(a => !pmIn(a, SI)), sel = items.filter(a => PM.sel.has(a.id));
     let mk;
-    /* 주소 핀이 P 네모 위에 (주차한 바로 앞 집 핀이 네모에 가려 못 눌렸다) */
-    if (free.length) mk = nPin(VM, h.lat, h.lng, '', free.length > 1 ? String(free.length) : '', 7, '', () => pmTap(items));
+    /* 집 핀이 P 네모 위에 (주차한 바로 앞 집 핀이 네모에 가려 못 눌렸다) */
+    if (sel.length) mk = nPin(VM, h.lat, h.lng, 'sel', '✓', 9, sel.length > 1 ? String(sel.length) : '', () => pmTap(items));
+    else if (free.length) mk = nPin(VM, h.lat, h.lng, foc ? 'dim' : '', '', 7, free.length > 1 ? String(free.length) : '', () => pmTap(items));
     else {
-      const x = SI.get(h.stopId), one = items.every(a => a.stopId === h.stopId);
-      mk = nPin(VM, h.lat, h.lng, 'done rd', one ? String(x.s.no) : '…', 6, '', () => pmTap(items));
+      const x = SI.get(h.stopId), one = items.every(a => a.stopId === h.stopId), mine = foc && items.some(a => a.stopId === foc);
+      mk = nPin(VM, h.lat, h.lng, 'done rd ' + (mine ? 'hl' : 'small' + (foc ? ' dim' : '')), one ? String(x.s.no) : '…', mine ? 8 : 6, '', () => pmTap(items));
       mk._el.style.setProperty('--pc', rcol(x.r));
     }
-    if (PM.sel && items.some(a => a.stopId === PM.sel)) mk._el.classList.add('hl');
     PM.objs.push(mk); if (onPt) onPt({ lat: h.lat, lng: h.lng });
   });
-  const all = pmAll(PM.k);
+  /* P → 집 점선 (걸어서 배달) */
+  const seen = new Set();
+  all.forEach(a => {
+    if (a.lat == null || !pmIn(a, SI)) return;
+    const x = SI.get(a.stopId), key2 = a.stopId + '|' + gkey(a); if (x.s.lat == null || seen.has(key2)) return; seen.add(key2);
+    PM.objs.push(new naver.maps.Polyline({ map: VM, path: [LL(x.s.lat, x.s.lng), LL(a.lat, a.lng)], strokeWeight: foc === a.stopId ? 4 : 3, strokeColor: rcol(x.r), strokeOpacity: foc && foc !== a.stopId ? .18 : .9, strokeStyle: 'shortdash', strokeLineCap: 'round' }));
+  });
   d.rounds.forEach(r => r.stops.forEach(s => {
     if (s.lat == null) return;
-    const on = PM.sel === s.id;
-    const mk = nPin(VM, s.lat, s.lng, 'stop', 'P' + s.no, on ? 5 : 4, '', () => pmSelect(s.id));
-    mk._el.classList.add('pk'); if (on) mk._el.classList.add('sel'); mk._el.style.setProperty('--pc', rcol(r));
+    const on = foc === s.id;
+    const mk = nPin(VM, s.lat, s.lng, 'stop', 'P' + s.no, on ? 5 : 4, '', () => pmStopTap(s.id));
+    mk._el.classList.add('pk'); if (on) mk._el.classList.add('sel'); if (foc && !on) mk._el.style.opacity = '.55';
+    mk._el.style.setProperty('--pc', rcol(r));
     const n = all.filter(a => a.stopId === s.id && a.done).length, want = s.cnt != null ? s.cnt : null;
     if (want != null || n) {
       const b = document.createElement('span'); const left = want != null ? want - n : 0;
@@ -2259,83 +2278,170 @@ function pmUnbind(a) {
   if (!d.pool.includes(a)) d.pool.push(a);
   Object.assign(a, { done: false, doneAt: null, stopId: null, check: null, hand: false });
 }
-const pmUndo = () => { undo(); if (PM) { pmDraw(); pmBar(); } };
-function pmRefresh(msg) { save(); buzz(25); pmDraw(); pmBar(); if (msg) toast(msg, '', pmUndo); }
+const pmUndo = () => { undo(); if (PM) { PM.sel.clear(); PM.focus = null; pmDraw(); pmBar(); } };
+function pmRefresh(msg) { save(); pmDraw(); pmBar(); if (msg) toast(msg, '', pmUndo); }
+/* 집 핀 누르기 = 고르기/풀기. 아직 안 이은 집이 있으면 그 집들만, 다 이은 핀이면 전부(다른 P로 다시 잇거나 풀 때) */
 function pmTap(items) {
-  const d = S.days[PM.k], SI = pmStops(d), x = PM.sel && SI.get(PM.sel);
-  const name = esc(adr(items[0])) + (items.length > 1 ? ' 외 ' + (items.length - 1) + '건' : '');
-  if (!x) { toast(name + ' — 먼저 검정 네모 P를 눌러 정차를 고르세요'); return; }
+  const SI = pmStops(S.days[PM.k]);
+  const on = items.some(a => PM.sel.has(a.id));
+  const pick = items.filter(a => !pmIn(a, SI)).length ? items.filter(a => !pmIn(a, SI)) : items;
+  if (on) items.forEach(a => PM.sel.delete(a.id)); else pick.forEach(a => PM.sel.add(a.id));
+  PM.focus = null; PM.cross = null; buzz(15); pmDraw(); pmBar();
+}
+/* P 누르기: 골라 둔 집이 있으면 잇기, 없으면 고치기 카드 */
+function pmStopTap(id) {
+  const d = S.days[PM.k], SI = pmStops(d), x = SI.get(id); if (!x) return;
+  if (PM.cross) return;
+  if (!PM.sel.size) { PM.focus = PM.focus === id ? null : id; buzz(15); pmDraw(); pmBar(); return; }
   snap();
-  const free = items.filter(a => !pmIn(a, SI));
-  if (!free.length && items.every(a => a.stopId === x.s.id)) { items.forEach(pmUnbind); return pmRefresh('P' + x.s.no + '에서 뺐어요 · ' + name); }
-  const moved = items.filter(a => pmIn(a, SI) && a.stopId !== x.s.id).length;
-  (free.length ? free : items).forEach(a => pmBind(a, x.r, x.s));
-  pmRefresh('P' + x.s.no + '에 묶었어요 · ' + name + (moved && !free.length ? ' (다른 P에서 옮김)' : ''));
+  const list = pmAll(PM.k).filter(a => PM.sel.has(a.id));
+  list.forEach(a => pmBind(a, x.r, x.s)); PM.sel.clear();
+  const n = pmAll(PM.k).filter(a => a.stopId === id && a.done).length, want = x.s.cnt;
+  buzz(40);
+  pmRefresh(`P${x.s.no} ← ${list.length}집 이었어요` + (want != null ? (n === want ? ` · 누른 ${want}건과 딱 맞음` : ` · 누른 ${want}건 / 이은 ${n}집`) : ''));
 }
-function pmSelect(id, fly) {
-  PM.sel = PM.sel === id && !fly ? null : id;
-  pmDraw(); pmBar(); buzz(15);
-  const x = PM.sel && pmStops(S.days[PM.k]).get(PM.sel);
-  if (fly && x && x.s.lat != null) flyTo(LL(x.s.lat, x.s.lng), Math.max(17, VM.getZoom()));
+function pmGo(id) {
+  PM.focus = id; PM.sel.clear(); pmDraw(); pmBar(); buzz(15);
+  const x = pmStops(S.days[PM.k]).get(id);
+  if (x && x.s.lat != null) flyTo(LL(x.s.lat, x.s.lng), Math.max(17, VM.getZoom()));
 }
-/* 가까운 P에 먼저 묶기: 주차한 곳에서 300m 안, 도착 때 누른 건수만큼만 — 가까운 짝부터 */
+/* 자동으로 이어 보기: 주차한 곳에서 300m 안, 도착 때 누른 건수만큼 — 가까운 짝부터 */
 function pmAuto() {
-  const d = S.days[PM.k], SI = pmStops(d);
-  const free = pmAll(PM.k).filter(a => a.lat != null && !pmIn(a, SI));
-  const room = new Map(); SI.forEach(({ s }, id) => room.set(id, (s.cnt != null ? s.cnt : 1) - pmAll(PM.k).filter(a => a.stopId === id && a.done).length));
+  const d = S.days[PM.k], SI = pmStops(d), all = pmAll(PM.k);
+  const free = all.filter(a => a.lat != null && !pmIn(a, SI));
+  const room = new Map(); SI.forEach(({ s }, id) => room.set(id, (s.cnt != null ? s.cnt : 1) - all.filter(a => a.stopId === id && a.done).length));
   const pairs = [];
   free.forEach(a => SI.forEach(x => { if (x.s.lat == null) return; const m = dist(a, x.s); if (m <= 300) pairs.push({ a, x, m }); }));
   pairs.sort((p, q) => p.m - q.m);
   snap(); const used = new Set(); let n = 0;
   pairs.forEach(({ a, x }) => { if (used.has(a) || room.get(x.s.id) <= 0) return; used.add(a); room.set(x.s.id, room.get(x.s.id) - 1); pmBind(a, x.r, x.s); n++; });
-  if (!n) return toast('주차한 곳 300m 안에 묶을 주소가 없어요');
-  pmRefresh(`가까운 P에 ${n}건 묶었어요 — 틀린 건 핀을 눌러 고쳐 주세요`);
+  if (!n) return toast('주차한 곳 300m 안에 이을 집이 없어요');
+  PM.sel.clear(); PM.focus = null;
+  pmRefresh(`가까운 P에 ${n}집 이었어요 — 틀린 선은 집 핀을 골라 다른 P를 누르세요`);
+}
+/* 새 P 시간 추정: ① 그 자리 50m 안 GPS 점이 모인 때 (다른 정차와 안 겹치게) ② 없으면 돌아가는 길이 가장 짧은 앞뒤 P 사이에 거리 비례 */
+const pmRoundAt = (d, t) => d.rounds.find(r => { const st = r.stops, end = r.closedAt || (st.length ? (st[st.length - 1].departAt || st[st.length - 1].arriveAt) : 0); return t >= (r.startedAt || 0) - 600000 && t <= end + 600000; });
+async function pmGuess(k, p, skip) {
+  const d = S.days[k];
+  const busy = t => d.rounds.some(r => r.stops.some(s => s !== skip && t >= s.arriveAt - 60000 && t <= (s.departAt || s.arriveAt) + 60000));
+  const tr = ((await IDB.get('trk:' + k).catch(() => null)) || []).filter(q => dist({ lat: q[1], lng: q[2] }, p) <= 50).sort((x, y) => x[0] - y[0]);
+  const runs = []; let cur = null;
+  tr.forEach(q => { if (cur && q[0] - cur.b <= 180000) cur.b = q[0]; else { cur = { a: q[0], b: q[0] }; runs.push(cur); } });
+  const ok = runs.filter(x => !busy((x.a + x.b) / 2) && pmRoundAt(d, x.a)).sort((x, y) => (y.b - y.a) - (x.b - x.a));
+  if (ok.length) return { r: pmRoundAt(d, ok[0].a), a: ok[0].a, b: Math.max(ok[0].b, ok[0].a + 60000), how: 'GPS 기록' };
+  let best = null;
+  d.rounds.forEach(r => {
+    const st = r.stops.filter(s => s !== skip && s.lat != null).sort((x, y) => x.arriveAt - y.arriveAt);
+    for (let i = 0; i < st.length - 1; i++) {
+      const A = st[i], B = st[i + 1], da = dist(A, p), db = dist(p, B), cost = da + db - dist(A, B);
+      if (!best || cost < best.cost) best = { cost, r, A, B, da, db };
+    }
+  });
+  if (best) {
+    const t0 = best.A.departAt || best.A.arriveAt, t1 = best.B.arriveAt, t = Math.round(t0 + (t1 - t0) * best.da / Math.max(1, best.da + best.db));
+    return { r: best.r, a: t, b: Math.max(t, Math.min(t + 120000, t1 - 1000)), how: '앞뒤 P' };
+  }
+  const r = d.rounds[d.rounds.length - 1]; if (!r) return null;
+  const L = r.stops[r.stops.length - 1], t = L ? (L.departAt || L.arriveAt) + 120000 : (r.leftAt || r.startedAt || Date.now());
+  return { r, a: t, b: t + 120000, how: '앞 P' };
+}
+async function pmCrossOk() {
+  const c = VM.getCenter(), p = { lat: c.lat(), lng: c.lng() }, cr = PM.cross, d = S.days[PM.k];
+  PM.cross = null; $('mvCross').hidden = true;
+  if (cr.kind === 'move') {
+    const x = pmStops(d).get(cr.id); if (!x) return pmBar();
+    snap(); x.s.lat = p.lat; x.s.lng = p.lng; x.s.moved = true; PM.focus = x.s.id;
+    return pmRefresh(`P${x.s.no} 자리를 옮겼어요`);
+  }
+  const g = await pmGuess(PM.k, p, null); if (!g) return pmBar();
+  snap();
+  const s = { id: uid(), no: 0, cnt: 1, arriveAt: g.a, departAt: g.b, walkAt: null, lat: p.lat, lng: p.lng, acc: null, auto: false, manual: true, est: true, memo: '' };
+  g.r.stops.push(s); pmRenumber(g.r); PM.focus = s.id;
+  pmRefresh(`${g.r.no}회차 P${s.no} 넣었어요 · 약 ${hm(s.arriveAt)} (${g.how}로 추정) — 시간은 [시간]에서 고쳐요`);
+}
+function pmTime(x) {
+  const k = PM.k, v = t => t ? hm(t) : '';
+  sheet(`<h3>P${x.s.no} 시간 · ${x.r.no}회차</h3>
+    ${x.s.est ? '<p class="muted" style="margin:0 0 6px">지금은 추정한 시간이에요.</p>' : ''}
+    <label class="f" for="ptA">도착</label><input id="ptA" type="time" value="${v(x.s.arriveAt)}">
+    <label class="f" for="ptB">차 출발</label><input id="ptB" type="time" value="${v(x.s.departAt)}">
+    <button class="btn pri full" id="ptOk" style="margin-top:12px">저장</button>
+    <button class="btn full" id="ptGuess" style="margin-top:8px">GPS 흐름으로 다시 추정</button>
+    <button class="btn full" id="ptNo" style="margin-top:8px">취소</button>`);
+  const at = s => { const t = new Date(k + 'T' + s + ':00').getTime(); return isNaN(t) ? null : t; };
+  const apply = (a, b, est) => {
+    snap(); x.s.arriveAt = a; x.s.departAt = Math.max(a, b || a); x.s.est = est;
+    if (x.s.walkAt && (x.s.walkAt < a || x.s.walkAt > x.s.departAt)) x.s.walkAt = null;
+    pmAll(k).forEach(q => { if (q.stopId === x.s.id && q.done) q.doneAt = x.s.walkAt || x.s.arriveAt; });
+    pmRenumber(x.r); closeSheet(); pmRefresh(`P${x.s.no} 시간 ${hm(x.s.arriveAt)}~${hm(x.s.departAt)}`);
+  };
+  $('ptOk').onclick = () => { const a = at($('ptA').value), b = at($('ptB').value); if (!a) return toast('도착 시간을 넣어 주세요', 'err'); apply(a, b, false); };
+  $('ptGuess').onclick = async () => { const g = await pmGuess(k, x.s, x.s); if (!g) return; if (g.r !== x.r) toast(`GPS로는 ${g.r.no}회차 시간이에요 — 회차는 그대로 둘게요`); apply(g.a, g.b, true); };
+  $('ptNo').onclick = closeSheet;
 }
 function pmBar() {
   if (!PM) return;
   const d = S.days[PM.k], SI = pmStops(d), all = pmAll(PM.k);
   const bound = all.filter(a => pmIn(a, SI)).length, noPos = all.filter(a => a.lat == null && !pmIn(a, SI));
-  const wantAll = d.rounds.reduce((m, r) => m + r.stops.reduce((k, s) => k + (s.cnt != null ? s.cnt : 0), 0), 0);
-  const x = PM.sel && SI.get(PM.sel);
-  const npBtn = noPos.length ? `<button class="btn" id="pmNoPos">위치 없음 ${noPos.length}</button>` : '';
+  const x = PM.focus && SI.get(PM.focus);
   let h;
-  if (!x) h = `<p><b>① 검정 네모 P</b>를 누르고 → <b>② 그 P에서 배달한 주황 핀</b>을 누르세요. 묶인 핀을 다시 누르면 풀려요.</p>
-    <p class="muted">묶음 ${bound} / ${all.length}건${wantAll ? ' · 도착 때 누른 건수 ' + wantAll + '건' : ''}</p>
-    <div class="btns">${bound < all.length ? '<button class="btn pri" id="pmAuto">자동으로 묶어 보기</button>' : ''}${npBtn}</div>`;
-  else {
+  if (PM.cross) h = `<p><b>십자</b>를 ${PM.cross.kind === 'add' ? '차 세운 곳' : 'P를 옮길 곳'}에 맞추세요 (지도를 끌어서)</p>
+    ${PM.cross.kind === 'add' ? '<p class="muted">시간은 그 자리를 지난 GPS 기록이나 앞뒤 P로 저절로 채워요.</p>' : ''}
+    <div class="btns"><button class="btn" id="pmCrNo">취소</button><button class="btn pri" id="pmCrOk">${PM.cross.kind === 'add' ? '이 자리에 P 넣기' : '이 자리로 옮기기'}</button></div>`;
+  else if (PM.sel.size) {
+    const anyIn = all.some(a => PM.sel.has(a.id) && pmIn(a, SI));
+    h = `<p style="font-size:19px"><b>${PM.sel.size}집 골랐어요</b></p><p class="muted">→ 이 집들 배달할 때 <b>차 세운 P</b>를 누르세요</p>
+      <div class="btns"><button class="btn" id="pmClr">다시 고르기</button>${anyIn ? '<button class="btn" id="pmFree">이은 것 풀기</button>' : ''}</div>`;
+  } else if (x) {
     const mine = all.filter(a => a.stopId === x.s.id && a.done), want = x.s.cnt;
     const left = want != null ? want - mine.length : null;
-    const tip = left == null ? '' : left > 0 ? ` · <b style="color:#B45309">${left}건 더</b>` : left < 0 ? ` · <b style="color:#DC2626">${-left}건 많음</b>` : ' · <b style="color:#15803D">딱 맞음</b>';
-    h = `<div class="pmh">${pb(x.s.no)}<span><b>${x.r.no}회차</b> · ${hm(x.s.arriveAt)}~${hm(x.s.departAt) || '…'}${x.s.lat == null ? ' · 위치 없음' : ''}<br>누른 ${want != null ? want : '-'}건 · 묶은 ${mine.length}건${tip}</span></div>
-      ${mine.map(a => `<div class="pmr"><span>${esc(adr(a))}${a.detail ? ' ' + esc(a.detail) : ''}</span><button class="mini" data-pmx="${a.id}">빼기</button></div>`).join('') || '<p class="muted">이 P에서 배달한 주황 핀을 누르세요.</p>'}
-      <div class="btns"><button class="btn" id="pmPrev">◀ 앞 P</button><button class="btn" id="pmNext">다음 P ▶</button>${npBtn}</div>`;
-  }
+    const tip = left == null ? '' : left > 0 ? ` · <b style="color:#B45309">${left}집 더</b>` : left < 0 ? ` · <b style="color:#DC2626">${-left}집 많음</b>` : ' · <b style="color:#15803D">딱 맞음</b>';
+    h = `<div class="pmh">${pb(x.s.no)}<span><b>${x.r.no}회차</b> ${x.s.est ? '약 ' : ''}${hm(x.s.arriveAt)}~${hm(x.s.departAt) || '…'}${x.s.lat == null ? ' · 위치 없음' : ''}<br>누른 ${want != null ? want : '-'} · 이은 ${mine.length}${tip}</span><button class="mini" id="pmX" aria-label="카드 닫기">✕</button></div>
+      ${mine.map(a => `<div class="pmr"><span>${esc(adr(a))}${a.detail ? ' ' + esc(a.detail) : ''}</span><button class="mini" data-pmx="${a.id}" aria-label="이 집 빼기">✕</button></div>`).join('') || '<p class="muted">이은 집이 없어요. 집 핀을 고르고 이 P를 누르면 이어져요.</p>'}
+      <div class="btns"><button class="btn ar" id="pmPrev" aria-label="앞 P">◀</button><button class="btn" id="pmTime">시간</button><button class="btn" id="pmMove">자리</button><button class="btn del" id="pmDel">지우기</button><button class="btn ar" id="pmNext" aria-label="다음 P">▶</button></div>`;
+  } else h = `<p><b>① 배달한 집 핀</b>을 누르고 → <b>② 차 세운 P</b>를 누르세요.</p>
+    <p class="muted">이은 집 ${bound} / ${all.length} · P만 누르면 고치기</p>
+    <div class="btns">${bound < all.length ? '<button class="btn pri" id="pmAuto">자동 잇기</button>' : ''}<button class="btn" id="pmAdd">+ P 넣기</button>${noPos.length ? `<button class="btn" id="pmNoPos">위치 없음 ${noPos.length}</button>` : ''}</div>`;
   $('pmBar').innerHTML = h;
-  if ($('pmAuto')) $('pmAuto').onclick = pmAuto;
-  if ($('pmNoPos')) $('pmNoPos').onclick = pmNoPosList;
-  document.querySelectorAll('[data-pmx]').forEach(b => b.onclick = () => { const a = all.find(z => z.id === b.dataset.pmx); if (!a) return; snap(); pmUnbind(a); pmRefresh('뺐어요 · ' + esc(adr(a))); });
+  const on = (id, f) => { if ($(id)) $(id).onclick = f; };
+  on('pmCrNo', () => { PM.cross = null; $('mvCross').hidden = true; pmBar(); });
+  on('pmCrOk', pmCrossOk);
+  on('pmClr', () => { PM.sel.clear(); pmDraw(); pmBar(); });
+  on('pmFree', () => { snap(); const n = all.filter(a => PM.sel.has(a.id) && pmIn(a, SI)); n.forEach(pmUnbind); PM.sel.clear(); pmRefresh(`${n.length}집을 풀었어요`); });
+  on('pmAuto', pmAuto);
+  on('pmAdd', () => { PM.cross = { kind: 'add' }; PM.focus = null; $('mvCross').hidden = false; pmDraw(); pmBar(); });
+  on('pmNoPos', pmNoPosList);
   if (x) {
+    on('pmX', () => { PM.focus = null; pmDraw(); pmBar(); });
+    on('pmTime', () => pmTime(x));
+    on('pmMove', () => { PM.cross = { kind: 'move', id: x.s.id }; $('mvCross').hidden = false; if (x.s.lat != null) VM.setCenter(LL(x.s.lat, x.s.lng)); pmBar(); });
+    on('pmDel', () => {
+      const mine = all.filter(a => a.stopId === x.s.id && a.done);
+      if (!confirm(`${x.r.no}회차 P${x.s.no}을 지울까요?` + (mine.length ? `\n이은 ${mine.length}집은 다시 주황 핀으로 돌아가요.` : ''))) return;
+      snap(); mine.forEach(pmUnbind); x.r.stops = x.r.stops.filter(s => s !== x.s); pmRenumber(x.r); PM.focus = null;
+      pmRefresh(`P${x.s.no}을 지웠어요 · 뒤 번호는 하나씩 당겨졌어요`);
+    });
+    document.querySelectorAll('[data-pmx]').forEach(b => b.onclick = () => { const a = all.find(z => z.id === b.dataset.pmx); if (!a) return; snap(); pmUnbind(a); pmRefresh('뺐어요 · ' + adr(a)); });
     const ord = pmOrder(d), i = ord.findIndex(o => o.s.id === x.s.id);
     $('pmPrev').disabled = i <= 0; $('pmNext').disabled = i >= ord.length - 1;
-    $('pmPrev').onclick = () => i > 0 && pmSelect(ord[i - 1].s.id, true);
-    $('pmNext').onclick = () => i < ord.length - 1 && pmSelect(ord[i + 1].s.id, true);
+    $('pmPrev').onclick = () => i > 0 && pmGo(ord[i - 1].s.id);
+    $('pmNext').onclick = () => i < ord.length - 1 && pmGo(ord[i + 1].s.id);
   }
 }
-/* 지도에 못 꽂는 주소 (위치를 못 찾음): 글자를 고쳐 다시 찾거나, 고른 P에 바로 넣기 */
+/* 지도에 못 꽂는 주소 (위치를 못 찾음): 골라서 P에 잇거나, 글자를 고쳐 다시 찾기 */
 function pmNoPosList() {
-  const d = S.days[PM.k], SI = pmStops(d), list = pmAll(PM.k).filter(a => a.lat == null && !pmIn(a, SI));
-  const x = PM.sel && SI.get(PM.sel);
+  const SI = pmStops(S.days[PM.k]), list = pmAll(PM.k).filter(a => a.lat == null && !pmIn(a, SI));
   if (!list.length) { closeSheet(); return; }
   sheet(`<h3>위치 없는 주소 ${list.length}건</h3>
-    <p class="muted" style="margin:0 0 6px">${x ? `[P${x.s.no}에 넣기]를 누르면 지도 핀 없이 바로 묶여요.` : '지도에서 P를 먼저 고르면 여기서 바로 넣을 수 있어요.'} 글자가 틀렸으면 [고치기].</p>
+    <p class="muted" style="margin:0 0 6px">[고르기] 뒤 지도에서 차 세운 P를 누르면 이어져요. 글자가 틀렸으면 [고치기].</p>
     ${list.map(a => `<div class="pmr"><span>${esc(a.addr)}${a.detail ? ' ' + esc(a.detail) : ''}${a.status === 'wait' ? ' <span class="muted">(찾는 중)</span>' : ''}</span>
-      <button class="mini" data-pnf="${a.id}">고치기</button>${x ? `<button class="mini" data-pni="${a.id}">P${x.s.no}에 넣기</button>` : ''}</div>`).join('')}
-    <button class="btn full" id="pnClose" style="margin-top:12px">닫기</button>`);
-  $('pnClose').onclick = closeSheet;
-  document.querySelectorAll('[data-pni]').forEach(b => b.onclick = () => { const a = list.find(z => z.id === b.dataset.pni); snap(); pmBind(a, x.r, x.s); pmRefresh('P' + x.s.no + '에 넣었어요'); pmNoPosList(); });
+      <button class="mini" data-pnf="${a.id}">고치기</button><button class="mini${PM.sel.has(a.id) ? ' on' : ''}" data-pns="${a.id}">${PM.sel.has(a.id) ? '골랐음' : '고르기'}</button></div>`).join('')}
+    <button class="btn pri full" id="pnClose" style="margin-top:12px">${PM.sel.size ? '지도에서 P 누르기' : '닫기'}</button>`);
+  $('pnClose').onclick = () => { closeSheet(); pmDraw(); pmBar(); };
+  document.querySelectorAll('[data-pns]').forEach(b => b.onclick = () => { const id = b.dataset.pns; PM.sel.has(id) ? PM.sel.delete(id) : PM.sel.add(id); PM.focus = null; pmNoPosList(); });
   document.querySelectorAll('[data-pnf]').forEach(b => b.onclick = () => {
     const a = list.find(z => z.id === b.dataset.pnf);
-    const t = prompt('주소 글자를 고쳐 주세요 (예: 영동대로 22)', a.addr); if (!t || !t.trim() || t.trim() === a.addr) return;
+    const t = prompt('주소 글자를 고쳐 주세요 (예: 일원로8길 63)', a.addr); if (!t || !t.trim() || t.trim() === a.addr) return;
     snap(); Object.assign(a, { addr: t.trim(), status: 'wait', fixed: false, lat: null, lng: null }); save(); pmNoPosList();
     geocodeAll({ addresses: [a] }).then(() => { if (!PM) return; pmDraw(); pmBar(); toast(a.status === 'ok' ? '찾았어요 — 지도에 핀이 생겼어요' : '아직 못 찾았어요. 길 이름과 번호를 확인해 주세요', a.status === 'ok' ? '' : 'err'); if ($('sheet').classList.contains('open')) pmNoPosList(); });
   });
@@ -2370,6 +2476,9 @@ async function openGpsMatch(r) {
 function openMapView() {
   const r = curRound();
   const days = Object.keys(S.days).sort().reverse();
+  /* 12-16 사용자: [지도]로 열었더니 캡처 주소 핀이 안 보였다 → 회차 중이 아니면 그날 P와 캡처 주소를 같이 (잇기 지도) */
+  const last = days[0] && S.days[days[0]];
+  if (!r && last && last.rounds.some(x => x.stops.length) && ((last.pool || []).length || last.rounds.some(x => x.addresses.length))) return openPairMap(days[0]);
   const rounds = r ? [r] : (days[0] ? S.days[days[0]].rounds : []);
   mvOpen({ title: r ? r.no + '회차 지도' : (days[0] ? days[0] + ' 지도' : '지도'), rounds });
 }
@@ -2446,7 +2555,7 @@ function mvOpen(o) {
 }
 function mvClose() {
   stopInertia(); stopFly(); gest = null; $('mv').hidden = true; document.body.style.overflow = ''; mvPickA = null; syncBack();
-  $('pmBar').hidden = true; if (PM) { PM.objs.forEach(x => x.setMap(null)); PM = null; render(); }
+  $('pmBar').hidden = true; $('mvCross').hidden = true; if (PM) { PM.objs.forEach(x => x.setMap(null)); PM = null; render(); }
 }
 function mvResize() { const me = $('mvMap'); me.style.width = ''; me.style.height = ''; VM.setSize(new naver.maps.Size(me.offsetWidth, me.offsetHeight)); applyVScale(); }
 /* 핀 전부가 보이게 — 네이버 fitBounds 는 지도 상자가 화면보다 크고(200%) 돌아가 있어 못 쓴다. 돌려도 들어가게 대각선으로 맞춘다 */
