@@ -628,7 +628,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-17a';
+const APPVER = '2026-12-17b';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -2347,6 +2347,19 @@ async function pmGuess(k, p, skip) {
 async function pmCrossOk() {
   const c = VM.getCenter(), p = { lat: c.lat(), lng: c.lng() }, cr = PM.cross, d = S.days[PM.k];
   PM.cross = null; $('mvCross').hidden = true;
+  if (cr.kind === 'hadd') {
+    snap(); const a = newAddr(cr.addr || '', cr.detail, 'hand');
+    Object.assign(a, { status: 'ok', lat: p.lat, lng: p.lng, fixed: true, found: '손으로 꽂은 자리', ocrTry: true });
+    if (!a.addr) a.addr = (await revAddr(p.lat, p.lng)) || '손으로 꽂은 집';
+    d.pool = (d.pool || []).concat(a); PM.sel = new Set([a.id]);
+    return pmRefresh('집 핀을 꽂았어요 — 이제 차 세운 P를 누르면 이어져요');
+  }
+  if (cr.kind === 'hmove') {
+    const items = pmAll(PM.k).filter(a => cr.ids.includes(a.id)); if (!items.length) return pmBar();
+    snap(); items.forEach(a => Object.assign(a, { lat: p.lat, lng: p.lng, status: 'ok', fixed: true, found: '손으로 옮긴 자리' }));
+    const h = items[0]; MEM[dongOf(h) ? 'd:' + baseOf(h.addr) + '|' + dongOf(h) : key(h.addr)] = { lat: p.lat, lng: p.lng, at: Date.now() }; saveMem();
+    PM.sel.clear(); return pmRefresh(`집 ${items.length}건 자리를 옮겼어요 · 다음부터 이 자리에 꽂혀요`);
+  }
   if (cr.kind === 'move') {
     const x = pmStops(d).get(cr.id); if (!x) return pmBar();
     snap(); x.s.lat = p.lat; x.s.lng = p.lng; x.s.moved = true; PM.focus = x.s.id;
@@ -2364,6 +2377,7 @@ function pmTime(x) {
     ${x.s.est ? '<p class="muted" style="margin:0 0 6px">지금은 추정한 시간이에요.</p>' : ''}
     <label class="f" for="ptA">도착</label><input id="ptA" type="time" value="${v(x.s.arriveAt)}">
     <label class="f" for="ptB">차 출발</label><input id="ptB" type="time" value="${v(x.s.departAt)}">
+    <label class="f">배송 건수 (도착 때 누른 것)</label>${cntRow(x.s.cnt != null ? x.s.cnt : 1, 'data-ptc')}
     <button class="btn pri full" id="ptOk" style="margin-top:12px">저장</button>
     <button class="btn full" id="ptGuess" style="margin-top:8px">GPS 흐름으로 다시 추정</button>
     <button class="btn full" id="ptNo" style="margin-top:8px">취소</button>`);
@@ -2377,6 +2391,10 @@ function pmTime(x) {
   $('ptOk').onclick = () => { const a = at($('ptA').value), b = at($('ptB').value); if (!a) return toast('도착 시간을 넣어 주세요', 'err'); apply(a, b, false); };
   $('ptGuess').onclick = async () => { const g = await pmGuess(k, x.s, x.s); if (!g) return; if (g.r !== x.r) toast(`GPS로는 ${g.r.no}회차 시간이에요 — 회차는 그대로 둘게요`); apply(g.a, g.b, true); };
   $('ptNo').onclick = closeSheet;
+  document.querySelectorAll('[data-ptc]').forEach(b => b.onclick = () => {
+    const set = n => { snap(); x.s.cnt = n; save(); pmDraw(); pmBar(); buzz(15); pmTime(x); };
+    b.dataset.ptc === 'more' ? pickMany(x.s.cnt, set) : set(+b.dataset.ptc);
+  });
 }
 function pmBar() {
   if (!PM) return;
@@ -2384,23 +2402,24 @@ function pmBar() {
   const bound = all.filter(a => pmIn(a, SI)).length, noPos = all.filter(a => a.lat == null && !pmIn(a, SI));
   const x = PM.focus && SI.get(PM.focus);
   let h;
-  if (PM.cross) h = `<p><b>십자</b>를 ${PM.cross.kind === 'add' ? '차 세운 곳' : 'P를 옮길 곳'}에 맞추세요 (지도를 끌어서)</p>
-    ${PM.cross.kind === 'add' ? '<p class="muted">시간은 그 자리를 지난 GPS 기록이나 앞뒤 P로 저절로 채워요.</p>' : ''}
-    <div class="btns"><button class="btn" id="pmCrNo">취소</button><button class="btn pri" id="pmCrOk">${PM.cross.kind === 'add' ? '이 자리에 P 넣기' : '이 자리로 옮기기'}</button></div>`;
+  if (PM.cross) { const ck = PM.cross.kind; h = `<p><b>십자</b>를 ${{ add: '차 세운 곳', move: 'P를 옮길 곳', hadd: '배달한 집', hmove: '집의 진짜 자리' }[ck]}에 맞추세요 (지도를 끌어서)</p>
+    ${ck === 'add' ? '<p class="muted">시간은 그 자리를 지난 GPS 기록이나 앞뒤 P로 저절로 채워요.</p>' : ''}
+    <div class="btns"><button class="btn" id="pmCrNo">취소</button><button class="btn pri" id="pmCrOk">${{ add: '이 자리에 P 넣기', move: '이 자리로 옮기기', hadd: '이 자리에 집 꽂기', hmove: '이 자리로 옮기기' }[ck]}</button></div>`; }
   else if (PM.sel.size) {
     const anyIn = all.some(a => PM.sel.has(a.id) && pmIn(a, SI));
     h = `<p style="font-size:19px"><b>${PM.sel.size}집 골랐어요</b></p><p class="muted">→ 이 집들 배달할 때 <b>차 세운 P</b>를 누르세요</p>
-      <div class="btns"><button class="btn" id="pmClr">다시 고르기</button>${PM.sel.size <= 3 ? '<button class="btn" id="pmFix">주소 고치기</button>' : ''}${anyIn ? '<button class="btn" id="pmFree">이은 것 풀기</button>' : ''}</div>`;
+      <div class="btns"><button class="btn" id="pmClr">다시 고르기</button>${PM.sel.size <= 6 ? '<button class="btn" id="pmFix">집 고치기</button>' : ''}${anyIn ? '<button class="btn" id="pmFree">이은 것 풀기</button>' : ''}</div>`;
   } else if (x) {
     const mine = all.filter(a => a.stopId === x.s.id && a.done), want = x.s.cnt;
     const left = want != null ? want - mine.length : null;
     const tip = left == null ? '' : left > 0 ? ` · <b style="color:#B45309">${left}집 더</b>` : left < 0 ? ` · <b style="color:#DC2626">${-left}집 많음</b>` : ' · <b style="color:#15803D">딱 맞음</b>';
     h = `<div class="pmh">${pb(x.s.no)}<span><b>${x.r.no}회차</b> ${x.s.est ? '약 ' : ''}${hm(x.s.arriveAt)}~${hm(x.s.departAt) || '…'}${x.s.lat == null ? ' · 위치 없음' : ''}<br>누른 ${want != null ? want : '-'} · 이은 ${mine.length}${tip}</span><button class="mini" id="pmX" aria-label="카드 닫기">✕</button></div>
       ${mine.map(a => `<div class="pmr"><span>${esc(adr(a))}${a.detail ? ' ' + esc(a.detail) : ''}</span><button class="mini" data-pmx="${a.id}" aria-label="이 집 빼기">✕</button></div>`).join('') || '<p class="muted">이은 집이 없어요. 집 핀을 고르고 이 P를 누르면 이어져요.</p>'}
-      <div class="btns"><button class="btn ar" id="pmPrev" aria-label="앞 P">◀</button><button class="btn" id="pmTime">시간</button><button class="btn" id="pmMove">자리</button><button class="btn del" id="pmDel">지우기</button><button class="btn ar" id="pmNext" aria-label="다음 P">▶</button></div>`;
+      <div class="btns"><button class="btn ar" id="pmPrev" aria-label="앞 P">◀</button><button class="btn" id="pmTime">시간·건수</button><button class="btn" id="pmMove">자리</button><button class="btn del" id="pmDel">지우기</button><button class="btn ar" id="pmNext" aria-label="다음 P">▶</button></div>`;
   } else h = `<p><b>① 배달한 집 핀</b>을 누르고 → <b>② 차 세운 P</b>를 누르세요.</p>
-    <p class="muted">이은 집 ${bound} / ${all.length} · P만 누르면 고치기</p>
-    <div class="btns">${bound < all.length ? '<button class="btn pri" id="pmAuto">자동 잇기</button>' : ''}<button class="btn" id="pmAdd">+ P 넣기</button>${noPos.length ? `<button class="btn" id="pmNoPos">위치 없음 ${noPos.length}</button>` : ''}</div>`;
+    <p class="muted">이은 집 ${bound} / ${all.length} · 고치기·지우기: P는 P만 누르기, 집은 핀 고르고 [집 고치기]</p>
+    ${bound < all.length ? '<div class="btns"><button class="btn pri" id="pmAuto">가까운 P에 자동 잇기</button></div>' : ''}
+    <div class="btns"><button class="btn" id="pmAddH">+ 집 핀</button><button class="btn" id="pmAdd">+ P</button>${noPos.length ? `<button class="btn" id="pmNoPos">위치 없음 ${noPos.length}</button>` : ''}</div>`;
   $('pmBar').innerHTML = h;
   const on = (id, f) => { if ($(id)) $(id).onclick = f; };
   on('pmCrNo', () => { PM.cross = null; $('mvCross').hidden = true; pmBar(); });
@@ -2410,6 +2429,7 @@ function pmBar() {
   on('pmAuto', pmAuto);
   on('pmAdd', () => { PM.cross = { kind: 'add' }; PM.focus = null; $('mvCross').hidden = false; pmDraw(); pmBar(); });
   on('pmNoPos', () => openFixAddrs(PM.k));
+  on('pmAddH', () => openHouseAdd(PM.k));
   on('pmFix', () => openFixAddrs(PM.k, [...PM.sel]));
   if (x) {
     on('pmX', () => { PM.focus = null; pmDraw(); pmBar(); });
@@ -2433,18 +2453,33 @@ function pmBar() {
 async function geoOne(a) { while (geoBusy) await new Promise(z => setTimeout(z, 300)); await geocodeAll({ addresses: [a] }); }
 function openFixAddrs(k, ids) {
   const all = pmAll(k), list = ids ? all.filter(a => ids.includes(a.id)) : all.filter(a => a.lat == null && !a.done);
-  if (!list.length) { closeSheet(); toast('위치 못 찾은 주소가 없어요'); return; }
-  sheet(`<h3>${ids ? '주소 고치기' : '위치 못 찾은 주소 ' + list.length + '건'}</h3>
-    <p class="muted" style="margin:0 0 6px">캡처 글자를 잘못 읽은 곳을 고치고 [찾기]를 누르면 지도에 핀이 꽂혀요. 예: 영등대로 → 영동대로, 일원로 8길 → 일원로8길</p>
+  if (!list.length) { closeSheet(); if (PM) { pmDraw(); pmBar(); } toast(ids ? '고칠 집이 없어요' : '위치 못 찾은 주소가 없어요'); return; }
+  sheet(`<h3>${ids ? '집 고치기 · ' + list.length + '건' : '위치 못 찾은 주소 ' + list.length + '건'}</h3>
+    <p class="muted" style="margin:0 0 6px">주소 글자를 고치고 [찾기]를 누르면 지도에 다시 꽂혀요. 예: 영등대로 → 영동대로, 일원로 8길 → 일원로8길</p>
     ${list.map(a => `<div style="padding:8px 0;border-top:1px solid var(--line)">
-      <div class="muted" style="font-size:13px">${a.detail ? esc(a.detail) + ' · ' : ''}${a.status === 'wait' ? '찾는 중…' : a.lat == null ? '<b style="color:#DC2626">못 찾음</b>' : '찾음: ' + esc(a.found || adr(a))}</div>
-      <div style="display:flex;gap:8px;margin-top:4px"><input data-fi="${a.id}" value="${esc(a.addr)}" style="flex:1;min-width:0" aria-label="주소 글자">
-      <button class="btn pri" data-fg="${a.id}" style="flex:0 0 70px;min-height:48px">찾기</button></div>
+      <div class="muted" style="font-size:13px">${a.status === 'wait' ? '찾는 중…' : a.lat == null ? '<b style="color:#DC2626">위치 못 찾음</b>' : '지금 자리: ' + esc(a.found || adr(a))}${a.done ? ' · <b>이어져 있음</b>' : ''}</div>
+      <div style="display:flex;gap:8px;margin-top:4px"><input data-fi="${a.id}" value="${esc(a.addr)}" style="flex:1;min-width:0" aria-label="주소">
+      <button class="btn pri" data-fg="${a.id}" style="flex:0 0 76px;min-height:48px;padding:0;white-space:nowrap">찾기</button></div>
+      <div style="display:flex;gap:8px;margin-top:6px"><input data-fd="${a.id}" value="${esc(a.detail || '')}" placeholder="동·호수" style="flex:1;min-width:0" aria-label="동·호수">
+      <button class="btn del" data-fx="${a.id}" style="flex:0 0 76px;min-height:48px;padding:0;white-space:nowrap">지우기</button></div>
       ${PM && a.lat == null ? `<button class="mini${PM.sel.has(a.id) ? ' on' : ''}" data-fs="${a.id}" style="margin-top:6px">${PM.sel.has(a.id) ? '골랐음 — 지도에서 P 누르기' : '그래도 못 찾으면: 골라서 P에 잇기'}</button>` : ''}</div>`).join('')}
-    <button class="btn full" id="fxNo" style="margin-top:12px">닫기</button>`);
-  $('fxNo').onclick = () => { closeSheet(); if (PM) { pmDraw(); pmBar(); } else render(); };
-  document.querySelectorAll('[data-fs]').forEach(b => b.onclick = () => { const id = b.dataset.fs; PM.sel.has(id) ? PM.sel.delete(id) : PM.sel.add(id); PM.focus = null; openFixAddrs(k, ids); });
+    ${PM && ids && list.some(a => a.lat != null) ? '<button class="btn full" id="fxMove" style="margin-top:12px">지도 십자로 자리 옮기기</button>' : ''}
+    <button class="btn full" id="fxNo" style="margin-top:8px">닫기</button>`);
+  /* 동·호수는 칸을 벗어나면 저장 */
+  const keepDetail = () => list.forEach(a => { const el = document.querySelector(`[data-fd="${a.id}"]`); if (el && el.value.trim() !== (a.detail || '')) { a.detail = el.value.trim(); save(); } });
+  $('fxNo').onclick = () => { keepDetail(); closeSheet(); if (PM) { pmDraw(); pmBar(); } else render(); };
+  if ($('fxMove')) $('fxMove').onclick = () => { keepDetail(); closeSheet(); const h = list.find(a => a.lat != null); PM.cross = { kind: 'hmove', ids: list.map(a => a.id) }; PM.focus = null; $('mvCross').hidden = false; VM.setCenter(LL(h.lat, h.lng)); pmDraw(); pmBar(); };
+  document.querySelectorAll('[data-fs]').forEach(b => b.onclick = () => { keepDetail(); const id = b.dataset.fs; PM.sel.has(id) ? PM.sel.delete(id) : PM.sel.add(id); PM.focus = null; openFixAddrs(k, ids); });
+  document.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => {
+    const a = list.find(z => z.id === b.dataset.fx);
+    if (!confirm(`이 집을 지울까요?\n${a.addr}${a.detail ? ' ' + a.detail : ''}`)) return;
+    snap(); const d = S.days[k];
+    d.pool = (d.pool || []).filter(x => x !== a); d.rounds.forEach(r => { r.addresses = r.addresses.filter(x => x !== a); r.stops.forEach(s => { if (s.order) s.order = s.order.filter(id => id !== a.id); }); });
+    if (PM) PM.sel.delete(a.id); save(); toast('지웠어요', '', PM ? pmUndo : undo);
+    const rest = ids ? ids.filter(id => id !== a.id) : null; openFixAddrs(k, rest && rest.length ? rest : (ids ? [] : null));
+  });
   document.querySelectorAll('[data-fg]').forEach(b => b.onclick = async () => {
+    keepDetail();
     const a = list.find(z => z.id === b.dataset.fg), t = document.querySelector(`[data-fi="${a.id}"]`).value.trim();
     if (t.length < 3) return toast('주소를 넣어 주세요', 'err');
     snap(); Object.assign(a, { addr: t, status: 'wait', fixed: false, lat: null, lng: null, road: undefined, ocrTry: true }); save();
@@ -2456,23 +2491,30 @@ function openFixAddrs(k, ids) {
     if ($('sheet').classList.contains('open')) openFixAddrs(k, ids);
   });
 }
-/* 지도에 못 꽂는 주소 (위치를 못 찾음): 골라서 P에 잇거나, 글자를 고쳐 다시 찾기 */
-function pmNoPosList() {
-  const SI = pmStops(S.days[PM.k]), list = pmAll(PM.k).filter(a => a.lat == null && !pmIn(a, SI));
-  if (!list.length) { closeSheet(); return; }
-  sheet(`<h3>위치 없는 주소 ${list.length}건</h3>
-    <p class="muted" style="margin:0 0 6px">[고르기] 뒤 지도에서 차 세운 P를 누르면 이어져요. 글자가 틀렸으면 [고치기].</p>
-    ${list.map(a => `<div class="pmr"><span>${esc(a.addr)}${a.detail ? ' ' + esc(a.detail) : ''}${a.status === 'wait' ? ' <span class="muted">(찾는 중)</span>' : ''}</span>
-      <button class="mini" data-pnf="${a.id}">고치기</button><button class="mini${PM.sel.has(a.id) ? ' on' : ''}" data-pns="${a.id}">${PM.sel.has(a.id) ? '골랐음' : '고르기'}</button></div>`).join('')}
-    <button class="btn pri full" id="pnClose" style="margin-top:12px">${PM.sel.size ? '지도에서 P 누르기' : '닫기'}</button>`);
-  $('pnClose').onclick = () => { closeSheet(); pmDraw(); pmBar(); };
-  document.querySelectorAll('[data-pns]').forEach(b => b.onclick = () => { const id = b.dataset.pns; PM.sel.has(id) ? PM.sel.delete(id) : PM.sel.add(id); PM.focus = null; pmNoPosList(); });
-  document.querySelectorAll('[data-pnf]').forEach(b => b.onclick = () => {
-    const a = list.find(z => z.id === b.dataset.pnf);
-    const t = prompt('주소 글자를 고쳐 주세요 (예: 일원로8길 63)', a.addr); if (!t || !t.trim() || t.trim() === a.addr) return;
-    snap(); Object.assign(a, { addr: t.trim(), status: 'wait', fixed: false, lat: null, lng: null }); save(); pmNoPosList();
-    geocodeAll({ addresses: [a] }).then(() => { if (!PM) return; pmDraw(); pmBar(); toast(a.status === 'ok' ? '찾았어요 — 지도에 핀이 생겼어요' : '아직 못 찾았어요. 길 이름과 번호를 확인해 주세요', a.status === 'ok' ? '' : 'err'); if ($('sheet').classList.contains('open')) pmNoPosList(); });
-  });
+/* 집 핀 넣기: 주소로 찾아 꽂기 / 지도 십자 자리에 꽂기 */
+async function revAddr(lat, lng) {
+  try { await kakao_(); const g = new kakao.maps.services.Geocoder();
+    return await new Promise(res => g.coord2Address(lng, lat, (r, st) => res(st === kakao.maps.services.Status.OK && r.length ? (r[0].road_address ? roadShort(r[0].road_address.address_name) : r[0].address.address_name) : ''))); }
+  catch (e) { return ''; }
+}
+function openHouseAdd(k) {
+  sheet(`<h3>집 핀 넣기</h3>
+    <p class="muted" style="margin:0 0 6px">캡처에 빠진 집을 넣어요. 주소를 알면 [주소로 찾기], 자리만 알면 [지도 십자 자리에].</p>
+    <label class="f" for="haA">주소</label><input id="haA" placeholder="예: 일원로8길 63">
+    <label class="f" for="haD">동·호수</label><input id="haD" placeholder="예: 812동 1904호">
+    <button class="btn pri full" id="haGo" style="margin-top:12px">주소로 찾아 꽂기</button>
+    <button class="btn full" id="haPin" style="margin-top:8px">지도 십자 자리에 꽂기</button>
+    <button class="btn full" id="haNo" style="margin-top:8px">취소</button>`);
+  $('haNo').onclick = closeSheet;
+  $('haGo').onclick = async () => {
+    const t = $('haA').value.trim(); if (t.length < 3) return toast('주소를 넣어 주세요', 'err');
+    snap(); const a = newAddr(t, $('haD').value, 'hand'); a.ocrTry = true; S.days[k].pool = (S.days[k].pool || []).concat(a); save();
+    $('haGo').disabled = true; $('haGo').textContent = '찾는 중…';
+    await geoOne(a); closeSheet();
+    if (a.lat != null) { if (PM) { PM.sel = new Set([a.id]); PM.focus = null; pmDraw(); pmBar(); VM.setCenter(LL(a.lat, a.lng)); } toast('꽂았어요 — 이제 차 세운 P를 누르면 이어져요', '', PM ? pmUndo : undo); }
+    else { toast('위치를 못 찾았어요 — 글자를 고치거나 지도 십자로 꽂아 주세요', 'err'); openFixAddrs(k, [a.id]); }
+  };
+  $('haPin').onclick = () => { PM.cross = { kind: 'hadd', addr: $('haA').value.trim(), detail: $('haD').value.trim() }; PM.focus = null; closeSheet(); $('mvCross').hidden = false; pmDraw(); pmBar(); };
 }
 
 async function openGpsMatch(r) {
