@@ -68,6 +68,11 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 /* P 번호 (12-16 사용자: 늘 '다음 도착'이라 변별력이 없다) — 지도의 검정 주차 네모와 같은 모양 */
 .pb{display:inline-flex;align-items:center;justify-content:center;min-width:58px;height:46px;padding:0 8px;border-radius:10px;background:var(--dark);color:#fff;border:3px solid #fff;font-size:26px;font-weight:900;letter-spacing:-.5px;flex:none}
 .state .pb{min-width:40px;height:30px;font-size:17px;border-width:2px;border-radius:7px}
+/* 배송 건수 칸 (12-16 사용자: 주차하고 몇 건 배송했는지 — 기본 1건, 한 번 누르기) */
+.cnts{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:2px 0 12px}
+.cn{min-height:56px;font-size:24px;font-weight:800;border:2px solid var(--line);border-radius:12px;background:#fff;color:var(--dark)}
+.cn.on{background:var(--dark);color:#fff;border-color:var(--dark)}
+.cnl{font-weight:700;font-size:15px;margin:0 0 6px}
 #flash{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.9);z-index:900;background:var(--dark);color:#fff;border-radius:22px;padding:22px 30px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
 #flash.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
 #flash b{display:block;font-size:48px;font-weight:900;line-height:1.1;white-space:nowrap}
@@ -345,6 +350,16 @@ const mins = (a, b) => (a && b) ? Math.max(0, Math.round((b - a) / 60000)) : nul
 const ago = t => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? '방금' : m + '분째'; };
 const pb = n => `<b class="pb">P${n}</b>`;
 const dayDone = r => r.addresses.filter(a => a.done).length;
+/* 정차 배송 건수: 누른 건수(s.cnt)가 먼저, 안 눌렀으면 짝지은 주소 수 */
+const stopN = (r, s) => r.addresses.filter(a => a.stopId === s.id).length;
+const stopCnt = (r, s) => s.cnt != null ? s.cnt : stopN(r, s);
+const roundCnt = r => r.stops.reduce((m, s) => m + stopCnt(r, s), 0);
+const cntRow = (c, attr) => `<div class="cnts" role="group" aria-label="배송 건수">${[1, 2, 3, 4].map(n => `<button class="cn ${c === n ? 'on' : ''}" ${attr}="${n}" aria-pressed="${c === n}">${n}</button>`).join('')}<button class="cn ${c >= 5 ? 'on' : ''}" ${attr}="more" aria-pressed="${c >= 5}">${c >= 5 ? c : '5+'}</button></div>`;
+/* 5건 넘을 때 고르기 */
+function pickMany(cur, done) {
+  sheet(`<h3>배송 몇 건?</h3><div class="cnts" style="grid-template-columns:repeat(4,1fr)">${Array.from({ length: 16 }, (_, i) => i + 5).map(n => `<button class="cn ${cur === n ? 'on' : ''}" data-pm="${n}">${n}</button>`).join('')}</div>`);
+  document.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => { closeSheet(); done(+b.dataset.pm); });
+}
 /* 누르는 순간 화면 가운데에 크게 (1.2초) */
 function flash(big, small) {
   let f = $('flash'); if (!f) { f = document.createElement('div'); f.id = 'flash'; f.setAttribute('role', 'status'); document.body.appendChild(f); }
@@ -547,7 +562,7 @@ function autoMove(p) {
   if (dist(P(a), P(b)) / Math.max(1, (b[0] - a[0]) / 1000) < GPS_DRIVE) { amFar = amFar.slice(1); return; }
   snap(); s.departAt = amNear ? amNear[0] : amFar[0][0]; s.departAuto = true;
   amNear = null; amFar = []; save(); render(); buzz(40);
-  const nd = r.addresses.filter(a => a.stopId === s.id).length;
+  const nd = stopCnt(r, s);
   toast('P' + s.no + ' 끝 · 차 출발 ' + hm(s.departAt) + ' (저절로)' + (nd ? ' · 배송 ' + nd + '건' : ''), '', undo);
 }
 function trkPoint(lat, lng, acc, t) {
@@ -583,7 +598,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-16b';
+const APPVER = '2026-12-16c';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -967,7 +982,7 @@ function renderDrive(r) {
     ${!r.stops.length && !r.leftAt ? `<div class="state park">${IC.park}<span>${r.depot ? esc(r.depot.name) : '출발지'} · 상차 중</span><span class="t">출발 전</span></div>
       <p class="help" style="margin:-4px 0 10px">출발은 터미널을 벗어나면 <b>저절로</b> 적혀요. 큰 단지에선 입구에서 <b>[도착(주차)]</b>만 누르세요.</p>`
     : (() => { const ls = r.stops[r.stops.length - 1];
-        const n = ls ? r.addresses.filter(a => a.stopId === ls.id).length : 0;
+        const n = ls ? stopCnt(r, ls) : 0;
         const tail = ls ? ` · ${pb(ls.no)} 끝 ${Math.max(1, Math.round(((ls.departAt || ls.arriveAt) - ls.arriveAt) / 60000))}분${n ? ' · ' + n + '건' : ''}` : (r.leftAt ? ' · ' + hm(r.leftAt) + ' 출발' : '');
         return `<div class="state drive">${IC.car}<span>운전 중${tail}</span>${r.addresses.length ? `<span class="t">남은 ${rem.length}건</span>` : ''}</div>`; })()}
     <div class="card">
@@ -993,7 +1008,7 @@ function renderDrive(r) {
   $('bRestart').onclick = () => openRestart(r);
   if ($('bGps')) $('bGps').onclick = () => openGpsMatch(r);
   bindReview(r);
-  $('dock').innerHTML = `<button class="big blue" id="bArrive">${pb(r.stops.length + 1)}<span>도착<small>${r.stops.length ? `오늘 ${r.stops.length}곳${dayDone(r) ? ' · 배송 ' + dayDone(r) + '건' : ''}` : '차 세울 때 누르기'}</small></span></button>` +
+  $('dock').innerHTML = `<button class="big blue" id="bArrive">${pb(r.stops.length + 1)}<span>도착<small>${r.stops.length ? `오늘 ${r.stops.length}곳${roundCnt(r) ? ' · 배송 ' + roundCnt(r) + '건' : ''}` : '차 세울 때 누르기'}</small></span></button>` +
     (!r.stops.length && !r.leftAt ? `<div class="dock2"><button class="btn" id="bLeave">${IC.car}터미널 출발 (안 눌러도 저절로 기록)</button></div>` : '');
   if ($('bLeave')) $('bLeave').onclick = () => leaveDepot(r);
   $('bArrive').onclick = arrive;
@@ -1063,7 +1078,7 @@ function bindReview() { document.querySelectorAll('[data-ed]').forEach(b => b.on
 async function arrive() {
   const r = curRound(); if (!r) return;
   snap();
-  const s = { id: uid(), no: r.stops.length + 1, arriveAt: Date.now(), lat: null, lng: null, acc: null, walkAt: null, departAt: null, auto: false, memo: '' };
+  const s = { id: uid(), no: r.stops.length + 1, cnt: 1, arriveAt: Date.now(), lat: null, lng: null, acc: null, walkAt: null, departAt: null, auto: false, memo: '' };
   if (!r.start) r.start = hm(s.arriveAt);   /* [출발] 을 안 눌렀으면 첫 도착이 시작 */
   r.stops.push(s); wide = 0; save(); render(); buzz(60);
   flash('P' + s.no + ' 도착', hm(s.arriveAt));
@@ -1118,7 +1133,8 @@ function renderWalk(r, s) {
   const noGps = s.lat == null;
   $('main').innerHTML = `
     <div class="state walk">${pb(s.no)}<span>${hm(s.arriveAt)}부터 <span id="tick">${ago(s.arriveAt)}</span></span>${r.addresses.length ? `<span class="t">배송 ${mine.length}건</span>` : ''}</div>
-    <p class="muted" style="margin:0 0 6px">배달 끝난 집을 누르세요. 다시 누르면 취소돼요.</p>
+    <p class="cnl">배송 건수 <span class="muted" style="font-weight:500">(1건이면 안 눌러도 돼요)</span></p>${cntRow(stopCnt(r, s), 'data-cn')}
+    ${r.addresses.length ? '<p class="muted" style="margin:0 0 6px">배달 끝난 집을 누르세요. 다시 누르면 취소돼요.</p>' : ''}
     ${!noGps && r.addresses.length ? `<div class="chips rad" role="group" aria-label="근처 반경">${RADII.concat([99999]).map(v => `<button class="chip ${rad() === v ? 'on' : ''}" data-rad="${v}" aria-pressed="${rad() === v}">${v === 99999 ? '전체' : v + 'm'}</button>`).join('')}</div>` : ''}
     ${list.length ? complexes(list).map(c => {
       const one = c.items.length === 1 && !c.dongs[0].d;
@@ -1133,7 +1149,7 @@ function renderWalk(r, s) {
       return `<div class="grp"><div class="gh"><div class="gt">${esc(t.big)} · ${c.items.length}건${t.small ? '<small>' + esc(t.small) + '</small>' : ''}</div></div>
         ${c.dongs.map(g => { const left = g.items.filter(a => a.stopId !== s.id);
           return `${g.d ? `<div class="dh"><span class="n">${g.d}동<small>${g.items.length}건</small></span>${left.length > 1 ? `<button class="mini" data-ckall="${esc(g.k)}">${left.length}건 모두 완료</button>` : ''}</div>` : ''}${rows(g.items)}`; }).join('')}</div>`;
-    }).join('') : `<div class="card muted">${r.addresses.length ? (noGps ? 'GPS가 없어 근처를 못 골랐어요.' : rad() + 'm 안에 남은 주소가 없어요.') : '오늘 주소 목록이 없어요. 아래에서 말하거나 입력해 넣을 수 있어요.'}</div>`}
+    }).join('') : (r.addresses.length ? `<div class="card muted">${noGps ? 'GPS가 없어 근처를 못 골랐어요.' : rad() + 'm 안에 남은 주소가 없어요.'}</div>` : '')}
     <div class="btns">
       <button class="btn" id="bAddA" style="grid-column:1/-1">${IC.mic}주소 추가</button>
     </div>
@@ -1158,6 +1174,8 @@ function renderWalk(r, s) {
   $('bDepart').onclick = () => depart(false);
   $('bNext').onclick = async () => { await trkNative(); if (curStop(r)) depart(true); await arrive(); };
   $('bUndo').onclick = () => { if (confirm('이 도착 기록을 지울까요?')) { snap(); r.stops = r.stops.filter(x => x !== s); save(); render(); toast('도착을 지웠어요', '', undo); } };
+  const setCnt = n => { s.cnt = n; save(); buzz(25); render(); };
+  document.querySelectorAll('[data-cn]').forEach(b => b.onclick = () => b.dataset.cn === 'more' ? pickMany(s.cnt, setCnt) : setCnt(+b.dataset.cn));
 }
 function toggleDone(r, s, id) {
   const a = r.addresses.find(x => x.id === id); if (!a) return;
@@ -1174,7 +1192,7 @@ function depart(auto) {
     s.departAt = last || s.walkAt || s.arriveAt; s.auto = true;
   } else s.departAt = Date.now();
   save(); render(); buzz(60);
-  const n = r.addresses.filter(a => a.stopId === s.id).length;
+  const n = stopCnt(r, s);
   if (!auto) toast('P' + s.no + ' 끝 · 차 출발 ' + hm(s.departAt) + (n ? ' · 배송 ' + n + '건' : ''), '', undo);
 }
 
@@ -2574,7 +2592,7 @@ function renderRec() {
     ${dayReport(d)}
     <div class="card" style="margin-top:12px"><h2>정차 ${stops.length}번</h2>
       ${stops.map(({ r, s }) => { const n = r.addresses.filter(a => a.stopId === s.id).length, ck = r.addresses.filter(a => a.stopId === s.id && a.check).length; return `<div class="li${ck ? ' ckrow' : ''}"><div class="grow">
-        <div class="a">${r.no}-${s.no} · ${hm(s.arriveAt)}~${hm(s.departAt) || '…'} · ${n}건 ${s.auto ? '<span class="pill">자동 마감</span>' : ''}${s.gps ? ' <span class="pill gp">GPS</span>' : ''}${s.manual ? ' <span class="pill">' + (s.est ? '추정' : '직접') + '</span>' : ''}${ck ? ' <span class="pill ck">확인 ' + ck + '건</span>' : ''}</div>
+        <div class="a">${r.no}-${s.no} · ${hm(s.arriveAt)}~${hm(s.departAt) || '…'} · ${stopCnt(r, s)}건${s.cnt != null && r.addresses.some(a => a.done) && n !== s.cnt ? ` <span class="pill ck">주소 ${n}건 · ${s.cnt > n ? (s.cnt - n) + '건 모자람' : (n - s.cnt) + '건 많음'}</span>` : ''} ${s.auto ? '<span class="pill">자동 마감</span>' : ''}${s.gps ? ' <span class="pill gp">GPS</span>' : ''}${s.manual ? ' <span class="pill">' + (s.est ? '추정' : '직접') + '</span>' : ''}${ck ? ' <span class="pill ck">확인 ' + ck + '건</span>' : ''}</div>
         <div class="s">짐 ${mins(s.arriveAt, s.walkAt) ?? '-'}분 · 도보 ${mins(s.walkAt, s.departAt) ?? '-'}분${s.park ? ' · 주차 ' + esc(s.park) : ''}${s.memo ? ' · ' + esc(s.memo) : ''}</div></div>
         <button class="mini" data-se="${r.id}|${s.id}">고치기</button></div>`; }).join('') || '<p class="muted">정차 기록이 없어요.</p>'}
       ${d.rounds.length ? `<button class="btn full" id="bStopAdd" style="margin-top:10px">${IC.plus}완료시간으로 정차 넣기</button>
@@ -2652,7 +2670,7 @@ function stopAddrs(r, s) {
 }
 function openStopEdit(r, s, draft) {
   if (!r || !s) return;
-  const st = draft || { park: s.park || '', memo: s.memo || '', order: stopAddrs(r, s).map(a => a.id) };
+  const st = draft || { park: s.park || '', memo: s.memo || '', order: stopAddrs(r, s).map(a => a.id), cnt: s.cnt != null ? s.cnt : null };
   const byId = new Map(r.addresses.map(a => [a.id, a]));
   st.order = st.order.filter(id => byId.has(id) && byId.get(id).stopId === s.id);
   const L = st.order.map(id => byId.get(id)), ck = L.filter(a => a.check).length;
@@ -2660,6 +2678,7 @@ function openStopEdit(r, s, draft) {
   sheet(`<h3 style="margin-bottom:2px">정차 ${r.no}-${s.no} · ${hm(s.arriveAt)}~${hm(s.departAt) || '…'}</h3>
     ${top ? `<p class="muted" style="margin:0">${esc(top)}${L.some(a => adr(a) !== top) ? ' 외' : ''}</p>` : ''}
     ${ck ? `<div class="note" style="margin-top:10px">GPS가 끊긴 정차라 <b>확인 ${ck}건</b>은 앱이 짐작해서 붙였어요. 순서·옮기기로 맞춘 뒤 <b>[이대로 맞아요]</b>를 눌러 주세요.</div>` : ''}
+    <label class="f">배송 건수 (누른 것)${st.cnt != null && L.length && L.length !== st.cnt ? ` <span class="pill ck">붙은 주소 ${L.length}건 · ${st.cnt > L.length ? (st.cnt - L.length) + '건 모자람' : (L.length - st.cnt) + '건 많음'}</span>` : ''}</label>${cntRow(st.cnt, 'data-scn')}
     <label class="f" for="sPark">주차한 곳</label><input id="sPark" value="${esc(st.park)}" placeholder="지하2층 B구역 / 정문 앞 / 후문 경비실 옆">
     <label class="f">돈 순서 <span class="muted" style="font-weight:500">(화살표로 위아래)</span></label>
     ${L.length ? L.map((a, i) => `<div class="ord"><span class="no">${i + 1}</span><div class="grow" style="min-width:0"><div class="a" style="font-weight:700">${esc(adr(a))}${a.check ? ` <span class="pill ck">확인${/m$/.test(a.check) ? ' ' + esc(a.check) : ''}</span>` : ''}</div>${a.detail ? `<div class="s" style="font-weight:600;color:var(--text)">${esc(a.detail)}</div>` : ''}</div>
@@ -2672,6 +2691,7 @@ function openStopEdit(r, s, draft) {
     <button class="btn del full" id="sDel" style="margin-top:8px">이 정차 지우기${L.length ? ` (여기 ${L.length}건은 안 한 걸로)` : ''}</button>`);
   const grab = () => { st.park = $('sPark').value.trim(); st.memo = $('sMemo').value.trim(); return st; };
   const swap = (i, j) => { grab(); [st.order[i], st.order[j]] = [st.order[j], st.order[i]]; buzz(15); openStopEdit(r, s, st); };
+  document.querySelectorAll('[data-scn]').forEach(b => b.onclick = () => { grab(); const set = n => { st.cnt = n; buzz(15); openStopEdit(r, s, st); }; b.dataset.scn === 'more' ? pickMany(st.cnt, set) : set(+b.dataset.scn); });
   document.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const i = +b.dataset.up; if (i > 0) swap(i, i - 1); });
   document.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { const i = +b.dataset.dn; if (i < st.order.length - 1) swap(i, i + 1); });
   document.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => openAddrMove(r, s, byId.get(b.dataset.mv), grab()));
@@ -2679,7 +2699,7 @@ function openStopEdit(r, s, draft) {
   $('sMic').onclick = () => listen($('sMic'), t => { const v = $('sMemo').value.trim(); $('sMemo').value = v ? v + ', ' + t : t; });
   $('sOk').onclick = () => {
     grab(); snap();
-    s.park = st.park; s.memo = st.memo; s.order = st.order.slice();
+    s.park = st.park; s.memo = st.memo; s.order = st.order.slice(); if (st.cnt != null) s.cnt = st.cnt;
     L.forEach(a => { a.check = null; });
     save(); closeSheet(); render(); buzz(40); toast(ck ? `정차 ${r.no}-${s.no} 확인 끝` : '저장했어요', '', undo);
   };
@@ -2862,8 +2882,10 @@ function dayReport(d) {
     if (!st.length) return `<div class="li"><div class="grow"><div class="a">${r.no}회차</div><div class="s">정차 기록 없음 · 주소 ${r.addresses.length}건</div></div></div>`;
     const first = st[0].arriveAt, lastS = st[st.length - 1], end = lastS.departAt || lastS.walkAt || lastS.arriveAt;
     const span = Math.max(1, Math.round((end - first) / 60000));
-    const del = r.addresses.filter(a => a.done).length;
-    const zero = st.filter(x => !r.addresses.some(a => a.stopId === x.id));
+    const done = r.addresses.filter(a => a.done).length, pressed = st.some(x => x.cnt != null);
+    const del = pressed ? roundCnt(r) : done;   /* 정차마다 누른 건수가 있으면 그게 배송 수 */
+    const zero = r.addresses.some(a => a.done) ? st.filter(x => x.cnt == null && !r.addresses.some(a => a.stopId === x.id)) : [];
+    const one = st.filter(x => stopCnt(r, x) === 1).length;
     const dwell = st.filter(x => x.departAt).map(x => (x.departAt - x.arriveAt) / 60000);
     const drive = st.slice(1).map((x, i) => st[i].departAt ? (x.arriveAt - st[i].departAt) / 60000 : null).filter(x => x != null && x >= 0);
     const long = st.filter(x => x.departAt).sort((a, b) => (b.departAt - b.arriveAt) - (a.departAt - a.arriveAt)).slice(0, 3);
@@ -2871,9 +2893,10 @@ function dayReport(d) {
       <div class="a" style="font-weight:800">${r.no}회차 · ${hm(first)} ~ ${hm(end)} (${span}분)</div>
       <div class="metric" style="margin-top:8px"><div><b>${del}</b><span>배송</span></div><div><b>${st.length}</b><span>정차</span></div><div><b>${Math.round(del / span * 600) / 10}</b><span>시간당 배송</span></div></div>
       ${r.leftAt ? `<p class="help">${r.depot ? esc(r.depot.name) + ' · ' : ''}회차 시작 ${hm(r.startedAt)} → 출발 ${hm(r.leftAt)} (상차 ${mins(r.startedAt, r.leftAt)}분) → 첫 도착 ${hm(first)} (운전 ${mins(r.leftAt, first)}분)</p>` : `<p class="help">출발 시각 기록 없음 — 터미널을 떠날 때 [출발]을 누르면 상차 시간과 첫 집까지 시간이 나와요.</p>`}
-      <p class="help">정차 한 번 평균 ${avg(dwell)}분 머묾 · 정차 사이 운전 평균 ${avg(drive)}분 · 못 한 주소 ${r.addresses.length - del}건</p>
+      <p class="help">정차 한 번 평균 ${avg(dwell)}분 머묾 · 정차 사이 운전 평균 ${avg(drive)}분 · 정차당 평균 ${Math.round(del / st.length * 10) / 10}건 · 1건짜리 정차 ${one}번${r.addresses.length ? ' · 못 한 주소 ' + (r.addresses.length - done) + '건' : ''}</p>
+      ${pressed && done && done !== del ? `<div class="note">누른 건수 ${del}건 · 짝지은 주소 ${done}건 — 정차 목록의 <b>모자람·많음</b> 표시를 확인해 보세요.</div>` : ''}
       ${zero.length ? `<div class="note">배달 체크가 없는 정차 ${zero.length}번 (${zero.map(x => 'P' + x.no).join(', ')}) — 근처 목록에 주소가 안 떠서 못 눌렀거나, 목록 밖 물건이었을 수 있어요.</div>` : ''}
-      ${long.length ? `<p class="help">오래 머문 정차: ${long.map(x => `P${x.no} ${mins(x.arriveAt, x.departAt)}분(${r.addresses.filter(a => a.stopId === x.id).length}건)`).join(' · ')}</p>` : ''}
+      ${long.length ? `<p class="help">오래 머문 정차: ${long.map(x => `P${x.no} ${mins(x.arriveAt, x.departAt)}분(${stopCnt(r, x)}건)`).join(' · ')}</p>` : ''}
     </div>`;
   }).join('');
   return `<div class="card" style="margin-top:12px"><h2>이 날 분석</h2>${body}</div>`;
@@ -2881,7 +2904,7 @@ function dayReport(d) {
 
 /* ═════════ CSV (주소 하나당 한 줄) ═════════ */
 async function exportCSV(dayKeys) {
-  const head = ['날짜', '회차', '정차번호', '도착', '도보출발', '배달완료', '차출발', '위도', '경도', 'GPS오차m', '배송주소', '동호수', '메모', '자동마감', '주차한곳', '돈순서', '확인필요'];
+  const head = ['날짜', '회차', '정차번호', '도착', '도보출발', '배달완료', '차출발', '위도', '경도', 'GPS오차m', '배송주소', '동호수', '메모', '자동마감', '주차한곳', '돈순서', '확인필요', '누른건수'];
   const rows = [head];
   dayKeys.forEach(k => (S.days[k] ? S.days[k].rounds : []).forEach(r => {
     const sp = startPt(r);
@@ -2889,8 +2912,8 @@ async function exportCSV(dayKeys) {
     r.stops.forEach(s => {
     const as = stopAddrs(r, s);
     const base = [k, r.no, s.no, hms(s.arriveAt), hms(s.walkAt), '', hms(s.departAt), s.lat ?? '', s.lng ?? '', s.acc ?? ''];
-    if (!as.length) rows.push([...base, '', '', s.memo, s.auto ? 'Y' : '', s.park || '', '', '']);
-    as.forEach((a, i) => { const b = base.slice(); b[5] = hms(a.doneAt); rows.push([...b, a.addr, a.detail, s.memo, s.auto ? 'Y' : '', s.park || '', s.order ? i + 1 : '', a.check || '']); });
+    if (!as.length) rows.push([...base, '', '', s.memo, s.auto ? 'Y' : '', s.park || '', '', '', s.cnt ?? '']);
+    as.forEach((a, i) => { const b = base.slice(); b[5] = hms(a.doneAt); rows.push([...b, a.addr, a.detail, s.memo, s.auto ? 'Y' : '', s.park || '', s.order ? i + 1 : '', a.check || '', i ? '' : (s.cnt ?? '')]); });
   }); }));
   const csv = '﻿' + rows.map(r => r.map(v => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\r\n');
   const name = '동선기록_' + (dayKeys.length === 1 ? dayKeys[0] : dayKeys[0] + '~' + dayKeys[dayKeys.length - 1]) + '.csv';
