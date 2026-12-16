@@ -225,6 +225,11 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 .pin.small{width:20px;height:31px;opacity:.75}
 .pin.small b{top:2px;height:16px;line-height:16px;font-size:10px}
 .pin.dim{opacity:.35}
+.pmli{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:48px;padding:6px 12px;border:0;border-top:1px solid var(--line);background:#fff;font-size:16px;text-align:left;color:var(--text)}
+.pmli:active{background:#EFF6FF}
+.pmli .pill{white-space:nowrap;flex:none}
+.pin.blink{animation:pblink .6s ease-in-out 5}
+@keyframes pblink{0%,100%{filter:drop-shadow(0 3px 4px rgba(0,0,0,.45))}50%{filter:drop-shadow(0 0 4px #2563EB) drop-shadow(0 0 12px #2563EB) drop-shadow(0 0 20px #2563EB)}}
 .mini.on{background:var(--blue);color:#fff;border-color:var(--blue)}
 #mvPick .btns{display:flex;gap:8px}
 #mvPick .btn{flex:1;min-height:56px}
@@ -628,7 +633,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-17b';
+const APPVER = '2026-12-17c';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -2190,6 +2195,7 @@ function poolCard(k) {
     <div class="btns"><button class="btn pri" id="plCap">${IC.up}캡처 올리기</button>
       <button class="btn" id="plGo" ${ok ? '' : 'disabled'}>GPS로 짝짓기</button></div>
     ${d.rounds.some(r => r.stops.length) && (pool.length || d.rounds.some(r => r.addresses.length)) ? `<button class="btn pri full" id="plMap" style="margin-top:8px">${IC.map || ''}지도에서 집과 P 잇기</button>` : ''}
+    ${pool.length + d.rounds.reduce((m, r) => m + r.addresses.length, 0) && d.rounds.some(r => r.stops.length) ? `<button class="btn full" id="plList" style="margin-top:8px">캡처 주소 목록 (건물별)</button>` : ''}
     ${f ? `<button class="btn full" id="plFix" style="margin-top:8px">위치 못 찾은 주소 ${f}건 고치기</button>` : ''}
     ${pool.length ? `
     <button class="btn full" id="plClr" style="margin-top:8px">남은 주소 ${pool.length}건 비우기</button>` : ''}
@@ -2200,6 +2206,7 @@ function bindPool(k) {
   $('plGo').onclick = () => openDayMatch(k);
   if ($('plMap')) $('plMap').onclick = () => openPairMap(k);
   if ($('plFix')) $('plFix').onclick = () => openFixAddrs(k);
+  if ($('plList')) $('plList').onclick = () => { openPairMap(k); setTimeout(() => PM && pmList(), 700); };
   if ($('plClr')) $('plClr').onclick = () => { if (!confirm('아직 안 넣은 주소를 비울까요?')) return; snap(); S.days[k].pool = []; save(); render(); toast('비웠어요', '', undo); };
 }
 
@@ -2238,6 +2245,7 @@ function pmDraw(onPt) {
       mk = nPin(VM, h.lat, h.lng, 'done rd ' + (mine ? 'hl' : 'small' + (foc ? ' dim' : '')), one ? String(x.s.no) : '…', mine ? 8 : 6, '', () => pmTap(items));
       mk._el.style.setProperty('--pc', rcol(x.r));
     }
+    if (PM.blink && PM.blink === gkey(h)) mk._el.classList.add('blink');
     PM.objs.push(mk); if (onPt) onPt({ lat: h.lat, lng: h.lng });
   });
   /* P → 집 점선 (걸어서 배달) */
@@ -2419,7 +2427,7 @@ function pmBar() {
   } else h = `<p><b>① 배달한 집 핀</b>을 누르고 → <b>② 차 세운 P</b>를 누르세요.</p>
     <p class="muted">이은 집 ${bound} / ${all.length} · 고치기·지우기: P는 P만 누르기, 집은 핀 고르고 [집 고치기]</p>
     ${bound < all.length ? '<div class="btns"><button class="btn pri" id="pmAuto">가까운 P에 자동 잇기</button></div>' : ''}
-    <div class="btns"><button class="btn" id="pmAddH">+ 집 핀</button><button class="btn" id="pmAdd">+ P</button>${noPos.length ? `<button class="btn" id="pmNoPos">위치 없음 ${noPos.length}</button>` : ''}</div>`;
+    <div class="btns"><button class="btn" id="pmList">주소 목록</button><button class="btn" id="pmAddH">+ 집</button><button class="btn" id="pmAdd">+ P</button>${noPos.length ? `<button class="btn" id="pmNoPos">위치 없음 ${noPos.length}</button>` : ''}</div>`;
   $('pmBar').innerHTML = h;
   const on = (id, f) => { if ($(id)) $(id).onclick = f; };
   on('pmCrNo', () => { PM.cross = null; $('mvCross').hidden = true; pmBar(); });
@@ -2430,6 +2438,7 @@ function pmBar() {
   on('pmAdd', () => { PM.cross = { kind: 'add' }; PM.focus = null; $('mvCross').hidden = false; pmDraw(); pmBar(); });
   on('pmNoPos', () => openFixAddrs(PM.k));
   on('pmAddH', () => openHouseAdd(PM.k));
+  on('pmList', pmList);
   on('pmFix', () => openFixAddrs(PM.k, [...PM.sel]));
   if (x) {
     on('pmX', () => { PM.focus = null; pmDraw(); pmBar(); });
@@ -2447,6 +2456,48 @@ function pmBar() {
     $('pmPrev').onclick = () => i > 0 && pmGo(ord[i - 1].s.id);
     $('pmNext').onclick = () => i < ord.length - 1 && pmGo(ord[i + 1].s.id);
   }
+}
+/* 캡처 주소 목록 — 같은 건물(도로명 주소)끼리 묶어서, 누르면 지도에서 그 핀으로 (12-17 사용자) */
+let pmListAll = true;
+function pmList() {
+  const k = PM.k, d = S.days[k], SI = pmStops(d), all = pmAll(k);
+  const gk = a => a.road || baseOf(a.addr) || roadShort(a.addr) || a.addr;
+  const groups = new Map();
+  all.forEach(a => { const g = gk(a); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(a); });
+  const left = a => !pmIn(a, SI);
+  let gs = [...groups.entries()].map(([g, items]) => ({ g, items: items.sort((x, y) => (dongOf(x) - dongOf(y)) || String(x.detail).localeCompare(String(y.detail), 'ko', { numeric: true })) }));
+  if (!pmListAll) gs = gs.filter(x => x.items.some(left)).map(x => ({ g: x.g, items: x.items.filter(left) }));
+  gs.sort((x, y) => x.g.localeCompare(y.g, 'ko', { numeric: true }));
+  const nLeft = all.filter(left).length;
+  const unit = a => { const t = String(a.detail || ''), dn = dongOf(a); return (dn && !/\d+\s*동/.test(t) ? dn + '동 ' : '') + t || '(동·호수 없음)'; };
+  const tag = a => {
+    if (pmIn(a, SI)) { const x = SI.get(a.stopId); return `<span class="pill" style="background:${rcol(x.r)};color:#fff">${x.r.no}회 P${x.s.no}</span>`; }
+    return a.lat == null ? '<span class="pill ck">위치 없음</span>' : '<span class="pill" style="background:#FFB020;color:#241800">안 이음</span>';
+  };
+  const place = items => { const f = items.find(a => a.found && !/손으로|기억/.test(a.found) && !/(로|길)\s*\d/.test(a.found));   /* 단지·건물 이름만 (주소 되풀이는 빼고) */ return f ? esc(f.found.replace(/\s*\d+동.*$/, '').replace(/^서울\S*\s*/, '')) : ''; };
+  sheet(`<h3>캡처 주소 ${all.length}건 · ${groups.size}곳</h3>
+    <div class="chips" style="margin:0 0 6px"><button class="mini${pmListAll ? ' on' : ''}" data-lf="1">전체</button><button class="mini${!pmListAll ? ' on' : ''}" data-lf="0">안 이은 것 ${nLeft}</button></div>
+    <p class="muted" style="margin:0 0 4px">주소를 누르면 지도에서 그 핀으로 가요.</p>
+    ${gs.map(x => `<div style="margin-top:10px;border:1px solid var(--line);border-radius:12px;overflow:hidden">
+      <div style="background:#F1F5F9;padding:8px 12px"><b style="font-size:16px">${esc(x.g)}</b> <span class="muted">${x.items.length}건${place(x.items) ? ' · ' + place(x.items) : ''}</span></div>
+      ${x.items.map(a => `<button class="pmli" data-lg="${a.id}"><span>${esc(unit(a))}</span>${tag(a)}</button>`).join('')}</div>`).join('') || '<p class="muted">안 이은 주소가 없어요. 다 이었어요!</p>'}
+    <button class="btn full" id="plsNo" style="margin-top:12px">닫기</button>`);
+  $('plsNo').onclick = closeSheet;
+  document.querySelectorAll('[data-lf]').forEach(b => b.onclick = () => { pmListAll = b.dataset.lf === '1'; pmList(); });
+  document.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => {
+    const a = all.find(z => z.id === b.dataset.lg); if (!a) return;
+    if (a.lat == null) return openFixAddrs(k, [a.id]);
+    closeSheet(); pmGoPin(a);
+  });
+}
+/* 지도를 그 핀으로 옮기고 잠깐 반짝 */
+function pmGoPin(a) {
+  /* 그 집 묶음 핀이 3초 동안 반짝 (그 사이 지도를 다시 그려도 이어서) */
+  PM.focus = null; PM.blink = gkey(a); clearTimeout(pmGoPin.t);
+  pmGoPin.t = setTimeout(() => { if (!PM) return; PM.blink = null; PM.objs.forEach(o => o._el && o._el.classList.remove('blink')); }, 3200);
+  pmDraw(); pmBar();
+  flyTo(LL(a.lat, a.lng), Math.max(18, VM.getZoom()));
+  toast(adr(a) + (a.detail ? ' ' + a.detail : ''));
 }
 /* 주소 글자 고치기 → 다시 찾기 → 지도에 핀 (12-17 사용자: 캡처를 글자로 읽다 틀린 주소는 내가 고치면 다시 꽂아 줘)
    ids 없으면 그날 위치 못 찾은 주소 전부, 있으면 그 주소들(지도에서 고른 핀 — 엉뚱한 자리에 꽂힌 것도 고칠 수 있게) */
