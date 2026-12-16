@@ -634,7 +634,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-17g';
+const APPVER = '2026-12-17h';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -790,7 +790,7 @@ function trkGaps(tr) {
 }
 /* 한 회차의 선 그리기 (색 = 회차 색): 실제 길 = 실선, 실제 길이 없는 구간 = 도로 추정 긴 점선 (추정도 안 되면 직선),
    단지 안 걸은 길 = 짧은 점선, GPS 끊긴 구간 = 빨간 점선 직선 */
-async function routeLines(r, map, keep, alive = () => true) {
+async function routeLines(r, map, keep, alive = () => true, opt = {}) {
   const k = Object.keys(S.days).find(d => S.days[d].rounds.includes(r)); if (!k) return;
   await trkNative();
   const t0 = (r.leftAt || r.startedAt) - 60000, t1 = (r.closedAt || Date.now()) + 60000;
@@ -812,7 +812,11 @@ async function routeLines(r, map, keep, alive = () => true) {
   const stopOf = p => r.stops.find(s => s.arriveAt && p[0] >= s.arriveAt && p[0] <= (s.departAt || s.arriveAt));
   const apt = s => r.addresses.some(a => a.stopId === s.id && (dongOf(a) || /아파트|단지/.test(a.addr + ' ' + (a.found || ''))));
   const messy = x => { let bad = 0, jump = 0; x.forEach((p, i) => { if ((p[3] || 0) > 25) bad++; if (i && dist({ lat: p[1], lng: p[2] }, { lat: x[i - 1][1], lng: x[i - 1][2] }) / Math.max(1, (p[0] - x[i - 1][0]) / 1000) > 4) jump++; }); return bad > x.length * .3 || jump >= 2; };
-  const drawn = pieces.filter(x => { const s = inStop(x[x.length - 1]) && stopOf(x[x.length - 1]); return !s || !(apt(s) || messy(x)); }).map(x => {
+  /* 아파트 단지 안(단지 주소를 이은 P 150m 안)은 GPS 선을 아예 안 그린다 — 단지 안 이동도 GPS 가 튀어 지그재그가 됐다 (12-17 상록아파트) */
+  const aptStops = r.stops.filter(s => s.lat != null && apt(s));
+  const inApt = p => aptStops.some(s => dist({ lat: p[1], lng: p[2] }, s) < 150);
+  const aptPiece = x => x.filter(inApt).length >= x.length * .6;
+  const drawn = pieces.filter(x => { if (aptPiece(x)) return false; const s = inStop(x[x.length - 1]) && stopOf(x[x.length - 1]); return !s || !(apt(s) || messy(x)); }).map(x => {
     const foot = inStop(x[x.length - 1]);
     last = new naver.maps.Polyline({ map, path: x.map(p => LL(p[1], p[2])), strokeWeight: 5, strokeColor: col, strokeOpacity: .85 });   /* 차·걸음 같은 굵기 (사용자: 굵기가 섞이면 지저분) — 길 맞추기만 차도/보행로로 다르게 */
     keep(last); return { x, foot, pl: last };
@@ -832,7 +836,9 @@ async function routeLines(r, map, keep, alive = () => true) {
   const seq = (sp ? [{ lat: sp.lat, lng: sp.lng, t: r.leftAt || r.startedAt, d: r.leftAt || r.startedAt }] : [])
     .concat(r.stops.filter(s => s.lat != null).map(s => ({ lat: s.lat, lng: s.lng, t: s.arriveAt, d: s.departAt || s.arriveAt })));
   for (let i = 0; i + 1 < seq.length; i++) {
+    if (opt.pair) break;   /* 잇기 지도: 점선은 P ↔ 집 잇기만 (도로 추정 긴 점선이 잇기 선처럼 보여 헷갈렸다) */
     const a = seq[i], b = seq[i + 1];
+    if (inApt([0, a.lat, a.lng]) && inApt([0, b.lat, b.lng])) continue;   /* 단지 안 P 사이도 안 그음 */
     if (tr.filter(p => p[0] >= a.d && p[0] <= b.t).length >= 3) continue;     /* 이 구간은 실제 길이 있음 */
     if (gaps.some(g => g.a[0] < b.t && g.b[0] > a.d)) continue;                /* GPS 끊긴 구간은 빨간 점선으로 이미 표시 */
     if (dist(a, b) < 30) continue;
@@ -2735,7 +2741,7 @@ function mvOpen(o) {
     (o.rounds || []).forEach(r => {
       const sp = startPt(r);
       if (sp) { if (!o.pair) mvObjs.push(nPin(VM, sp.lat, sp.lng, 'stop', '출발', 3)); mvPts.push({ lat: sp.lat, lng: sp.lng }); }   /* 잇기 지도는 pmDraw 가 누를 수 있는 출발을 그림 */
-      const gen = mvGen; routeLines(r, VM, o => mvObjs.push(o), () => gen === mvGen);
+      const gen = mvGen; routeLines(r, VM, o => mvObjs.push(o), () => gen === mvGen, { pair: !!o.pair });
       if (!o.pair) roundPins(r, VM, o => mvObjs.push(o), p => mvPts.push({ lat: p.lat, lng: p.lng }));
     });
     if (o.pair) { pmDraw(p => mvPts.push(p)); pmBar(); }
