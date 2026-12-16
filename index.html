@@ -248,6 +248,10 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 .pin.small{width:20px;height:31px;opacity:.75}
 .pin.small b{top:2px;height:16px;line-height:16px;font-size:10px}
 .pin.dim{opacity:.35}
+.pmlr{display:flex;align-items:stretch;border-top:1px solid var(--line)}
+.pmlr .pmli{flex:1;min-width:0;border-top:0}
+.pmq{flex:0 0 60px;min-height:48px;border:0;border-left:1px solid var(--line);background:#fff;font-size:15px;font-weight:700;color:var(--sub)}
+.pmq.on{background:#1E293B;color:#fff}
 .pmli{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:48px;padding:6px 12px;border:0;border-top:1px solid var(--line);background:#fff;font-size:16px;text-align:left;color:var(--text)}
 .pmli:active{background:#EFF6FF}
 .pmli .pill{white-space:nowrap;flex:none}
@@ -657,7 +661,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-17q';
+const APPVER = '2026-12-17r';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -901,7 +905,7 @@ function roundPins(r, m, push, onPt) {
   groupsOf(r).forEach(g => {
     const h = g.items[0], n = g.items.length, left = g.items.filter(a => !a.done).length;
     /* 배달한 집 핀은 숫자 없이 (한 주차에서 여러 집이면 같은 숫자가 겹쳐 어지러웠다). 순서는 꽉 찬 네모 P1·P2… 에만, 핀을 누르면 몇 번째 주차인지 보인다 */
-    const cnt = n > 1 ? String(n) : '';   /* 작은 동그라미 = 그 주소 물건 수 (12-17 사용자: 같은 주소 3개면 3) */
+    const cnt = qtySum(g.items) > 1 ? String(qtySum(g.items)) : '';   /* 작은 동그라미 = 그 주소 물건 수 (12-17 사용자: 같은 주소 3개면 3) */
     const mk = nPin(m, h.lat, h.lng, left ? '' : 'done rd', left ? String(g.no) : '', left ? 2 : 1, cnt, () => openGroup(r, g));
     if (!left) mk._el.style.setProperty('--pc', rcol(r));
     push(mk); onPt(h);
@@ -2274,6 +2278,8 @@ function bindPool(k) {
    이은 집 = 작은 흰 핀(P번호) + P에서 그 집까지 점선(회차 색). 남은 주황 핀만 또렷하게 (제미나이 제안).
    집을 안 고르고 P만 누르면 고치기 카드: 이은 집 ✕ · 시간 · 자리 옮기기 · P 지우기. 빠뜨린 P = [+ P 넣기] → 십자 → 시간은 GPS·앞뒤 P로 추정. */
 let PM = null;
+/* 한 주소 줄에 물건이 여러 개 (12-17 사용자: 양재대로3길 63 물품 2개 …) — a.qty, 없으면 1 */
+const qtyOf = a => a.qty > 1 ? a.qty : 1, qtySum = l => l.reduce((m, a) => m + qtyOf(a), 0);
 const pmAll = k => { const d = S.days[k]; return (d.pool || []).concat(d.rounds.flatMap(r => r.addresses)); };
 const pmStops = d => { const m = new Map(); d.rounds.forEach(r => r.stops.forEach(s => m.set(s.id, { r, s }))); return m; };
 const pmOrder = d => d.rounds.flatMap(r => r.stops.map(s => ({ r, s }))).sort((a, b) => a.s.arriveAt - b.s.arriveAt);
@@ -2303,7 +2309,7 @@ function pmDraw(onPt) {
     const h = items[0], free = items.filter(a => !pmIn(a, SI)), sel = items.filter(a => PM.sel.has(a.id));
     let mk;
     /* 집 핀이 P 네모 위에 (주차한 바로 앞 집 핀이 네모에 가려 못 눌렸다) */
-    const many = items.length > 1 ? String(items.length) : '';   /* 같은 주소 물건 수 (12-17 사용자: 말핀처럼 핀 오른쪽 숫자) */
+    const many = qtySum(items) > 1 ? String(qtySum(items)) : '';   /* 같은 주소 물건 수 (12-17 사용자: 말핀처럼 핀 오른쪽 숫자) */
     if (sel.length) mk = nPin(VM, h.lat, h.lng, 'sel', '✓', 9, many, () => pmTap(items));
     else if (free.length) mk = nPin(VM, h.lat, h.lng, '', '', 7, many, () => pmTap(items));
     else {
@@ -2380,7 +2386,7 @@ function pmStopTap(id) {
   snap();
   const list = pmAll(PM.k).filter(a => PM.sel.has(a.id));
   list.forEach(a => pmBind(a, x.r, x.s)); PM.sel.clear(); PM.showIds = new Set(list.map(a => a.id));   /* 방금 이은 집 → P 점선 */
-  const n = pmAll(PM.k).filter(a => a.stopId === id && a.done).length, want = x.s.cnt;
+  const n = qtySum(pmAll(PM.k).filter(a => a.stopId === id && a.done)), want = x.s.cnt;
   buzz(40);
   pmRefresh(`P${x.s.no} ← ${list.length}집 이었어요` + (want != null ? (n === want ? ` · 누른 ${want}건과 딱 맞음` : ` · 누른 ${want}건 / 이은 ${n}집`) : ''));
 }
@@ -2583,7 +2589,7 @@ function pmBar() {
       <div class="btns"><button class="btn" id="pmClr">다시 고르기</button>${PM.sel.size <= 6 ? '<button class="btn" id="pmFix">집 고치기</button>' : ''}${anyIn ? '<button class="btn" id="pmFree">이은 것 풀기</button>' : ''}</div>`;
   } else if (x) {
     const mine = all.filter(a => a.stopId === x.s.id && a.done), want = x.s.cnt;
-    const left = want != null ? want - mine.length : null;
+    const left = want != null ? want - qtySum(mine) : null;
     const tip = left == null ? '' : left > 0 ? ` · <b style="color:#B45309">${left}집 더</b>` : left < 0 ? ` · <b style="color:#DC2626">${-left}집 많음</b>` : ' · <b style="color:#15803D">딱 맞음</b>';
     h = `<div class="pmh">${pb(x.s.no)}<span><b>${x.r.no}회차${x.s.home ? ' 출발' : ''}</b> ${x.s.est ? '약 ' : ''}${hm(x.s.arriveAt)}~${hm(x.s.departAt) || '…'}${x.s.lat == null ? ' · 위치 없음' : ''}<br>누른 ${want != null ? want : '-'} · 이은 ${mine.length}${tip}</span><button class="mini" id="pmX" aria-label="카드 닫기">✕</button></div>
       ${mine.map(a => `<div class="pmr"><span>${esc(adr(a))}${a.detail ? ' ' + esc(a.detail) : ''}</span><button class="mini" data-pmx="${a.id}" aria-label="이 집 빼기">✕</button></div>`).join('') || '<p class="muted">이은 집이 없어요. 집 핀을 고르고 이 P를 누르면 이어져요.</p>'}
@@ -2640,15 +2646,21 @@ function pmList() {
     return a.lat == null ? '<span class="pill ck">위치 없음</span>' : '<span class="pill" style="background:#FFB020;color:#241800">안 이음</span>';
   };
   const place = items => { const f = items.find(a => a.found && !/손으로|기억/.test(a.found) && !/(로|길)\s*\d/.test(a.found));   /* 단지·건물 이름만 (주소 되풀이는 빼고) */ return f ? esc(f.found.replace(/\s*\d+동.*$/, '').replace(/^서울\S*\s*/, '')) : ''; };
-  sheet(`<h3>캡처 주소 ${all.length}건 · ${groups.size}곳</h3>
+  sheet(`<h3>캡처 주소 ${all.length}건${qtySum(all) !== all.length ? ' · 물건 ' + qtySum(all) + '개' : ''} · ${groups.size}곳</h3>
     <div class="chips" style="margin:0 0 6px"><button class="mini${pmListAll ? ' on' : ''}" data-lf="1">전체</button><button class="mini${!pmListAll ? ' on' : ''}" data-lf="0">안 이은 것 ${nLeft}</button></div>
-    <p class="muted" style="margin:0 0 4px">주소를 누르면 지도에서 그 핀으로 가요.</p>
+    <p class="muted" style="margin:0 0 4px">주소를 누르면 지도에서 그 핀으로 가요. 한 집에 물건이 여러 개면 오른쪽 <b>1개</b>를 눌러 2개·3개로.</p>
     ${gs.map(x => `<div style="margin-top:10px;border:1px solid var(--line);border-radius:12px;overflow:hidden">
-      <div style="background:#F1F5F9;padding:8px 12px"><b style="font-size:16px">${esc(x.g)}</b> <span class="muted">${x.items.length}건${place(x.items) ? ' · ' + place(x.items) : ''}</span></div>
-      ${x.items.map(a => `<button class="pmli" data-lg="${a.id}"><span>${esc(unit(a))}</span>${tag(a)}</button>`).join('')}</div>`).join('') || '<p class="muted">안 이은 주소가 없어요. 다 이었어요!</p>'}
+      <div style="background:#F1F5F9;padding:8px 12px"><b style="font-size:16px">${esc(x.g)}</b> <span class="muted">${qtySum(x.items)}개${place(x.items) ? ' · ' + place(x.items) : ''}</span></div>
+      ${x.items.map(a => `<div class="pmlr"><button class="pmli" data-lg="${a.id}"><span>${esc(unit(a))}</span>${tag(a)}</button><button class="pmq${qtyOf(a) > 1 ? ' on' : ''}" data-lq="${a.id}" aria-label="이 집 물건 수 바꾸기">${qtyOf(a)}개</button></div>`).join('')}</div>`).join('') || '<p class="muted">안 이은 주소가 없어요. 다 이었어요!</p>'}
     <button class="btn full" id="plsNo" style="margin-top:12px">닫기</button>`);
   $('plsNo').onclick = closeSheet;
   document.querySelectorAll('[data-lf]').forEach(b => b.onclick = () => { pmListAll = b.dataset.lf === '1'; pmList(); });
+  document.querySelectorAll('[data-lq]').forEach(b => b.onclick = () => {   /* 1 → 2 → 3 → 4 → 5 → 1 */
+    const a = all.find(z => z.id === b.dataset.lq); if (!a) return;
+    snap(); const q = qtyOf(a) % 5 + 1; if (q > 1) a.qty = q; else delete a.qty; save();
+    const y = scrollY, box = $('sheet').querySelector('.sheet-in') || $('sheet'), st = box.scrollTop;
+    pmList(); box.scrollTop = st; pmDraw(); pmBar(); buzz(20);
+  });
   document.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => {
     const a = all.find(z => z.id === b.dataset.lg); if (!a) return;
     if (a.lat == null) { openFixAddrs(k, [a.id]); sheetUp = pmList; return; }
@@ -3463,7 +3475,7 @@ function aptName(items) {
 /* 하루 전체 수량 (12-17 사용자: 하루에 받은 물건 전체 수를 적는 칸 → 정리할 때 맞춰 보기) — d.total */
 function dayCounts(k) {
   const d = S.days[k], all = pmAll(k), sids = new Set(d.rounds.flatMap(r => r.stops.map(s => s.id)));
-  return { total: d.total || null, list: all.length, linked: all.filter(a => a.done && sids.has(a.stopId)).length,
+  return { total: d.total || null, list: qtySum(all), linked: qtySum(all.filter(a => a.done && sids.has(a.stopId))),
     pressed: d.rounds.some(r => r.stops.some(s => s.cnt != null)) ? d.rounds.reduce((m, r) => m + r.stops.reduce((q, s) => q + (s.arriveAt ? stopCnt(r, s) : 0), 0), 0) : null };
 }
 function dayTotalCard(k, d) {
@@ -3494,7 +3506,7 @@ function dayBrief(k, d) {
   const span = r => { const st = r.stops.filter(s => s.arriveAt); const a = r.startedAt || st[0].arriveAt, b = r.closedAt || Math.max(...st.map(s => s.departAt || s.arriveAt)); return Math.max(1, Math.round((b - a) / 60000)); };
   /* 회차 표 */
   let totM = 0, totH = 0;
-  const rRows = rounds.map(r => { const ds = r.addresses.filter(a => a.done), n = ds.length, h = nHouse(ds), m = span(r); totM += m; totH += n; const st = r.stops.filter(s => s.arriveAt).sort((x, y) => x.arriveAt - y.arriveAt);
+  const rRows = rounds.map(r => { const ds = r.addresses.filter(a => a.done), n = qtySum(ds), h = nHouse(ds), m = span(r); totM += m; totH += n; const st = r.stops.filter(s => s.arriveAt).sort((x, y) => x.arriveAt - y.arriveAt);
     return `<tr><td>${r.no}회차<br><small class="muted">P ${r.stops.length}번</small></td><td>${hm(r.startedAt || st[0].arriveAt)}~${hm(r.closedAt || st[st.length - 1].departAt)}<br><small class="muted">${fmtM(m)}</small></td><td>${h === n ? n + '집' : h + '집<br><small class="muted">' + n + '개</small>'}</td><td><b>${per(n, m)}개</b><br><small class="muted">${per(h, m)}집</small></td></tr>`; }).join('');
   const allH = nHouse(linked), pressed = dayCounts(k).pressed;
   /* 단지 묶기: 도로명 주소 뼈대 */
@@ -3515,8 +3527,8 @@ function dayBrief(k, d) {
     pc.forEach(x => {
       if (!x.c) return;
       const t1 = x.s.departAt || x.s.arriveAt;
-      if (run && run.c === x.c) { run.h += x.hs.length; run.p++; run.t1 = Math.max(run.t1, t1); run.list.push(...x.hs); }
-      else { flush(); run = { c: x.c, h: x.hs.length, p: 1, t0: x.s.arriveAt, t1, list: x.hs.slice() }; }
+      if (run && run.c === x.c) { run.h += qtySum(x.hs); run.p++; run.t1 = Math.max(run.t1, t1); run.list.push(...x.hs); }
+      else { flush(); run = { c: x.c, h: qtySum(x.hs), p: 1, t0: x.s.arriveAt, t1, list: x.hs.slice() }; }
     });
     flush();
     /* 빈 시간 (P 사이 8분 넘게 도착 기록 없음) · 정리할 기록 */
