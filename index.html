@@ -166,6 +166,15 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 .ferr{color:var(--red);font-size:14px;font-weight:700;margin:6px 0 0}
 .tin{min-height:44px}
 .tin.bad{border-color:var(--red);background:var(--red-bg)}
+.brief .bline{font-size:17px;margin:0 0 8px}
+.btab{width:100%;border-collapse:collapse;font-size:15px;margin:4px 0}
+.btab th{font-size:13px;color:var(--sub);font-weight:600;text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}
+.btab td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.btab td:nth-child(n+3),.btab th:nth-child(n+3){text-align:right}
+.btab tr.bfast td{background:#ECFDF5}.btab tr.bslow td{background:#FFF7ED}
+.btab tr.bfast small{color:#047857}.btab tr.bslow small{color:#C2410C}
+.brief .bh{font-size:16px;margin:14px 0 2px}
+.bul{margin:4px 0 0 18px;padding:0;font-size:15px;line-height:1.55}.bul li{margin-bottom:8px}
 .note{background:var(--orange-bg);color:#7C2D12;border-radius:12px;padding:10px 12px;font-size:14px;margin:8px 0}
 .err{background:var(--red-bg);color:#7F1D1D}
 
@@ -634,7 +643,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-17n';
+const APPVER = '2026-12-17o';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -3133,7 +3142,8 @@ function renderRec() {
     <div class="card"><label class="f" for="rDay" style="margin-top:0">날짜</label>
       <select id="rDay">${days.map(k => `<option ${k === recDay ? 'selected' : ''}>${k}</option>`).join('')}</select>
       <div class="btns"><button class="btn" id="cDay">${IC.down}이 날 CSV</button><button class="btn" id="cAll">${IC.down}전체 CSV</button></div></div>
-    <div id="mapbox" style="height:38vh">지도 불러오는 중…</div>
+    ${dayBrief(recDay, d)}
+    <div id="mapbox" style="height:38vh;margin-top:12px">지도 불러오는 중…</div>
     <p class="help" style="margin:6px 0 0">${legendHtml(d.rounds)}</p>
     <button class="btn full" id="rBig" style="margin-top:8px">지도 크게 보기 (확대·회전)</button>
     <div class="card" style="margin-top:12px"><h2>실제 간 길</h2>
@@ -3184,6 +3194,7 @@ function renderRec() {
   });
   $('rDay').onchange = e => { recDay = e.target.value; render(); };
   $('cDay').onclick = () => exportCSV([recDay]);
+  if ($('bfMap')) $('bfMap').onclick = () => openPairMap(recDay);
   $('rBig').onclick = () => mvOpen({ title: recDay + ' 지도', rounds: d.rounds });
   $('cAll').onclick = () => exportCSV(days.slice().reverse());
   drawRoute($('mapbox'), d.rounds);
@@ -3424,6 +3435,79 @@ function openAddrMove(r, s, a, st) {
     save(); render(); toast('안 한 걸로 돌렸어요', '', undo); back();
   };
   $('amBack').onclick = back;
+}
+/* ═════════ 하루 브리핑 (12-17 사용자: 하루 요약·단지마다 한 집에 걸린 시간을 앱에서 브리핑으로) ═════════
+   잇기(집 ↔ P)가 된 날만. 단지 = 동 번호나 '아파트·단지'가 있는 같은 도로명 주소, 나머지는 '빌라·주택'으로 묶는다 */
+function aptName(items) {
+  for (const a of items) { const m = String(a.found || '').match(/([가-힣A-Za-z0-9]+(?:아파트|단지))/); if (m) return m[1].replace(/^서울/, '').replace(/아파트$/, '') || m[1]; }
+  return '';
+}
+function dayBrief(k, d) {
+  const rounds = d.rounds.filter(r => r.stops.some(s => s.arriveAt));
+  const linked = rounds.flatMap(r => r.addresses.filter(a => a.done && a.stopId));
+  if (!linked.length) return '';
+  const fmtM = m => m >= 60 ? Math.floor(m / 60) + '시간 ' + (m % 60) + '분' : m + '분';
+  const span = r => { const st = r.stops.filter(s => s.arriveAt); const a = r.startedAt || st[0].arriveAt, b = r.closedAt || Math.max(...st.map(s => s.departAt || s.arriveAt)); return Math.max(1, Math.round((b - a) / 60000)); };
+  /* 회차 표 */
+  let totM = 0, totH = 0;
+  const rRows = rounds.map(r => { const h = r.addresses.filter(a => a.done).length, m = span(r); totM += m; totH += h; const st = r.stops.filter(s => s.arriveAt).sort((x, y) => x.arriveAt - y.arriveAt);
+    return `<tr><td>${r.no}회차</td><td>${hm(r.startedAt || st[0].arriveAt)}~${hm(r.closedAt || st[st.length - 1].departAt)}<br><small class="muted">${fmtM(m)}</small></td><td>${h}</td><td>${r.stops.length}</td><td><b>${Math.round(h / m * 60)}</b></td></tr>`; }).join('');
+  /* 단지 묶기: 도로명 주소 뼈대 */
+  const keyOf = a => (a.road || roadShort(baseOf(a.addr)) || a.addr).replace(/\s*,.*$/, '').trim();
+  const grp = new Map();
+  linked.forEach(a => { const g = keyOf(a); if (!grp.has(g)) grp.set(g, []); grp.get(g).push(a); });
+  const label = new Map();
+  grp.forEach((items, g) => { const nm = aptName(items), apt = nm || items.some(a => dongOf(a)); label.set(g, apt && items.length >= 2 ? (nm || g) : '빌라·주택'); });   /* 1집뿐인 단지는 빌라·주택과 같이 */
+  const cOf = a => label.get(keyOf(a));
+  /* P 마다 어느 단지인지 (이은 집이 가장 많은 쪽) */
+  const out = new Map(), gaps = [], clean = [];
+  rounds.forEach(r => {
+    const st = r.stops.filter(s => s.arriveAt).sort((x, y) => x.arriveAt - y.arriveAt);
+    const pc = st.map(s => { const hs = r.addresses.filter(a => a.done && a.stopId === s.id); const c = {}; hs.forEach(a => c[cOf(a)] = (c[cOf(a)] || 0) + 1); const top = Object.entries(c).sort((x, y) => y[1] - x[1])[0]; return { s, hs, c: top ? top[0] : null }; });
+    /* 이어진 P 묶음(같은 단지 연속)마다 첫 도착 ~ 마지막 출발 */
+    let run = null;
+    const flush = () => { if (!run) return; const o = out.get(run.c) || { h: 0, p: 0, m: 0, runs: 0, rs: new Set() }; o.h += run.h; o.p += run.p; o.m += Math.max(1, Math.round((run.t1 - run.t0) / 60000)); o.runs++; o.rs.add(r.no); out.set(run.c, o); run = null; };
+    pc.forEach(x => {
+      if (!x.c) return;
+      const t1 = x.s.departAt || x.s.arriveAt;
+      if (run && run.c === x.c) { run.h += x.hs.length; run.p++; run.t1 = Math.max(run.t1, t1); }
+      else { flush(); run = { c: x.c, h: x.hs.length, p: 1, t0: x.s.arriveAt, t1 }; }
+    });
+    flush();
+    /* 빈 시간 (P 사이 8분 넘게 도착 기록 없음) · 정리할 기록 */
+    pc.forEach((x, i) => {
+      const nx = pc[i + 1];
+      if (!x.hs.length && r.addresses.some(a => a.done)) clean.push(`${r.no}회 P${x.s.no}${x.s.home ? ' 출발' : ''}: 이은 집이 없는 정차`);
+      if (!nx) return;
+      const g = nx.s.arriveAt - (x.s.departAt || x.s.arriveAt);
+      if (g < -30000) clean.push(`${r.no}회 P${x.s.no}·P${nx.s.no}: 시간이 겹쳐요`);
+      if (g >= 8 * 60000) { const m = x.s.lat != null && nx.s.lat != null ? Math.round(dist(x.s, nx.s)) : null; gaps.push(`${r.no}회 P${x.s.no} → P${nx.s.no} <b>${Math.round(g / 60000)}분</b>${m != null ? ` (${m}m)` : ''}${x.c && nx.c ? ` · ${esc(x.c === nx.c ? x.c + ' 안' : x.c + ' → ' + nx.c)}` : ''}`); }
+    });
+  });
+  const cs = [...out.entries()].map(([c, o]) => ({ c, ...o, per: o.m / Math.max(1, o.h) })).sort((a, b) => b.h - a.h);
+  const apts = cs.filter(x => x.c !== '빌라·주택' && x.h >= 2);
+  const fast = apts.length > 1 ? apts.reduce((a, b) => a.per <= b.per ? a : b) : null, slow = apts.length > 1 ? apts.reduce((a, b) => a.per >= b.per ? a : b) : null;
+  const cRows = cs.map(x => `<tr${x === fast ? ' class="bfast"' : x === slow ? ' class="bslow"' : ''}><td>${esc(x.c)}${x.runs > 1 ? '<br><small class="muted">' + x.runs + '번 나눠 감</small>' : ''}</td><td>${x.h}</td><td>${x.p}</td><td>${fmtM(x.m)}</td><td><b>${(Math.round(x.per * 10) / 10).toFixed(1)}분</b>${x === fast ? '<br><small>제일 빠름</small>' : x === slow ? '<br><small>제일 느림</small>' : ''}</td></tr>`).join('');
+  /* 다시 세운 P (같은 단지에서 60m 안 연속) */
+  const re = [];
+  rounds.forEach(r => { const st = r.stops.filter(s => s.arriveAt && s.lat != null).sort((x, y) => x.arriveAt - y.arriveAt); st.forEach((s, i) => { const n = st[i + 1]; if (n && dist(s, n) < 60) re.push(`${r.no}회 P${s.no}→P${n.no} ${Math.round(dist(s, n))}m`); }); });
+  /* 물건 몰린 곳 */
+  const many = cs.filter(x => x.c !== '빌라·주택').slice(0, 2).map(x => `${esc(x.c)} ${x.h}집`);
+  const notes = [];
+  if (gaps.length) notes.push(`<li><b>도착 기록 없이 8분 넘게 빈 시간</b> — 뭘 했는지 메모해 두면 다음 분석이 정확해져요<br>${gaps.join('<br>')}</li>`);
+  if (re.length) notes.push(`<li><b>60m 안에서 차를 다시 세운 곳 ${re.length}번</b> — 한 자리에 세우고 걸어가면 줄일 수 있어요<br><small>${re.join(' · ')}</small></li>`);
+  if (many.length) notes.push(`<li><b>물건 많은 곳</b>: ${many.join(', ')} (전체 ${totH}집 중)</li>`);
+  return `<div class="card brief" style="margin-top:12px">
+    <h2>📋 ${k.slice(5).replace('-', '/')} 하루 브리핑</h2>
+    <p class="bline"><b>${totH}집</b> · ${fmtM(totM)} · 1시간에 <b>${Math.round(totH / totM * 60)}집</b> · ${rounds.length}회차</p>
+    <table class="btab"><tr><th>회차</th><th>시간</th><th>집</th><th>P</th><th>1시간에</th></tr>${rRows}</table>
+    <h3 class="bh">단지마다 한 집에 걸린 시간</h3>
+    <table class="btab"><tr><th>단지</th><th>집</th><th>P</th><th>걸린</th><th>한 집당</th></tr>${cRows}</table>
+    <p class="help">걸린 시간 = 그 단지 첫 P 도착 ~ 마지막 P 출발 (가운데 빈 시간 포함)</p>
+    ${notes.length ? `<h3 class="bh">눈에 띄는 것</h3><ul class="bul">${notes.join('')}</ul>` : ''}
+    ${clean.length ? `<div class="note"><b>정리할 기록 ${clean.length}개</b> — 지도에서 그 P를 눌러 [지우기]나 [순서·시간]으로<br>${clean.map(esc).join('<br>')}<br><button class="mini" id="bfMap" style="margin-top:6px">잇기 지도 열기</button></div>` : ''}
+    <p class="help">집과 P 잇기를 고치면 브리핑도 바로 바뀌어요. 하루치라 참고만 — 1~2주 쌓이면 단지별로 비교해 볼게요.</p>
+  </div>`;
 }
 /* 이 날 분석: 회차마다 걸린 시간·시간당 배송·정차에서 머문 시간·체크 없는 정차 */
 function dayReport(d) {
