@@ -65,6 +65,13 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 .big.blue{background:var(--blue)} .big.green{background:var(--green)}
 .big small{display:block;font-size:14px;font-weight:600;opacity:.9}
 .dock2{display:flex;gap:8px;margin-top:8px}
+/* P 번호 (12-16 사용자: 늘 '다음 도착'이라 변별력이 없다) — 지도의 검정 주차 네모와 같은 모양 */
+.pb{display:inline-flex;align-items:center;justify-content:center;min-width:58px;height:46px;padding:0 8px;border-radius:10px;background:var(--dark);color:#fff;border:3px solid #fff;font-size:26px;font-weight:900;letter-spacing:-.5px;flex:none}
+.state .pb{min-width:40px;height:30px;font-size:17px;border-width:2px;border-radius:7px}
+#flash{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.9);z-index:900;background:var(--dark);color:#fff;border-radius:22px;padding:22px 30px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
+#flash.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#flash b{display:block;font-size:48px;font-weight:900;line-height:1.1;white-space:nowrap}
+#flash span{font-size:20px;font-weight:700;opacity:.9}
 .dock2 .btn{flex:1;min-height:48px}
 
 /* 상태 띠 */
@@ -336,6 +343,14 @@ const hm = t => { if (!t) return ''; const d = new Date(t); return pad(d.getHour
 const hms = t => { if (!t) return ''; const d = new Date(t); return hm(t) + ':' + pad(d.getSeconds()); };
 const mins = (a, b) => (a && b) ? Math.max(0, Math.round((b - a) / 60000)) : null;
 const ago = t => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? '방금' : m + '분째'; };
+const pb = n => `<b class="pb">P${n}</b>`;
+const dayDone = r => r.addresses.filter(a => a.done).length;
+/* 누르는 순간 화면 가운데에 크게 (1.2초) */
+function flash(big, small) {
+  let f = $('flash'); if (!f) { f = document.createElement('div'); f.id = 'flash'; f.setAttribute('role', 'status'); document.body.appendChild(f); }
+  f.innerHTML = `<b>${esc(big)}</b><span>${esc(small || '')}</span>`; f.classList.add('on');
+  clearTimeout(flash.t); flash.t = setTimeout(() => f.classList.remove('on'), 1200);
+}
 
 /* ═════════ 지금 회차 / 정차 ═════════ */
 function curRound() {
@@ -532,7 +547,8 @@ function autoMove(p) {
   if (dist(P(a), P(b)) / Math.max(1, (b[0] - a[0]) / 1000) < GPS_DRIVE) { amFar = amFar.slice(1); return; }
   snap(); s.departAt = amNear ? amNear[0] : amFar[0][0]; s.departAuto = true;
   amNear = null; amFar = []; save(); render(); buzz(40);
-  toast('차 출발 ' + hm(s.departAt) + ' (저절로 기록) · 배송 ' + r.addresses.filter(a => a.stopId === s.id).length + '건', '', undo);
+  const nd = r.addresses.filter(a => a.stopId === s.id).length;
+  toast('P' + s.no + ' 끝 · 차 출발 ' + hm(s.departAt) + ' (저절로)' + (nd ? ' · 배송 ' + nd + '건' : ''), '', undo);
 }
 function trkPoint(lat, lng, acc, t) {
   autoMove([t, r5(lat), r5(lng), Math.round(acc)]);
@@ -567,7 +583,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-16a';
+const APPVER = '2026-12-16b';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -950,7 +966,10 @@ function renderDrive(r) {
   $('main').innerHTML = `
     ${!r.stops.length && !r.leftAt ? `<div class="state park">${IC.park}<span>${r.depot ? esc(r.depot.name) : '출발지'} · 상차 중</span><span class="t">출발 전</span></div>
       <p class="help" style="margin:-4px 0 10px">출발은 터미널을 벗어나면 <b>저절로</b> 적혀요. 큰 단지에선 입구에서 <b>[도착(주차)]</b>만 누르세요.</p>`
-    : `<div class="state drive">${IC.car}<span>운전 중${r.leftAt && !r.stops.length ? ' · ' + hm(r.leftAt) + ' 출발' : ''}</span><span class="t">남은 ${rem.length}건</span></div>`}
+    : (() => { const ls = r.stops[r.stops.length - 1];
+        const n = ls ? r.addresses.filter(a => a.stopId === ls.id).length : 0;
+        const tail = ls ? ` · ${pb(ls.no)} 끝 ${Math.max(1, Math.round(((ls.departAt || ls.arriveAt) - ls.arriveAt) / 60000))}분${n ? ' · ' + n + '건' : ''}` : (r.leftAt ? ' · ' + hm(r.leftAt) + ' 출발' : '');
+        return `<div class="state drive">${IC.car}<span>운전 중${tail}</span>${r.addresses.length ? `<span class="t">남은 ${rem.length}건</span>` : ''}</div>`; })()}
     <div class="card">
       <div class="row"><h2 class="grow" style="margin:0">오늘 주소</h2><span class="muted">${r.addresses.length}건</span></div>
       ${fails ? `<div class="note err">위치를 못 찾은 주소 ${fails}건 — 아래 목록에서 고쳐 주세요.</div>` : ''}
@@ -974,7 +993,7 @@ function renderDrive(r) {
   $('bRestart').onclick = () => openRestart(r);
   if ($('bGps')) $('bGps').onclick = () => openGpsMatch(r);
   bindReview(r);
-  $('dock').innerHTML = `<button class="big blue" id="bArrive">${IC.park}<span>도착(주차)<small>큰 단지 입구에서 — 빌라는 안 눌러도 돼요</small></span></button>` +
+  $('dock').innerHTML = `<button class="big blue" id="bArrive">${pb(r.stops.length + 1)}<span>도착<small>${r.stops.length ? `오늘 ${r.stops.length}곳${dayDone(r) ? ' · 배송 ' + dayDone(r) + '건' : ''}` : '차 세울 때 누르기'}</small></span></button>` +
     (!r.stops.length && !r.leftAt ? `<div class="dock2"><button class="btn" id="bLeave">${IC.car}터미널 출발 (안 눌러도 저절로 기록)</button></div>` : '');
   if ($('bLeave')) $('bLeave').onclick = () => leaveDepot(r);
   $('bArrive').onclick = arrive;
@@ -1047,7 +1066,8 @@ async function arrive() {
   const s = { id: uid(), no: r.stops.length + 1, arriveAt: Date.now(), lat: null, lng: null, acc: null, walkAt: null, departAt: null, auto: false, memo: '' };
   if (!r.start) r.start = hm(s.arriveAt);   /* [출발] 을 안 눌렀으면 첫 도착이 시작 */
   r.stops.push(s); wide = 0; save(); render(); buzz(60);
-  toast('정차 ' + s.no + ' 도착 ' + hm(s.arriveAt), '', undo);
+  flash('P' + s.no + ' 도착', hm(s.arriveAt));
+  toast('P' + s.no + ' 도착 ' + hm(s.arriveAt), '', undo);
   const p = await getPos();
   if (p) { Object.assign(s, p); save(); if (phase() !== 'drive') render(); }
   else toast('GPS를 못 잡았어요 — 시각만 저장했어요', 'err');
@@ -1097,7 +1117,7 @@ function renderWalk(r, s) {
   const mine = r.addresses.filter(a => a.stopId === s.id);
   const noGps = s.lat == null;
   $('main').innerHTML = `
-    <div class="state walk">${IC.walk}<span>정차 ${s.no} · ${hm(s.arriveAt)} 도착</span><span class="t">배송 ${mine.length}건</span></div>
+    <div class="state walk">${pb(s.no)}<span>${hm(s.arriveAt)}부터 <span id="tick">${ago(s.arriveAt)}</span></span>${r.addresses.length ? `<span class="t">배송 ${mine.length}건</span>` : ''}</div>
     <p class="muted" style="margin:0 0 6px">배달 끝난 집을 누르세요. 다시 누르면 취소돼요.</p>
     ${!noGps && r.addresses.length ? `<div class="chips rad" role="group" aria-label="근처 반경">${RADII.concat([99999]).map(v => `<button class="chip ${rad() === v ? 'on' : ''}" data-rad="${v}" aria-pressed="${rad() === v}">${v === 99999 ? '전체' : v + 'm'}</button>`).join('')}</div>` : ''}
     ${list.length ? complexes(list).map(c => {
@@ -1133,7 +1153,7 @@ function renderWalk(r, s) {
   });
   $('bAddA').onclick = () => openAddAddr(r, s);
   bindMemo(s);
-  $('dock').innerHTML = `<button class="big blue" id="bNext">${IC.park}<span>다음 도착<small>차가 떠나면 저절로 '운전 중'으로 바뀌어요</small></span></button>
+  $('dock').innerHTML = `<button class="big blue" id="bNext">${pb(s.no + 1)}<span>도착<small>P${s.no}은 저절로 마감</small></span></button>
     <div class="dock2"><button class="btn" id="bDepart">${IC.car}차 출발 지금 기록</button><button class="btn" id="bUndo">도착 취소</button></div>`;
   $('bDepart').onclick = () => depart(false);
   $('bNext').onclick = async () => { await trkNative(); if (curStop(r)) depart(true); await arrive(); };
@@ -1155,7 +1175,7 @@ function depart(auto) {
   } else s.departAt = Date.now();
   save(); render(); buzz(60);
   const n = r.addresses.filter(a => a.stopId === s.id).length;
-  if (!auto) toast('차 출발 ' + hm(s.departAt) + ' · 배송 ' + n + '건', '', undo);
+  if (!auto) toast('P' + s.no + ' 끝 · 차 출발 ' + hm(s.departAt) + (n ? ' · 배송 ' + n + '건' : ''), '', undo);
 }
 
 /* ── 메모 (음성/입력) ── */
