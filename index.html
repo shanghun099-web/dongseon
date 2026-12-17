@@ -173,8 +173,10 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 .xbox{margin-top:10px;border-top:1px solid var(--line)}
 .xc{display:flex;align-items:baseline;gap:8px;padding:9px 2px;border-bottom:1px solid var(--line);font-size:16px}
 .xc span{flex:1}.xc b{font-size:18px;min-width:52px;text-align:right}
-.xc em{font-style:normal;font-size:14px;font-weight:700;min-width:84px;text-align:right}
-.xc em.ok{color:#15803D}.xc em.lack{color:#B45309}.xc em.over{color:#DC2626}
+.xc em{font-style:normal;font-size:13px;font-weight:800;min-width:84px;text-align:center;padding:3px 8px;border-radius:999px;background:#F1F5F9;color:var(--sub)}
+.xc em.ok{color:#15803D;background:#DCFCE7}.xc em.lack{color:#B45309;background:#FEF3C7}.xc em.over{color:#B91C1C;background:#FEE2E2}
+.xc{align-items:center}
+.rtop{display:flex;gap:8px;margin-bottom:12px}.rtop .btn{flex:none;min-height:52px;background:#fff}.rtop select{flex:1;min-width:0;min-height:52px;font-size:17px;font-weight:800;border-radius:12px;background:#fff}
 .xt{margin:-4px 0 8px;padding:0 0 0 10px;border-left:3px solid #FDBA74;color:#7C2D12;font-size:13.5px;line-height:1.45}
 .xok{margin:10px 0 0;color:#15803D;font-weight:700}
 h2.ch{display:flex;align-items:center;gap:8px;margin-bottom:8px}h2.ch svg.i{color:var(--blue)}
@@ -345,6 +347,50 @@ h2.ch{display:flex;align-items:center;gap:8px;margin-bottom:8px}h2.ch svg.i{colo
 .hero .hm div{background:rgba(255,255,255,.10);border-radius:12px;padding:10px 12px}
 .hero .hm b{display:block;font-size:26px;font-weight:900;line-height:1.15;font-variant-numeric:tabular-nums}
 .hero .hm span{font-size:13px;color:#C9D4E5}
+/* 하루 브리핑 새 모양 (12-18 사용자: 밋밋하고 눈에 안 띈다) */
+.card.brief{padding:0 16px 14px;overflow:hidden}
+.bhero{margin:0 -16px 4px;padding:16px 16px 14px;background:linear-gradient(160deg,#132B4F 0%,#1D3F70 100%);color:#fff}
+.bhh{display:flex;align-items:center;gap:8px;font-weight:800;font-size:16px;color:#DCE6F5}.bhh svg.i{width:20px;height:20px;color:#93C5FD}
+.bbig{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap;margin:6px 0 12px}
+.bbig b{font-size:52px;font-weight:900;line-height:1;letter-spacing:-1.5px;font-variant-numeric:tabular-nums}
+.bbig>span{font-size:22px;font-weight:800;margin-right:8px}
+.bbig em{font-style:normal;font-size:15px;color:#C9D4E5;font-weight:600}
+.bkpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.bkpi div{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:10px}
+.bkpi b{display:block;font-size:24px;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums}.bkpi b small{font-size:14px;font-weight:700;margin-left:1px}
+.bkpi span{font-size:12.5px;color:#C9D4E5}
+.brief .bh{display:flex;align-items:baseline;gap:8px;font-size:16px;font-weight:800;margin:18px 0 8px;color:var(--dark)}
+.brief .bh::before{content:"";width:4px;height:16px;border-radius:2px;background:var(--blue);align-self:center}
+.brief .bh{flex-wrap:wrap;row-gap:2px}.brief .bh small{flex-basis:100%;font-size:12.5px;font-weight:600;color:var(--sub);margin-left:12px}
+.brd{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.brc{border:1px solid #E0E7F1;border-radius:14px;padding:12px;background:#F8FAFD}
+.brh{display:flex;align-items:baseline;justify-content:space-between;gap:6px}.brh b{font-size:15px}.brh span{font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
+.brn{margin:6px 0 2px;font-size:15px;font-weight:700}.brn b{font-size:30px;font-weight:900;letter-spacing:-.5px;margin-right:2px}.brn small{font-size:13px;color:var(--sub);font-weight:600;margin-left:6px}
+.brm{font-size:13px;color:var(--sub)}
+.brp{display:flex;align-items:baseline;justify-content:space-between;margin-top:8px;padding-top:8px;border-top:1px dashed #D3DCE8;font-size:13px;color:var(--sub)}.brp b{font-size:17px;color:var(--blue)}
+.bcs{border:1px solid #E0E7F1;border-radius:14px;overflow:hidden}
+.brief .bc{padding:10px 12px;border-bottom:1px solid #EEF2F7}.brief .bc:last-child{border-bottom:0}
+.brief .bc1{font-size:16px;align-items:center}
+.brief .bc1 small{font-size:12px;font-weight:800;padding:2px 7px;border-radius:999px}
+.brief .bc.bfast{background:#F0FDF4}.brief .bc.bfast small{background:#DCFCE7;color:#047857}
+.brief .bc.bslow{background:#FFF7ED}.brief .bc.bslow small{background:#FFEDD5;color:#C2410C}
+.brief .bc1 .bcv b{font-size:20px;font-weight:900;font-variant-numeric:tabular-nums}.brief .bc1 .bcv em{font-style:normal;font-size:12px;color:var(--sub);margin-left:1px}
+.bbar{height:8px;border-radius:4px;background:#E8EDF4;margin:6px 0 6px;overflow:hidden}
+.bbar i{display:block;height:100%;border-radius:4px;background:#60A5FA}
+.bc.bfast .bbar i{background:#10B981}.bc.bslow .bbar i{background:#F97316}
+.bis-w{display:grid;gap:8px}
+.bi{border:1px solid #E0E7F1;border-radius:14px;background:#fff;overflow:hidden}
+.bi summary,.bis{display:flex;align-items:center;gap:10px;padding:10px 12px;min-height:52px;cursor:pointer;list-style:none}
+.bi summary::-webkit-details-marker{display:none}
+.bi summary::after{content:"";width:8px;height:8px;border-right:2px solid #94A3B8;border-bottom:2px solid #94A3B8;transform:rotate(45deg);margin:0 4px 4px auto;transition:transform .2s;flex:none}
+.bi[open] summary::after{transform:rotate(225deg);margin-bottom:-4px}
+.bic{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:none}.bic svg.i{width:20px;height:20px}
+.bit{display:flex;flex-direction:column;min-width:0}.bit b{font-size:15px}.bit small{font-size:13px;color:var(--sub);line-height:1.35}
+.bi.tb .bic{background:#DBEAFE;color:#1D4ED8}.bi.to .bic{background:#FFEDD5;color:#C2410C}.bi.tr .bic{background:#EDE9FE;color:#6D28D9}
+.bib{padding:0 12px 12px 58px;font-size:14px;line-height:1.5}.bib p{margin:0 0 6px;color:var(--sub)}
+.bil{padding:4px 0;border-top:1px dashed #E2E8F0}
+.bclean{margin-top:12px;border-radius:14px;background:#FFF7ED;border:1px solid #FED7AA;padding-bottom:12px}.bclean .bis{cursor:default}
+.bclean .bic{background:#FFEDD5;color:#C2410C}.bclean .bil{border-top-color:#FED7AA}.bclean .btn{width:calc(100% - 24px);margin:4px 12px 0;min-height:48px;color:#9A3412;border-color:#FDBA74;background:#fff}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /* 가로 화면(높이가 낮을 때): 아래 버튼을 낮게, 옆으로 나란히 */
 @media (max-height:500px){
@@ -530,6 +576,9 @@ const IC = {
   flag: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M5 21V4h12l-2 4 2 4H5"/></svg>',
   edit: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>',
   brief: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></svg>',
+  clock: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  box: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="m3 7.5 9 4.5 9-4.5M12 12v9"/></svg>',
+  redo: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.5"/><path d="M4 3.5v5h5"/></svg>',
   scale: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 4v16M7 20h10M5 8h14M5 8l-2.5 6a3 3 0 0 0 5 0zM19 8l-2.5 6a3 3 0 0 0 5 0z"/></svg>'
 };
 
@@ -714,7 +763,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-18e';
+const APPVER = '2026-12-18f';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -3285,9 +3334,8 @@ function renderRec() {
   if (!recDay) { $('main').innerHTML = '<div class="tabs"><button id="mBack">← 돌아가기</button></div><div class="card muted">아직 기록이 없어요.</div>'; $('mBack').onclick = () => { view = 'main'; render(); }; return; }
   const d = S.days[recDay];
   const stops = d.rounds.flatMap(r => r.stops.map(s => ({ r, s })));
-  $('main').innerHTML = `<div class="tabs"><button id="mBack">← 돌아가기</button></div>
-    <div class="card"><label class="f" for="rDay" style="margin-top:0">날짜</label>
-      <select id="rDay">${days.map(k => `<option ${k === recDay ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
+  $('main').innerHTML = `<div class="rtop"><button id="mBack" class="btn" aria-label="돌아가기">← 돌아가기</button>
+      <select id="rDay" aria-label="날짜">${days.map(k => `<option ${k === recDay ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
     ${dayBrief(recDay, d)}
     ${dayTotalCard(recDay, d)}
     <div id="mapbox" style="height:38vh;margin-top:12px">지도 불러오는 중…</div>
@@ -3628,7 +3676,10 @@ function dayBrief(k, d) {
   /* 회차 표 */
   let totM = 0, totH = 0;
   const rRows = rounds.map(r => { const ds = r.addresses.filter(a => a.done), n = qtySum(ds), h = nHouse(ds), m = span(r); totM += m; totH += n; const st = r.stops.filter(s => s.arriveAt).sort((x, y) => x.arriveAt - y.arriveAt);
-    return `<tr><td>${r.no}회차<br><small class="muted">P ${r.stops.length}번</small></td><td>${hm(r.startedAt || st[0].arriveAt)}~${hm(r.closedAt || st[st.length - 1].departAt)}<br><small class="muted">${fmtM(m)}</small></td><td>${h === n ? n + '집' : h + '집<br><small class="muted">' + n + '개</small>'}</td><td><b>${per(n, m)}개</b><br><small class="muted">${per(h, m)}집</small></td></tr>`; }).join('');
+    return `<div class="brc"><div class="brh"><b>${r.no}회차</b><span>${hm(r.startedAt || st[0].arriveAt)}–${hm(r.closedAt || st[st.length - 1].departAt)}</span></div>
+      <div class="brn"><b>${n}</b>개<small>${h}집</small></div>
+      <div class="brm">${fmtM(m)} · P ${r.stops.length}번</div>
+      <div class="brp"><span>1시간에</span><b>${per(n, m)}개</b></div></div>`; }).join('');
   const allH = nHouse(linked), pressed = dayCounts(k).pressed;
   /* 단지 묶기: 도로명 주소 뼈대 */
   const keyOf = a => (a.road || roadShort(baseOf(a.addr)) || a.addr).replace(/\s*,.*$/, '').trim();
@@ -3664,34 +3715,44 @@ function dayBrief(k, d) {
       if (g >= 8 * 60000) { const m = x.s.lat != null && nx.s.lat != null ? Math.round(dist(x.s, nx.s)) : null; gaps.push(`${r.no}회 P${x.s.no} → P${nx.s.no} <b>${Math.round(g / 60000)}분</b>${m != null ? ` (${m}m)` : ''}${x.c && nx.c ? ` · ${esc(x.c === nx.c ? x.c + ' 안' : x.c + ' → ' + nx.c)}` : ''}`); }
     });
   });
-  const cs = [...out.entries()].map(([c, o]) => ({ c, ...o, hh: nHouse(o.list), per: o.m / Math.max(1, nHouse(o.list)) })).sort((a, b) => b.h - a.h);
+  const cs = [...out.entries()].map(([c, o]) => ({ c, ...o, hh: nHouse(o.list), per: o.m / Math.max(1, nHouse(o.list)) })).sort((a, b) => a.per - b.per);   /* 빠른 단지부터 */
+  const maxPer = Math.max(1, ...cs.map(x => x.per));
   const apts = cs.filter(x => x.c !== '빌라·주택' && x.h >= 2);
   const fast = apts.length > 1 ? apts.reduce((a, b) => a.per <= b.per ? a : b) : null, slow = apts.length > 1 ? apts.reduce((a, b) => a.per >= b.per ? a : b) : null;
   /* 폰 폭에 표는 좁아서 한 단지 = 두 줄 */
   const cRows = cs.map(x => `<div class="bc${x === fast ? ' bfast' : x === slow ? ' bslow' : ''}">
-      <div class="bc1"><b>${esc(x.c)}</b>${x === fast ? '<small>제일 빠름</small>' : x === slow ? '<small>제일 느림</small>' : ''}<span class="bcv">한 집 <b>${(Math.round(x.per * 10) / 10).toFixed(1)}분</b></span></div>
+      <div class="bc1"><b>${esc(x.c)}</b>${x === fast ? '<small>제일 빠름</small>' : x === slow ? '<small>제일 느림</small>' : ''}<span class="bcv"><b>${(Math.round(x.per * 10) / 10).toFixed(1)}</b>분<em>/집</em></span></div>
+      <div class="bbar" aria-hidden="true"><i style="width:${Math.max(4, Math.round(x.per / maxPer * 100))}%"></i></div>
       <div class="bc2">${x.hh === x.h ? x.h + '집' : x.hh + '집 · ' + x.h + '개'} · ${fmtM(x.m)} · P ${x.p}번${x.runs > 1 ? ' · ' + x.runs + '번 나눠 감' : ''}<span class="bcv">1시간에 <b>${per(x.h, x.m)}개</b></span></div></div>`).join('');
   /* 다시 세운 P (같은 단지에서 60m 안 연속) */
   const re = [];
   rounds.forEach(r => { const st = r.stops.filter(s => s.arriveAt && s.lat != null).sort((x, y) => x.arriveAt - y.arriveAt); st.forEach((s, i) => { const n = st[i + 1]; if (n && dist(s, n) < 60) re.push(`${r.no}회 P${s.no}→P${n.no} ${Math.round(dist(s, n))}m`); }); });
   /* 물건 몰린 곳 */
-  const many = cs.filter(x => x.c !== '빌라·주택').slice(0, 2).map(x => `${esc(x.c)} ${x.h}개(${x.hh}집)`);
+  const many = cs.filter(x => x.c !== '빌라·주택').sort((a, b) => b.h - a.h).slice(0, 2).map(x => `${esc(x.c)} ${x.h}개(${x.hh}집)`);
   const notes = [];
-  if (gaps.length) notes.push(`<li><b>도착 기록 없이 8분 넘게 빈 시간</b> — 뭘 했는지 메모해 두면 다음 분석이 정확해져요<br>${gaps.join('<br>')}</li>`);
-  if (re.length) notes.push(`<li><b>60m 안에서 차를 다시 세운 곳 ${re.length}번</b> — 한 자리에 세우고 걸어가면 줄일 수 있어요<br><small>${re.join(' · ')}</small></li>`);
-  if (many.length) notes.push(`<li><b>물건 많은 곳</b>: ${many.join(', ')} (전체 ${totH}개 중)</li>`);
+  const ins = (ic, tone, title, sub, body) => body
+    ? `<details class="bi ${tone}"><summary><span class="bic">${ic}</span><span class="bit"><b>${title}</b><small>${sub}</small></span></summary><div class="bib">${body}</div></details>`
+    : `<div class="bi ${tone}"><div class="bis"><span class="bic">${ic}</span><span class="bit"><b>${title}</b><small>${sub}</small></span></div></div>`;
+  if (many.length) notes.push(ins(IC.box, 'tb', '물건 많은 곳', `${many.join(' · ')} — 전체 ${totH}개 중`, ''));
+  if (gaps.length) notes.push(ins(IC.clock, 'to', `빈 시간 ${gaps.length}번`, '도착 기록 없이 8분 넘게 · 눌러서 보기', `<p>뭘 했는지 메모해 두면 다음 분석이 정확해져요.</p>${gaps.map(g => `<div class="bil">${g}</div>`).join('')}`));
+  if (re.length) notes.push(ins(IC.redo, 'tr', `60m 안에서 다시 세움 ${re.length}번`, '한 자리에 세우고 걸어가면 줄일 수 있어요 · 눌러서 보기', `${re.map(g => `<div class="bil">${g}</div>`).join('')}`));
+  const tot = d.total || totH;
   return `<div class="card brief" style="margin-top:12px">
-    <h2 class="ch">${IC.brief}${k.slice(5).replace('-', '/')} 하루 브리핑</h2>
-    <p class="bline"><b>${d.total || totH}개</b> · ${fmtM(totM)} · ${rounds.length}회차</p>
-    <div class="metric" style="margin:6px 0 10px"><div><b>${per(d.total || totH, totM)}개</b><span>1시간에 물건</span></div><div><b>${per(allH, totM)}집</b><span>1시간에 집</span></div><div><b>${(Math.round(totM / Math.max(1, d.total || totH) * 10) / 10).toFixed(1)}분</b><span>물건 하나에</span></div></div>
-    <table class="btab"><tr><th>회차</th><th>시간</th><th>집·개</th><th>1시간에</th></tr>${rRows}</table>
+    <div class="bhero">
+      <div class="bhh">${IC.brief}<span>${k.slice(5).replace('-', '/')} 하루 브리핑</span></div>
+      <div class="bbig"><b>${tot}</b><span>개</span><em>${fmtM(totM)} · ${rounds.length}회차${d.total && d.total !== totH ? ` · 이은 것 ${totH}개` : ''}</em></div>
+      <div class="bkpi"><div><b>${per(tot, totM)}<small>개</small></b><span>1시간에 물건</span></div><div><b>${per(allH, totM)}<small>집</small></b><span>1시간에 집</span></div><div><b>${(Math.round(totM / Math.max(1, tot) * 10) / 10).toFixed(1)}<small>분</small></b><span>물건 하나에</span></div></div>
+    </div>
+    <h3 class="bh">회차별</h3>
+    <div class="brd">${rRows}</div>
     ${walkP ? `<p class="bwalk">${IC.walk}터미널에서 걸어서 <b>${walkN}개</b> · ${fmtM(walkM)}${walkN ? ` · 하나에 <b>${(Math.round(walkM / walkN * 10) / 10).toFixed(1)}분</b>` : ''}${walkP > 1 ? ` <small class="muted">(${walkP}번)</small>` : ''}</p>` : ''}
     ${cs.length ? `
-    <h3 class="bh">단지마다 한 집에 걸린 시간</h3>
-    ${cRows}
+    <h3 class="bh">단지마다 한 집에 걸린 시간<small>막대가 짧을수록 빨라요</small></h3>
+    <div class="bcs">${cRows}</div>
     <p class="help">걸린 시간 = 그 단지 첫 P 도착 ~ 마지막 P 출발 (가운데 빈 시간 포함) · 개 = 물건 수 (한 집에 물건 여러 개면 집 1·개 여러 개)</p>` : ''}
-    ${notes.length ? `<h3 class="bh">눈에 띄는 것</h3><ul class="bul">${notes.join('')}</ul>` : ''}
-    ${clean.length ? `<div class="note"><b>정리할 기록 ${clean.length}개</b> — 지도에서 그 P를 눌러 [지우기]나 [순서·시간]으로<br>${clean.map(esc).join('<br>')}<br><button class="mini" id="bfMap" style="margin-top:6px">잇기 지도 열기</button></div>` : ''}
+    ${notes.length ? `<h3 class="bh">눈에 띄는 것</h3><div class="bis-w">${notes.join('')}</div>` : ''}
+    ${clean.length ? `<div class="bclean"><div class="bis"><span class="bic">${IC.edit}</span><span class="bit"><b>정리할 기록 ${clean.length}개</b><small>지도에서 그 P를 눌러 [지우기]나 [순서·시간]으로</small></span></div>
+      <div class="bib">${clean.map(c => `<div class="bil">${esc(c)}</div>`).join('')}</div><button class="btn full" id="bfMap">잇기 지도에서 정리하기</button></div>` : ''}
     <p class="help">집과 P 잇기를 고치면 브리핑도 바로 바뀌어요. 하루치라 참고만 — 1~2주 쌓이면 단지별로 비교해 볼게요.</p>
   </div>`;
 }
