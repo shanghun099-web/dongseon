@@ -182,6 +182,7 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 .btab td:nth-child(n+3),.btab th:nth-child(n+3){text-align:right}
 .btab tr.bfast td{background:#ECFDF5}.btab tr.bslow td{background:#FFF7ED}
 .btab tr.bfast small{color:#047857}.btab tr.bslow small{color:#C2410C}
+.bwalk{margin:8px 0 0;padding:8px 10px;background:#F0FDF4;border-radius:10px;font-size:15px}
 .brief .bh{font-size:16px;margin:14px 0 2px}
 .bc{padding:8px 6px;border-bottom:1px solid var(--line)}
 .bc1,.bc2{display:flex;align-items:baseline;gap:6px}
@@ -626,7 +627,7 @@ function autoMove(p) {
   if (amFar.length < 3) return;
   const a = amNear || amFar[0], b = amFar[amFar.length - 1];
   if (dist(P(a), P(b)) / Math.max(1, (b[0] - a[0]) / 1000) < GPS_DRIVE) { amFar = amFar.slice(1); return; }
-  snap(); s.departAt = amNear ? amNear[0] : amFar[0][0]; s.departAuto = true;
+  snap(); s.departAt = amNear ? amNear[0] : amFar[0][0]; s.departAuto = true; homeLeft(r, s);
   amNear = null; amFar = []; save(); render(); buzz(40);
   const nd = stopCnt(r, s);
   toast('P' + s.no + ' 끝 · 차 출발 ' + hm(s.departAt) + ' (저절로)' + (nd ? ' · 배송 ' + nd + '건' : ''), '', undo);
@@ -664,7 +665,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-17u';
+const APPVER = '2026-12-18a';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -1048,6 +1049,27 @@ function openDepot(back) {
   };
 }
 /* [출발] — 터미널을 떠날 때. 회차 시작(캡처 올리기)과 실제 출발은 시간이 다를 수 있어서 따로 남긴다 */
+/* 터미널에서 걸어서 배달 (12-18 사용자: 상하차 터미널 가까운 곳은 걸어서 배송)
+   - 터미널 자리에 'P 걸어서'(home·walkHome)를 연다. 걷는 동안 300m 자동 출발은 안 찍힌다 (정차가 있으면 안 봄)
+   - 차를 타고 나가면 그 P 의 차 출발 = 회차 터미널 출발(leftAt)
+   - 회차 끝에 터미널로 돌아와 걸어서 돌릴 때도: 터미널 300m 안이면 운전 화면에 같은 단추 */
+function nearDepot(r) {
+  const sp = startPt(r); if (!sp || !trkLast || Date.now() - trkLast[0] > 180000) return false;
+  return dist(sp, { lat: trkLast[1], lng: trkLast[2] }) <= 300;
+}
+async function walkHome(r) {
+  snap();
+  const sp = startPt(r) || (trkLast && Date.now() - trkLast[0] < 180000 ? { lat: trkLast[1], lng: trkLast[2] } : null), now = Date.now();
+  const s = { id: uid(), no: r.stops.length + 1, cnt: 1, home: true, walkHome: true, arriveAt: now, walkAt: now, lat: sp ? sp.lat : null, lng: sp ? sp.lng : null, acc: null, departAt: null, auto: false, memo: '터미널에서 걸어서 배달' };
+  if (!r.start) r.start = hm(now);
+  if (!r.leftPos && sp) r.leftPos = { lat: sp.lat, lng: sp.lng };
+  r.stops.push(s); wide = 0; save(); render(); buzz(60);
+  flash('P' + s.no + ' 걸어서', hm(now));
+  toast('P' + s.no + ' 터미널에서 걸어서 배달 ' + hm(now), '', undo);
+  if (!sp) { const p = await getPos(); if (p) { Object.assign(s, p); if (!r.leftPos) r.leftPos = { lat: p.lat, lng: p.lng }; save(); } }
+}
+/* 걸어서 배달 P 가 끝나면(차 출발) 그때가 회차 터미널 출발 */
+const homeLeft = (r, s) => { if (s && s.walkHome && !r.leftAt && s.departAt) { r.leftAt = s.departAt; r.leftAuto = true; } };
 async function leaveDepot(r) {
   snap(); r.leftAt = Date.now(); r.start = hm(r.leftAt); save(); render(); buzz(60);
   toast('출발 ' + hm(r.leftAt), '', undo);
@@ -1080,7 +1102,7 @@ function renderDrive(r) {
   const waits = r.addresses.filter(a => a.status === 'wait').length;
   $('main').innerHTML = `
     ${!r.stops.length && !r.leftAt ? `<div class="state park">${IC.park}<span>${r.depot ? esc(r.depot.name) : '출발지'} · 상차 중</span><span class="t">출발 전</span></div>
-      <p class="help" style="margin:-4px 0 10px">출발은 터미널을 벗어나면 <b>저절로</b> 적혀요. 큰 단지에선 입구에서 <b>[도착(주차)]</b>만 누르세요.</p>`
+      <p class="help" style="margin:-4px 0 10px">출발은 터미널을 벗어나면 <b>저절로</b> 적혀요. 터미널 근처를 걸어서 먼저 돌리면 <b>[🚶 걸어서 배달]</b>. 큰 단지에선 입구에서 <b>[도착(주차)]</b>만 누르세요.</p>`
     : (() => { const ls = r.stops[r.stops.length - 1];
         const n = ls ? stopCnt(r, ls) : 0;
         const tail = ls ? ` · ${pb(ls.no)} 끝 ${Math.max(1, Math.round(((ls.departAt || ls.arriveAt) - ls.arriveAt) / 60000))}분${n ? ' · ' + n + '건' : ''}` : (r.leftAt ? ' · ' + hm(r.leftAt) + ' 출발' : '');
@@ -1109,8 +1131,10 @@ function renderDrive(r) {
   if ($('bGps')) $('bGps').onclick = () => openGpsMatch(r);
   bindReview(r);
   $('dock').innerHTML = `<button class="big blue" id="bArrive">${pb(r.stops.length + 1)}<span>도착<small>${r.stops.length ? `오늘 ${r.stops.length}곳${roundCnt(r) ? ' · 배송 ' + roundCnt(r) + '건' : ''}` : '차 세울 때 누르기'}</small></span></button>` +
-    (!r.stops.length && !r.leftAt ? `<div class="dock2"><button class="btn" id="bLeave">${IC.car}터미널 출발 (안 눌러도 저절로 기록)</button></div>` : `<div class="dock2"><button class="btn warn" id="bCloseD">${IC.flag}${r.no}회차 마감</button></div>`);
+    (!r.stops.length && !r.leftAt ? `<div class="dock2"><button class="btn" id="bWalkH">🚶 걸어서 배달</button><button class="btn" id="bLeave">${IC.car}터미널 출발</button></div>`
+      : `<div class="dock2">${nearDepot(r) ? '<button class="btn" id="bWalkH">🚶 걸어서 배달</button>' : ''}<button class="btn warn" id="bCloseD">${IC.flag}${r.no}회차 마감</button></div>`);
   if ($('bCloseD')) $('bCloseD').onclick = openCloseRound;
+  if ($('bWalkH')) $('bWalkH').onclick = () => walkHome(r);
   if ($('bLeave')) $('bLeave').onclick = () => leaveDepot(r);
   $('bArrive').onclick = arrive;
 }
@@ -1233,7 +1257,7 @@ function renderWalk(r, s) {
   const mine = r.addresses.filter(a => a.stopId === s.id);
   const noGps = s.lat == null;
   $('main').innerHTML = `
-    <div class="state walk">${pb(s.no)}<span>${hm(s.arriveAt)}부터 <span id="tick">${ago(s.arriveAt)}</span></span>${r.addresses.length ? `<span class="t">배송 ${qtySum(mine)}건</span>` : ''}</div>
+    <div class="state walk">${pb(s.no)}<span>${s.walkHome ? '🚶 터미널 걸어서 · ' : ''}${hm(s.arriveAt)}부터 <span id="tick">${ago(s.arriveAt)}</span></span>${r.addresses.length ? `<span class="t">배송 ${qtySum(mine)}건</span>` : ''}</div>
     <p class="cnl">배송 건수 <span class="muted" style="font-weight:500">(1건이면 안 눌러도 돼요)</span></p>${cntRow(stopCnt(r, s), 'data-cn')}
     ${r.addresses.length ? '<p class="muted" style="margin:0 0 6px">배달 끝난 집을 누르세요. 다시 누르면 취소돼요.</p>' : ''}
     ${!noGps && r.addresses.length ? `<div class="chips rad" role="group" aria-label="근처 반경">${RADII.concat([99999]).map(v => `<button class="chip ${rad() === v ? 'on' : ''}" data-rad="${v}" aria-pressed="${rad() === v}">${v === 99999 ? '전체' : v + 'm'}</button>`).join('')}</div>` : ''}
@@ -1293,6 +1317,7 @@ function depart(auto) {
     const last = r.addresses.filter(a => a.stopId === s.id).reduce((m, a) => Math.max(m, a.doneAt || 0), 0);
     s.departAt = last || s.walkAt || s.arriveAt; s.auto = true;
   } else s.departAt = Date.now();
+  homeLeft(r, s);
   save(); render(); buzz(60);
   const n = stopCnt(r, s);
   if (!auto) toast('P' + s.no + ' 끝 · 차 출발 ' + hm(s.departAt) + (n ? ' · 배송 ' + n + '건' : ''), '', undo);
@@ -2036,7 +2061,7 @@ function openCloseRound() {
     snap();
     const opt = (document.querySelector('[name=cr]:checked') || {}).value;
     if (opt === 'carry') S.carry = rem.map(a => ({ addr: a.addr, detail: a.detail, src: a.src, status: a.status, lat: a.lat, lng: a.lng, found: a.found, fixed: a.fixed }));
-    const os = curStop(r); if (os && !os.departAt) { os.departAt = Date.now(); if (!os.walkAt) os.walkAt = os.arriveAt; }
+    const os = curStop(r); if (os && !os.departAt) { os.departAt = Date.now(); if (!os.walkAt) os.walkAt = os.arriveAt; homeLeft(r, os); }
     r.closedAt = Date.now(); r.end = hm(r.closedAt); if (!r.start) r.start = hm(r.startedAt); S.cur = null; save(); closeSheet(); view = 'main'; render(); buzz(80);
     toast(r.no + '회차를 마감했어요', '', undo);
   };
@@ -2362,7 +2387,7 @@ function pmDraw(onPt) {
   d.rounds.forEach(r => r.stops.forEach(s => {
     if (s.lat == null) return;
     const on = foc === s.id;
-    const mk = nPin(VM, s.lat, s.lng, 'stop', 'P' + s.no + (s.home ? ' 출발' : ''), on ? 5 : 4, '', () => pmStopTap(s.id));
+    const mk = nPin(VM, s.lat, s.lng, 'stop', 'P' + s.no + (s.walkHome ? ' 걸어서' : s.home ? ' 출발' : ''), on ? 5 : 4, '', () => pmStopTap(s.id));
     mk._el.classList.add('pk'); if (on) mk._el.classList.add('sel');
     mk._el.style.setProperty('--pc', rcol(r));
     /* P 옆 '누른 건수 - 이은 집' 숫자는 지도에서 뺐다 (12-17 사용자: 집 핀 숫자와 헷갈림) — P 카드에만 */
@@ -3549,6 +3574,7 @@ function dayBrief(k, d) {
   const cOf = a => label.get(keyOf(a));
   /* P 마다 어느 단지인지 (이은 집이 가장 많은 쪽) */
   const out = new Map(), gaps = [], clean = [];
+  let walkN = 0, walkM = 0, walkP = 0;
   rounds.forEach(r => {
     const st = r.stops.filter(s => s.arriveAt).sort((x, y) => x.arriveAt - y.arriveAt);
     const pc = st.map(s => { const hs = r.addresses.filter(a => a.done && a.stopId === s.id); const c = {}; hs.forEach(a => c[cOf(a)] = (c[cOf(a)] || 0) + 1); const top = Object.entries(c).sort((x, y) => y[1] - x[1])[0]; return { s, hs, c: top ? top[0] : null }; });
@@ -3556,6 +3582,7 @@ function dayBrief(k, d) {
     let run = null;
     const flush = () => { if (!run) return; const o = out.get(run.c) || { h: 0, p: 0, m: 0, runs: 0, rs: new Set(), list: [] }; o.h += run.h; o.p += run.p; o.list.push(...run.list); o.m += Math.max(1, Math.round((run.t1 - run.t0) / 60000)); o.runs++; o.rs.add(r.no); out.set(run.c, o); run = null; };
     pc.forEach(x => {
+      if (x.s.walkHome) { walkN += qtySum(x.hs) || (x.s.cnt || 0); walkM += Math.max(1, Math.round(((x.s.departAt || x.s.arriveAt) - x.s.arriveAt) / 60000)); walkP++; return; }   /* 걸어서 배달은 단지 시간에 안 섞는다 */
       if (!x.c) return;
       const t1 = x.s.departAt || x.s.arriveAt;
       if (run && run.c === x.c) { run.h += qtySum(x.hs); run.p++; run.t1 = Math.max(run.t1, t1); run.list.push(...x.hs); }
@@ -3593,9 +3620,11 @@ function dayBrief(k, d) {
     <p class="bline">${d.total ? `전체 <b>${d.total}개</b> · 이은 ${totH}개` : `<b>${totH}개</b>`}${allH !== totH ? ` (${allH}집)` : ''} · ${fmtM(totM)} · ${rounds.length}회차${pressed ? ` <small class="muted">· 도착 때 누른 건수 ${pressed}</small>` : ''}</p>
     <div class="metric" style="margin:6px 0 10px"><div><b>${per(d.total || totH, totM)}개</b><span>1시간에 물건${d.total ? ' (전체 수량)' : ''}</span></div><div><b>${per(allH, totM)}집</b><span>1시간에 집</span></div><div><b>${(Math.round(totM / Math.max(1, d.total || totH) * 10) / 10).toFixed(1)}분</b><span>물건 하나에</span></div></div>
     <table class="btab"><tr><th>회차</th><th>시간</th><th>집·개</th><th>1시간에</th></tr>${rRows}</table>
+    ${walkP ? `<p class="bwalk">🚶 터미널에서 걸어서 <b>${walkN}개</b> · ${fmtM(walkM)}${walkN ? ` · 하나에 <b>${(Math.round(walkM / walkN * 10) / 10).toFixed(1)}분</b>` : ''}${walkP > 1 ? ` <small class="muted">(${walkP}번)</small>` : ''}</p>` : ''}
+    ${cs.length ? `
     <h3 class="bh">단지마다 한 집에 걸린 시간</h3>
     ${cRows}
-    <p class="help">걸린 시간 = 그 단지 첫 P 도착 ~ 마지막 P 출발 (가운데 빈 시간 포함) · 개 = 물건 수 (한 집에 물건 여러 개면 집 1·개 여러 개)</p>
+    <p class="help">걸린 시간 = 그 단지 첫 P 도착 ~ 마지막 P 출발 (가운데 빈 시간 포함) · 개 = 물건 수 (한 집에 물건 여러 개면 집 1·개 여러 개)</p>` : ''}
     ${notes.length ? `<h3 class="bh">눈에 띄는 것</h3><ul class="bul">${notes.join('')}</ul>` : ''}
     ${clean.length ? `<div class="note"><b>정리할 기록 ${clean.length}개</b> — 지도에서 그 P를 눌러 [지우기]나 [순서·시간]으로<br>${clean.map(esc).join('<br>')}<br><button class="mini" id="bfMap" style="margin-top:6px">잇기 지도 열기</button></div>` : ''}
     <p class="help">집과 P 잇기를 고치면 브리핑도 바로 바뀌어요. 하루치라 참고만 — 1~2주 쌓이면 단지별로 비교해 볼게요.</p>
