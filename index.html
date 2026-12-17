@@ -645,13 +645,24 @@ function trkFlush() { if (!trkBuf.length) return; const b = trkBuf; trkBuf = [];
    - 도보 출발: 도착한 자리에서 25m 넘게 떨어진 첫 위치 (지하라 GPS 가 없으면 비워 둔다)
    - 차 출발: 도착한 자리 150m 밖에서 점 3개가 계속 멀어지며 평균 시속 14km(초속 4m) 넘게 → 150m 안에 마지막으로 있던 시각.
      걷는 속도로는 안 바뀌고, 고층 단지에서 위치가 한 번 튀는 건 '계속 멀어짐' 조건으로 거른다 */
-let amT = 0, amNear = null, amFar = [];
+let amT = 0, amNear = null, amFar = [], amDep = [];
 function autoMove(p) {
   const r = curRound(); if (!r || !fine(p) || p[0] <= amT) return; amT = p[0];
   const P = q => ({ lat: q[1], lng: q[2] });
   if (!r.leftAt && !r.stops.length && p[0] >= (r.startedAt || 0)) {
     const o = (r.depot && r.depot.lat != null) ? r.depot : (r.origin || (r.origin = { lat: p[1], lng: p[2] }));
-    if (dist(o, P(p)) > 300) { r.leftAt = p[0]; r.start = hm(p[0]); r.leftAuto = true; save(); render(); toast('터미널 출발 ' + hm(p[0]) + ' (저절로 기록)'); }
+    /* 12-18 사용자: [주소 없이 시작] 몇 초 만에 저절로 출발돼 [걸어서 배달]을 누를 틈이 없다
+       → 시작하고 3분은 기다리고, 터미널에서 300m 넘는 점이 3번 이어지며 차 빠르기(4m/s+)로 멀어질 때만 출발로 본다
+         (GPS 가 튀거나, 터미널 좌표와 실제 상차 자리가 떨어져 있어도 서 있으면 출발이 안 된다) */
+    if (dist(o, P(p)) <= 300 || p[0] - (r.startedAt || 0) < 180000) amDep = [];
+    else {
+      amDep.push(p); if (amDep.length > 3) amDep.shift();   /* 마지막 3점으로만 빠르기를 본다 */
+      const a = amDep[0], b = amDep[amDep.length - 1];
+      if (amDep.length >= 3 && dist(P(a), P(b)) / Math.max(1, (b[0] - a[0]) / 1000) >= GPS_DRIVE) {
+        snap(); r.leftAt = a[0]; r.start = hm(a[0]); r.leftAuto = true; amDep = []; save(); render();
+        toast('터미널 출발 ' + hm(a[0]) + ' (저절로 기록)', '', undo);
+      }
+    }
   }
   const s = curStop(r);
   if (!s || p[0] <= s.arriveAt) { amNear = null; amFar = []; return; }
@@ -703,7 +714,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-18d';
+const APPVER = '2026-12-18e';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -1098,6 +1109,7 @@ function openDepot(back) {
    - 차를 타고 나가면 그 P 의 차 출발 = 회차 터미널 출발(leftAt)
    - 회차 끝에 터미널로 돌아와 걸어서 돌릴 때도: 터미널 300m 안이면 운전 화면에 같은 단추 */
 function nearDepot(r) {
+  if (r.leftAuto && !r.stops.length && r.leftAt && Date.now() - r.leftAt < 600000) return true;   /* 저절로 출발이 잘못 잡혔을 때 */
   const sp = startPt(r); if (!sp || !trkLast || Date.now() - trkLast[0] > 180000) return false;
   return dist(sp, { lat: trkLast[1], lng: trkLast[2] }) <= 300;
 }
@@ -1105,6 +1117,8 @@ async function walkHome(r) {
   snap();
   const sp = startPt(r) || (trkLast && Date.now() - trkLast[0] < 180000 ? { lat: trkLast[1], lng: trkLast[2] } : null), now = Date.now();
   const s = { id: uid(), no: r.stops.length + 1, cnt: 1, home: true, walkHome: true, arriveAt: now, walkAt: now, lat: sp ? sp.lat : null, lng: sp ? sp.lng : null, acc: null, departAt: null, auto: false, memo: '터미널에서 걸어서 배달' };
+  /* 저절로 잡힌 터미널 출발은 지운다 — 걸어서 배달 P 가 끝날 때(차 출발) 다시 적힌다 */
+  if (r.leftAuto && !r.stops.length) { r.leftAt = null; r.leftAuto = false; r.start = ''; }
   if (!r.start) r.start = hm(now);
   if (!r.leftPos && sp) r.leftPos = { lat: sp.lat, lng: sp.lng };
   r.stops.push(s); wide = 0; save(); render(); buzz(60);
