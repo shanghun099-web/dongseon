@@ -22,7 +22,7 @@
 html{color-scheme:light}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;font-size:16px;line-height:1.5}
-button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 input.tm{font-size:17px;font-weight:800;padding:8px 4px 8px 8px;min-width:0;font-variant-numeric:tabular-nums}
 input.tm[id^="sT"]{font-size:15px;padding-left:6px;padding-right:2px}
@@ -173,8 +173,9 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 .xc span{flex:1}.xc b{font-size:18px;min-width:52px;text-align:right}
 .xc em{font-style:normal;font-size:14px;font-weight:700;min-width:84px;text-align:right}
 .xc em.ok{color:#15803D}.xc em.lack{color:#B45309}.xc em.over{color:#DC2626}
-.xt{margin:-2px 0 6px;padding:6px 10px;background:var(--orange-bg);color:#7C2D12;border-radius:8px;font-size:13.5px;line-height:1.45}
+.xt{margin:-4px 0 8px;padding:0 0 0 10px;border-left:3px solid #FDBA74;color:#7C2D12;font-size:13.5px;line-height:1.45}
 .xok{margin:10px 0 0;color:#15803D;font-weight:700}
+h2.ch{display:flex;align-items:center;gap:8px;margin-bottom:8px}h2.ch svg.i{color:var(--blue)}
 .brief .bline{font-size:17px;margin:0 0 8px}
 .btab{width:100%;border-collapse:collapse;font-size:15px;margin:4px 0}
 .btab th{font-size:13px;color:var(--sub);font-weight:600;text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}
@@ -182,7 +183,7 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 .btab td:nth-child(n+3),.btab th:nth-child(n+3){text-align:right}
 .btab tr.bfast td{background:#ECFDF5}.btab tr.bslow td{background:#FFF7ED}
 .btab tr.bfast small{color:#047857}.btab tr.bslow small{color:#C2410C}
-.bwalk{margin:8px 0 0;padding:8px 10px;background:#F0FDF4;border-radius:10px;font-size:15px}
+.bwalk{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:8px 0 0;padding:8px 10px;background:#F0FDF4;border-radius:10px;font-size:15px}.bwalk svg.i{color:var(--green);width:20px;height:20px}
 .brief .bh{font-size:16px;margin:14px 0 2px}
 .bc{padding:8px 6px;border-bottom:1px solid var(--line)}
 .bc1,.bc2{display:flex;align-items:baseline;gap:6px}
@@ -311,7 +312,7 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 #toast{position:fixed;left:12px;right:12px;top:76px;z-index:600;display:none;align-items:center;gap:10px;background:var(--dark);color:#fff;border-radius:12px;padding:12px 14px;font-weight:600}
 #toast.show{display:flex}
 #toast.err{background:var(--red)}
-#toast button{margin-left:auto;color:#93C5FD;font-weight:800;min-height:44px;padding:0 10px}
+#toast button{margin-left:auto;color:#93C5FD;font-weight:800;min-height:44px;padding:0 10px;white-space:nowrap;flex:none}
 .mic.on{background:var(--red);border-color:var(--red);color:#fff}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /* 가로 화면(높이가 낮을 때): 아래 버튼을 낮게, 옆으로 나란히 */
@@ -492,7 +493,9 @@ const IC = {
   down: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>',
   plus: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   flag: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M5 21V4h12l-2 4 2 4H5"/></svg>',
-  edit: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>'
+  edit: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>',
+  brief: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></svg>',
+  scale: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 4v16M7 20h10M5 8h14M5 8l-2.5 6a3 3 0 0 0 5 0zM19 8l-2.5 6a3 3 0 0 0 5 0z"/></svg>'
 };
 
 /* ═════════ 그리기 ═════════ */
@@ -665,7 +668,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-18a';
+const APPVER = '2026-12-18b';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -927,7 +930,7 @@ function roundPins(r, m, push, onPt) {
 function legendHtml(rounds) {
   const sw = c => `<i style="display:inline-block;width:18px;height:5px;border-radius:3px;background:${c};vertical-align:middle;margin-right:4px"></i>`;
   return (rounds.length ? rounds.map(r => sw(rcol(r)) + r.no + '회차').join(' &nbsp;') + '<br>' : '') +
-    '실선 = 실제 간 길 (아파트 단지 안 걸음은 뺌) ·긴 점선 = 도로로 추정 · 짧은 점선 = P에서 배달한 집 · <span style="color:#DC2626;font-weight:700">빨간 점선 = GPS 끊김</span><br>' +
+    '실선 = 실제 간 길 (아파트 단지 안 걸음은 뺌) ·긴 점선 = 도로로 추정 · 짧은 점선 = P에서 배달한 집 · <span style="color:#B91C1C;font-weight:700">빨간 점선 = GPS 끊김</span><br>' +
     '검정 네모 P3 = 3번째 주차 (테두리 = 회차 색) ·흰 핀 = 배달한 집 (누르면 몇 번째 주차인지) · 주황 핀 = 아직 남은 주소 · 핀 옆 숫자 = 그 주소 물건 수';
 }
 
@@ -1102,7 +1105,7 @@ function renderDrive(r) {
   const waits = r.addresses.filter(a => a.status === 'wait').length;
   $('main').innerHTML = `
     ${!r.stops.length && !r.leftAt ? `<div class="state park">${IC.park}<span>${r.depot ? esc(r.depot.name) : '출발지'} · 상차 중</span><span class="t">출발 전</span></div>
-      <p class="help" style="margin:-4px 0 10px">출발은 터미널을 벗어나면 <b>저절로</b> 적혀요. 터미널 근처를 걸어서 먼저 돌리면 <b>[🚶 걸어서 배달]</b>. 큰 단지에선 입구에서 <b>[도착(주차)]</b>만 누르세요.</p>`
+      <p class="help" style="margin:-4px 0 10px">출발은 터미널을 벗어나면 <b>저절로</b> 적혀요. 터미널 근처를 걸어서 먼저 돌리면 <b>[걸어서 배달]</b>. 큰 단지에선 입구에서 <b>[도착(주차)]</b>만 누르세요.</p>`
     : (() => { const ls = r.stops[r.stops.length - 1];
         const n = ls ? stopCnt(r, ls) : 0;
         const tail = ls ? ` · ${pb(ls.no)} 끝 ${Math.max(1, Math.round(((ls.departAt || ls.arriveAt) - ls.arriveAt) / 60000))}분${n ? ' · ' + n + '건' : ''}` : (r.leftAt ? ' · ' + hm(r.leftAt) + ' 출발' : '');
@@ -1120,19 +1123,19 @@ function renderDrive(r) {
       ${reviewOpen ? reviewList(r) : ''}
     </div>
     <div class="card">
-      <button class="btn full warn" id="bClose">${IC.flag}${r.no}회차 마감</button>
-      <button class="btn full" id="bRestart" style="margin-top:8px">${r.no}회차 처음부터 다시 하기</button>
+      ${!r.stops.length && !r.leftAt ? `<button class="btn full warn" id="bClose">${IC.flag}${r.no}회차 마감</button>` : ''}
+      <button class="btn full" id="bRestart" style="${!r.stops.length && !r.leftAt ? 'margin-top:8px' : ''}">${r.no}회차 처음부터 다시 하기</button>
     </div>`;
   $('bCap').onclick = () => { if (aiKeyOk()) $('fileIn').click(); };
   $('bPaste').onclick = openPaste;
   $('bRev').onclick = () => { reviewOpen = !reviewOpen; render(); };
-  $('bClose').onclick = openCloseRound;
+  if ($('bClose')) $('bClose').onclick = openCloseRound;
   $('bRestart').onclick = () => openRestart(r);
   if ($('bGps')) $('bGps').onclick = () => openGpsMatch(r);
   bindReview(r);
   $('dock').innerHTML = `<button class="big blue" id="bArrive">${pb(r.stops.length + 1)}<span>도착<small>${r.stops.length ? `오늘 ${r.stops.length}곳${roundCnt(r) ? ' · 배송 ' + roundCnt(r) + '건' : ''}` : '차 세울 때 누르기'}</small></span></button>` +
-    (!r.stops.length && !r.leftAt ? `<div class="dock2"><button class="btn" id="bWalkH">🚶 걸어서 배달</button><button class="btn" id="bLeave">${IC.car}터미널 출발</button></div>`
-      : `<div class="dock2">${nearDepot(r) ? '<button class="btn" id="bWalkH">🚶 걸어서 배달</button>' : ''}<button class="btn warn" id="bCloseD">${IC.flag}${r.no}회차 마감</button></div>`);
+    (!r.stops.length && !r.leftAt ? `<div class="dock2"><button class="btn" id="bWalkH">${IC.walk}걸어서 배달</button><button class="btn" id="bLeave">${IC.car}터미널 출발</button></div>`
+      : `<div class="dock2">${nearDepot(r) ? `<button class="btn" id="bWalkH">${IC.walk}걸어서 배달</button>` : ''}<button class="btn warn" id="bCloseD">${IC.flag}${r.no}회차 마감</button></div>`);
   if ($('bCloseD')) $('bCloseD').onclick = openCloseRound;
   if ($('bWalkH')) $('bWalkH').onclick = () => walkHome(r);
   if ($('bLeave')) $('bLeave').onclick = () => leaveDepot(r);
@@ -1257,7 +1260,7 @@ function renderWalk(r, s) {
   const mine = r.addresses.filter(a => a.stopId === s.id);
   const noGps = s.lat == null;
   $('main').innerHTML = `
-    <div class="state walk">${pb(s.no)}<span>${s.walkHome ? '🚶 터미널 걸어서 · ' : ''}${hm(s.arriveAt)}부터 <span id="tick">${ago(s.arriveAt)}</span></span>${r.addresses.length ? `<span class="t">배송 ${qtySum(mine)}건</span>` : ''}</div>
+    <div class="state walk">${pb(s.no)}<span>${s.walkHome ? '터미널 걸어서 · ' : ''}${hm(s.arriveAt)}부터 <span id="tick">${ago(s.arriveAt)}</span></span>${r.addresses.length ? `<span class="t">배송 ${qtySum(mine)}건</span>` : ''}</div>
     <p class="cnl">배송 건수 <span class="muted" style="font-weight:500">(1건이면 안 눌러도 돼요)</span></p>${cntRow(stopCnt(r, s), 'data-cn')}
     ${r.addresses.length ? '<p class="muted" style="margin:0 0 6px">배달 끝난 집을 누르세요. 다시 누르면 취소돼요.</p>' : ''}
     ${!noGps && r.addresses.length ? `<div class="chips rad" role="group" aria-label="근처 반경">${RADII.concat([99999]).map(v => `<button class="chip ${rad() === v ? 'on' : ''}" data-rad="${v}" aria-pressed="${rad() === v}">${v === 99999 ? '전체' : v + 'm'}</button>`).join('')}</div>` : ''}
@@ -3222,10 +3225,9 @@ function renderRec() {
   const stops = d.rounds.flatMap(r => r.stops.map(s => ({ r, s })));
   $('main').innerHTML = `<div class="tabs"><button id="mBack">← 돌아가기</button></div>
     <div class="card"><label class="f" for="rDay" style="margin-top:0">날짜</label>
-      <select id="rDay">${days.map(k => `<option ${k === recDay ? 'selected' : ''}>${k}</option>`).join('')}</select>
-      <div class="btns"><button class="btn" id="cDay">${IC.down}이 날 CSV</button><button class="btn" id="cAll">${IC.down}전체 CSV</button></div></div>
-    ${dayTotalCard(recDay, d)}
+      <select id="rDay">${days.map(k => `<option ${k === recDay ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
     ${dayBrief(recDay, d)}
+    ${dayTotalCard(recDay, d)}
     <div id="mapbox" style="height:38vh;margin-top:12px">지도 불러오는 중…</div>
     <p class="help" style="margin:6px 0 0">${legendHtml(d.rounds)}</p>
     <button class="btn full" id="rBig" style="margin-top:8px">지도 크게 보기 (확대·회전)</button>
@@ -3247,7 +3249,8 @@ function renderRec() {
       <div class="s">주소 ${r.addresses.length}건 · 배송 ${r.addresses.filter(a => a.done).length}건 · 정차 ${r.stops.length}번</div></div>
       ${r.addresses.some(a => !a.done) ? `<button class="mini" data-gm="${r.id}">GPS 짝짓기</button>` : ''}
       <button class="mini" data-rd="${r.id}" style="color:var(--red)">지우기</button></div>`).join('')}
-      <p class="help">잘못 시작한 회차·시험 기록을 지울 때 써요. 지운 직후에는 알림에서 되돌릴 수 있어요.</p></div>`;
+      <p class="help">잘못 시작한 회차·시험 기록을 지울 때 써요. 지운 직후에는 알림에서 되돌릴 수 있어요.</p></div>
+    <div class="card"><h2>파일로 내보내기</h2><div class="btns"><button class="btn" id="cDay">${IC.down}이 날 CSV</button><button class="btn" id="cAll">${IC.down}전체 CSV</button></div></div>`;
   $('mBack').onclick = () => { view = 'main'; render(); };
   bindPool(recDay);
   Promise.all([IDB.get('trk:' + recDay), IDB.get('glog:' + recDay).catch(() => null)]).then(([t, gl]) => {
@@ -3543,7 +3546,7 @@ function dayTotalCard(k, d) {
     + row('도착 때 누른 건수', c.pressed, df => df < 0 ? '건수를 덜 누른 P가 있어요 → 잇기 지도에서 P를 눌러 [순서·시간]의 건수 고치기' : '건수를 더 누른 P가 있어요 → P 카드의 "누른 x · 이은 y"가 다른 P부터 보기')
     + row('집과 이은 것', c.linked, () => c.linked < c.list ? `캡처 목록 중 ${c.list - c.linked}집을 아직 P에 안 이었어요 → 잇기 지도 [가까운 P에 자동 잇기] 또는 집 핀 → P` : '');
   const allOk = [c.list, c.pressed, c.linked].every(n => n == null || n === base);
-  return `<div class="card" style="margin-top:12px"><h2 style="margin-bottom:6px">${k.slice(5).replace('-', '/')} 전체 수량 · 맞춰 보기</h2>
+  return `<div class="card" style="margin-top:12px"><h2 class="ch">${IC.scale}전체 수량 · 맞춰 보기</h2>
     <div style="display:flex;align-items:center;gap:8px"><input id="dTot" type="number" inputmode="numeric" min="0" max="999" value="${d.total || ''}" placeholder="그날 받은 물건 수 (예: 70)" style="flex:1;min-width:0;font-size:18px;font-weight:700" aria-label="하루 전체 수량"><span style="font-size:17px">개</span><button class="btn pri" id="dTotOk" style="flex:0 0 76px;min-height:48px">저장</button></div>
     <div class="xbox">${rows}</div>
     ${allOk ? `<p class="xok">✓ 네 숫자가 다 맞아요${c.total ? '' : ' (전체 수량을 적으면 더 확실해요)'}</p>` : `<button class="btn full" id="xMap" style="margin-top:8px">잇기 지도에서 고치기</button>`}
@@ -3616,11 +3619,11 @@ function dayBrief(k, d) {
   if (re.length) notes.push(`<li><b>60m 안에서 차를 다시 세운 곳 ${re.length}번</b> — 한 자리에 세우고 걸어가면 줄일 수 있어요<br><small>${re.join(' · ')}</small></li>`);
   if (many.length) notes.push(`<li><b>물건 많은 곳</b>: ${many.join(', ')} (전체 ${totH}개 중)</li>`);
   return `<div class="card brief" style="margin-top:12px">
-    <h2>📋 ${k.slice(5).replace('-', '/')} 하루 브리핑</h2>
-    <p class="bline">${d.total ? `전체 <b>${d.total}개</b> · 이은 ${totH}개` : `<b>${totH}개</b>`}${allH !== totH ? ` (${allH}집)` : ''} · ${fmtM(totM)} · ${rounds.length}회차${pressed ? ` <small class="muted">· 도착 때 누른 건수 ${pressed}</small>` : ''}</p>
-    <div class="metric" style="margin:6px 0 10px"><div><b>${per(d.total || totH, totM)}개</b><span>1시간에 물건${d.total ? ' (전체 수량)' : ''}</span></div><div><b>${per(allH, totM)}집</b><span>1시간에 집</span></div><div><b>${(Math.round(totM / Math.max(1, d.total || totH) * 10) / 10).toFixed(1)}분</b><span>물건 하나에</span></div></div>
+    <h2 class="ch">${IC.brief}${k.slice(5).replace('-', '/')} 하루 브리핑</h2>
+    <p class="bline"><b>${d.total || totH}개</b> · ${fmtM(totM)} · ${rounds.length}회차</p>
+    <div class="metric" style="margin:6px 0 10px"><div><b>${per(d.total || totH, totM)}개</b><span>1시간에 물건</span></div><div><b>${per(allH, totM)}집</b><span>1시간에 집</span></div><div><b>${(Math.round(totM / Math.max(1, d.total || totH) * 10) / 10).toFixed(1)}분</b><span>물건 하나에</span></div></div>
     <table class="btab"><tr><th>회차</th><th>시간</th><th>집·개</th><th>1시간에</th></tr>${rRows}</table>
-    ${walkP ? `<p class="bwalk">🚶 터미널에서 걸어서 <b>${walkN}개</b> · ${fmtM(walkM)}${walkN ? ` · 하나에 <b>${(Math.round(walkM / walkN * 10) / 10).toFixed(1)}분</b>` : ''}${walkP > 1 ? ` <small class="muted">(${walkP}번)</small>` : ''}</p>` : ''}
+    ${walkP ? `<p class="bwalk">${IC.walk}터미널에서 걸어서 <b>${walkN}개</b> · ${fmtM(walkM)}${walkN ? ` · 하나에 <b>${(Math.round(walkM / walkN * 10) / 10).toFixed(1)}분</b>` : ''}${walkP > 1 ? ` <small class="muted">(${walkP}번)</small>` : ''}</p>` : ''}
     ${cs.length ? `
     <h3 class="bh">단지마다 한 집에 걸린 시간</h3>
     ${cRows}
