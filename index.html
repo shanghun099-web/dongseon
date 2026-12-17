@@ -78,6 +78,8 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 #flash b{display:block;font-size:48px;font-weight:900;line-height:1.1;white-space:nowrap}
 #flash span{font-size:20px;font-weight:700;opacity:.9}
 .dock2 .btn{flex:1;min-height:48px}
+.dock2.d3 .btn{white-space:nowrap;padding:0 4px;font-size:15px;min-width:0}
+.dock2 .btn.warn{font-weight:700}
 
 /* 상태 띠 */
 .state{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:var(--r);font-weight:700;margin-bottom:12px}
@@ -662,7 +664,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-17s';
+const APPVER = '2026-12-17t';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -1107,7 +1109,8 @@ function renderDrive(r) {
   if ($('bGps')) $('bGps').onclick = () => openGpsMatch(r);
   bindReview(r);
   $('dock').innerHTML = `<button class="big blue" id="bArrive">${pb(r.stops.length + 1)}<span>도착<small>${r.stops.length ? `오늘 ${r.stops.length}곳${roundCnt(r) ? ' · 배송 ' + roundCnt(r) + '건' : ''}` : '차 세울 때 누르기'}</small></span></button>` +
-    (!r.stops.length && !r.leftAt ? `<div class="dock2"><button class="btn" id="bLeave">${IC.car}터미널 출발 (안 눌러도 저절로 기록)</button></div>` : '');
+    (!r.stops.length && !r.leftAt ? `<div class="dock2"><button class="btn" id="bLeave">${IC.car}터미널 출발 (안 눌러도 저절로 기록)</button></div>` : `<div class="dock2"><button class="btn warn" id="bCloseD">${IC.flag}${r.no}회차 마감</button></div>`);
+  if ($('bCloseD')) $('bCloseD').onclick = openCloseRound;
   if ($('bLeave')) $('bLeave').onclick = () => leaveDepot(r);
   $('bArrive').onclick = arrive;
 }
@@ -1230,7 +1233,7 @@ function renderWalk(r, s) {
   const mine = r.addresses.filter(a => a.stopId === s.id);
   const noGps = s.lat == null;
   $('main').innerHTML = `
-    <div class="state walk">${pb(s.no)}<span>${hm(s.arriveAt)}부터 <span id="tick">${ago(s.arriveAt)}</span></span>${r.addresses.length ? `<span class="t">배송 ${mine.length}건</span>` : ''}</div>
+    <div class="state walk">${pb(s.no)}<span>${hm(s.arriveAt)}부터 <span id="tick">${ago(s.arriveAt)}</span></span>${r.addresses.length ? `<span class="t">배송 ${qtySum(mine)}건</span>` : ''}</div>
     <p class="cnl">배송 건수 <span class="muted" style="font-weight:500">(1건이면 안 눌러도 돼요)</span></p>${cntRow(stopCnt(r, s), 'data-cn')}
     ${r.addresses.length ? '<p class="muted" style="margin:0 0 6px">배달 끝난 집을 누르세요. 다시 누르면 취소돼요.</p>' : ''}
     ${!noGps && r.addresses.length ? `<div class="chips rad" role="group" aria-label="근처 반경">${RADII.concat([99999]).map(v => `<button class="chip ${rad() === v ? 'on' : ''}" data-rad="${v}" aria-pressed="${rad() === v}">${v === 99999 ? '전체' : v + 'm'}</button>`).join('')}</div>` : ''}
@@ -1268,8 +1271,9 @@ function renderWalk(r, s) {
   $('bAddA').onclick = () => openAddAddr(r, s);
   bindMemo(s);
   $('dock').innerHTML = `<button class="big blue" id="bNext">${pb(s.no + 1)}<span>도착<small>P${s.no}은 저절로 마감</small></span></button>
-    <div class="dock2"><button class="btn" id="bDepart">${IC.car}차 출발 지금 기록</button><button class="btn" id="bUndo">도착 취소</button></div>`;
+    <div class="dock2 d3"><button class="btn" id="bDepart">차 출발</button><button class="btn warn" id="bCloseW">${r.no}회차 마감</button><button class="btn" id="bUndo">도착 취소</button></div>`;
   $('bDepart').onclick = () => depart(false);
+  $('bCloseW').onclick = openCloseRound;   /* 12-17 사용자: 도착 누른 뒤 회차 마감 단추를 찾기 힘들다 → 늘 아래 단추 줄에 */
   $('bNext').onclick = async () => { await trkNative(); if (curStop(r)) depart(true); await arrive(); };
   $('bUndo').onclick = () => { if (confirm('이 도착 기록을 지울까요?')) { snap(); r.stops = r.stops.filter(x => x !== s); save(); render(); toast('도착을 지웠어요', '', undo); } };
   const setCnt = n => { s.cnt = n; save(); buzz(25); render(); };
@@ -1369,6 +1373,8 @@ function openAddAddr(r, s) {
     <div id="naDongs" class="chips"></div>
     <div id="naHos" class="chips"></div>
     <p class="help">호수가 여러 개면 하나 치고 [넣기], 또 치고 [넣기]. 동·호수가 없는 집은 비워 두세요.</p>
+    <label class="f" style="margin-top:8px">한 집에 물건 몇 개?</label>
+    <div class="chips" id="naQ">${[1, 2, 3, 4, 5].map(n => `<button class="chip${n === 1 ? ' on' : ''}" data-nq="${n}">${n}개</button>`).join('')}</div>
     <button class="btn pri full" id="naGo" style="margin-top:12px">배달완료로 넣기</button>`);
   const here = s && s.lat != null ? s : null;
   const show = () => {
@@ -1396,9 +1402,11 @@ function openAddAddr(r, s) {
   const showHos = () => {
     $('naHos').innerHTML = hos.map((h, i) => `<span class="ho">${h}호<button data-hx="${i}" aria-label="${h}호 빼기">✕</button></span>`).join('');
     document.querySelectorAll('[data-hx]').forEach(b => b.onclick = () => { hos.splice(+b.dataset.hx, 1); showHos(); });
-    const n = Math.max(1, hos.length + ($('naH').value.trim() ? 1 : 0));
-    $('naGo').textContent = n + '건 배달완료로 넣기';
+    const n = Math.max(1, hos.length + ($('naH').value.trim() ? 1 : 0)), q = typeof qty === 'number' ? qty : 1;
+    $('naGo').textContent = n + '집' + (q > 1 ? ' · 물건 ' + n * q + '개' : '') + ' 배달완료로 넣기';
   };
+  let qty = 1;
+  document.querySelectorAll('[data-nq]').forEach(b => b.onclick = () => { qty = +b.dataset.nq; document.querySelectorAll('[data-nq]').forEach(x => x.classList.toggle('on', x === b)); buzz(15); showHos(); });
   const addHo = () => { const v = $('naH').value.replace(/\D/g, ''); if (!v) return; if (!hos.includes(v)) hos.push(v); $('naH').value = ''; buzz(15); showHos(); $('naH').focus(); };
   $('naT').oninput = () => { if (sel && $('naT').value !== sel.addr) sel = null; show(); showDongs(); };
   $('naMic').onclick = () => listen($('naMic'), t => { $('naT').value = normSpeech(t); sel = null; show(); });
@@ -1421,14 +1429,16 @@ function openAddAddr(r, s) {
       /* 오늘 목록에 이미 있으면(같은 건물·같은 동·같은 호) 그걸 체크 */
       const ho = (d.match(/(\d+)호/) || [])[1];
       const ex = r.addresses.find(a => !a.done && baseOf(a.addr) === baseOf(t) && dongOf(a) === dongOf(tmp) && (ho ? new RegExp('(^|\\D)' + ho + '\\s*호').test(a.addr + ' ' + a.detail) : !dongOf(a)));
-      if (ex) { ex.done = true; ex.doneAt = Date.now(); ex.stopId = s.id; checked++; return; }
-      const a = newAddr(t, d, 'manual'); r.addresses.push(a);
+      if (ex) { ex.done = true; ex.doneAt = Date.now(); ex.stopId = s.id; if (qty > 1) ex.qty = qty; checked++; return; }
+      const a = newAddr(t, d, 'manual'); r.addresses.push(a); if (qty > 1) a.qty = qty;
       a.done = true; a.doneAt = Date.now(); a.stopId = s.id;
       if (pos) { a.lat = pos.lat; a.lng = pos.lng; a.status = 'ok'; a.found = sel ? '전에 간 위치' : '정차 위치로 저장'; if (dg) a.dongTry = !!dp; }
       made++;
     });
+    /* 이 정차 배송 건수: 넣은 집들의 물건 수가 누른 건수보다 많으면 그만큼 올린다 */
+    const got = qtySum(r.addresses.filter(a => a.stopId === s.id && a.done)); if (s.cnt == null || got > s.cnt) s.cnt = got;
     save(); closeSheet(); render(); buzz(40); geocodeAll(r);
-    toast(`${made + checked}건 배달완료` + (checked ? ` (목록에 있던 ${checked}건 체크)` : ''), '', undo);
+    toast(`${made + checked}집 배달완료` + (qty > 1 ? ` · 물건 ${(made + checked) * qty}개` : '') + (checked ? ` (목록에 있던 ${checked}건 체크)` : '') + ` · P${s.no} ${s.cnt}건`, '', undo);
   };
   show(); showHos();
 }
@@ -2008,8 +2018,9 @@ function openBundleEdit(gk) {
 function openCloseRound() {
   const r = curRound(); if (!r) return;
   const rem = remain(r);
-  const delivered = r.addresses.filter(a => a.done).length;
+  const delivered = r.stops.some(x => x.cnt != null) ? roundCnt(r) : qtySum(r.addresses.filter(a => a.done)), open = curStop(r);
   sheet(`<h3>${r.no}회차 마감</h3>
+    ${open ? `<p class="help" style="margin-top:0">${pb(open.no)} 에서 지금 마감하면 P${open.no} 차 출발도 지금 시각으로 적어요.</p>` : ''}
     <div class="metric"><div><b>${r.stops.length}</b><span>정차</span></div><div><b>${delivered}</b><span>배송</span></div><div><b>${rem.length}</b><span>못 한 주소</span></div></div>
     ${rem.length ? `<div class="note" style="margin-top:12px">못 한 주소 ${rem.length}건을 어떻게 할까요?</div>
       <label class="row" style="gap:10px;min-height:48px"><input type="radio" name="cr" value="carry" checked style="width:22px;min-height:22px"> 다음 회차로 넘기기</label>
@@ -2021,6 +2032,7 @@ function openCloseRound() {
     snap();
     const opt = (document.querySelector('[name=cr]:checked') || {}).value;
     if (opt === 'carry') S.carry = rem.map(a => ({ addr: a.addr, detail: a.detail, src: a.src, status: a.status, lat: a.lat, lng: a.lng, found: a.found, fixed: a.fixed }));
+    const os = curStop(r); if (os && !os.departAt) { os.departAt = Date.now(); if (!os.walkAt) os.walkAt = os.arriveAt; }
     r.closedAt = Date.now(); r.end = hm(r.closedAt); if (!r.start) r.start = hm(r.startedAt); S.cur = null; save(); closeSheet(); view = 'main'; render(); buzz(80);
     toast(r.no + '회차를 마감했어요', '', undo);
   };
