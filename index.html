@@ -391,6 +391,20 @@ h2.ch{display:flex;align-items:center;gap:8px;margin-bottom:8px}h2.ch svg.i{colo
 .bil{padding:4px 0;border-top:1px dashed #E2E8F0}
 .bclean{margin-top:12px;border-radius:14px;background:#FFF7ED;border:1px solid #FED7AA;padding-bottom:12px}.bclean .bis{cursor:default}
 .bclean .bic{background:#FFEDD5;color:#C2410C}.bclean .bil{border-top-color:#FED7AA}.bclean .btn{width:calc(100% - 24px);margin:4px 12px 0;min-height:48px;color:#9A3412;border-color:#FDBA74;background:#fff}
+/* 정차 타임라인 (12-18) */
+.tlh{display:flex;align-items:center;gap:8px;margin:14px 0 6px;font-size:16px}.tlh i{width:12px;height:12px;border-radius:3px}.tlh span{margin-left:auto;font-size:13px;color:var(--sub)}
+.tlr{display:flex;align-items:stretch;gap:6px;margin:0 0 6px}
+.tlb{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:10px;border:1px solid #E0E7F1;border-radius:14px;background:#fff;text-align:left;min-height:64px;cursor:pointer}
+.tlb:active{background:#F1F5F9}
+.tlr.long .tlb{background:#FFF7ED;border-color:#FED7AA}.tlr.ckrow .tlb{border-color:#F59E0B}
+.tlp{flex:none;min-width:44px;height:36px;padding:0 6px;border-radius:9px;color:#fff;font-weight:900;font-size:17px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 0 0 1px rgba(15,23,42,.15)}
+.tlt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.tlt b{font-size:16px;font-variant-numeric:tabular-nums}.tlt small{font-size:13px;color:var(--sub);line-height:1.4}
+.tlbar{display:block;height:6px;border-radius:3px;background:#E8EDF4;margin-top:4px;overflow:hidden}.tlbar i{display:block;height:100%;border-radius:3px;background:#60A5FA}
+.tlr.long .tlbar i{background:#F97316}
+.tld{flex:none;min-width:62px;text-align:right;font-size:14px;font-weight:700;color:var(--dark)}.tld b{font-size:28px;font-weight:900;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.tld em{display:block;font-style:normal;font-size:12px;font-weight:600;color:var(--sub)}.tlr.long .tld,.tlr.long .tld em{color:#C2410C}
+.tle{flex:none;width:44px;padding:0;display:flex;align-items:center;justify-content:center}.tle svg.i{width:18px;height:18px}
+.tlm{display:flex;align-items:center;gap:6px;margin:-2px 0 4px 22px;padding-left:16px;border-left:2px dashed #CBD5E1;font-size:12.5px;color:var(--sub);min-height:22px}.tlm svg.i{width:15px;height:15px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /* 가로 화면(높이가 낮을 때): 아래 버튼을 낮게, 옆으로 나란히 */
 @media (max-height:500px){
@@ -763,7 +777,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-18f';
+const APPVER = '2026-12-18g';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -2453,7 +2467,7 @@ const pmStops = d => { const m = new Map(); d.rounds.forEach(r => r.stops.forEac
 const pmOrder = d => d.rounds.flatMap(r => r.stops.map(s => ({ r, s }))).sort((a, b) => a.s.arriveAt - b.s.arriveAt);
 const pmIn = (a, SI) => a.done && SI.has(a.stopId);
 const pmRenumber = r => r.stops.sort((a, b) => a.arriveAt - b.arriveAt).forEach((s, i) => s.no = i + 1);
-function openPairMap(k) {
+function openPairMap(k, focus) {
   const d = S.days[k]; if (!d) return;
   PM = { k, sel: new Set(), focus: null, cross: null, objs: [] };
   /* 캡처 글자 실수(영등대로 → 영동대로)가 남은 주소는 글자도 고친다 — 같은 건물이 핀 두 개로 겹쳐 보였다 (12-17 상록 909동) */
@@ -2463,7 +2477,7 @@ function openPairMap(k) {
   /* 위치를 못 찾은 주소: 글자 읽기 실수를 고쳐 한 번 더 찾아본다 (한 번만) */
   const fails = pmAll(k).filter(a => a.status === 'fail' && !a.ocrTry);
   if (fails.length) { fails.forEach(a => { a.ocrTry = true; a.status = 'wait'; }); save(); geocodeAll({ addresses: pmAll(k) }).then(() => { if (PM) { pmDraw(); pmBar(); } }); }
-  mvOpen({ title: k.slice(5).replace('-', '/') + ' 집과 P 잇기', rounds: d.rounds, pair: true });
+  mvOpen({ title: k.slice(5).replace('-', '/') + ' 집과 P 잇기', rounds: d.rounds, pair: true, focus });
 }
 function pmDraw(onPt) {
   if (!PM || !VM) return;
@@ -3019,6 +3033,7 @@ function mvOpen(o) {
       const c = mvPickA.lat != null ? mvPickA : (s && s.lat != null ? s : (mvPts[0] || HOME));
       VM.setZoom(18, false); VM.setCenter(LL(c.lat, c.lng));
     } else mvFit(false);
+    if (o.focus && PM) pmGo(o.focus);   /* 기록 화면 정차 줄에서 열면 그 P 로 */
     mvLocate(false);
   }).catch(e => { toast(e.message, 'err'); });
 }
@@ -3349,12 +3364,7 @@ function renderRec() {
       <a class="btn full" href="./guide.html" style="margin-top:8px;text-decoration:none;color:var(--text)">GPS Logger 사용법 보기</a></div>
     ${poolCard(recDay)}
     ${dayReport(d)}
-    <div class="card" style="margin-top:12px"><h2>정차 ${stops.length}번</h2>
-      ${stops.map(({ r, s }) => { const n = r.addresses.filter(a => a.stopId === s.id).length, ck = r.addresses.filter(a => a.stopId === s.id && a.check).length; return `<div class="li${ck ? ' ckrow' : ''}"><div class="grow">
-        <div class="a">${r.no}-${s.no} · ${hm(s.arriveAt)}~${hm(s.departAt) || '…'} · ${stopCnt(r, s)}건${s.cnt != null && r.addresses.some(a => a.done) && n !== s.cnt ? ` <span class="pill ck">주소 ${n}건 · ${s.cnt > n ? (s.cnt - n) + '건 모자람' : (n - s.cnt) + '건 많음'}</span>` : ''} ${s.auto ? '<span class="pill">자동 마감</span>' : ''}${s.gps ? ' <span class="pill gp">GPS</span>' : ''}${s.manual ? ' <span class="pill">' + (s.est ? '추정' : '직접') + '</span>' : ''}${ck ? ' <span class="pill ck">확인 ' + ck + '건</span>' : ''}</div>
-        <div class="s">짐 ${mins(s.arriveAt, s.walkAt) ?? '-'}분 · 도보 ${mins(s.walkAt, s.departAt) ?? '-'}분${s.park ? ' · 주차 ' + esc(s.park) : ''}${s.memo ? ' · ' + esc(s.memo) : ''}</div></div>
-        <button class="mini" data-se="${r.id}|${s.id}">고치기</button></div>`; }).join('') || '<p class="muted">정차 기록이 없어요.</p>'}
-    </div>
+    ${stopTimeline(d)}
     <div class="card"><h2>회차 기록</h2>${d.rounds.map(r => `<div class="li"><div class="grow"><div class="a">${r.no}회차 · ${esc(r.start || '')}~${esc(r.end || '')}${r === curRound() ? ' <span class="pill">하는 중</span>' : ''}</div>
       <div class="s">주소 ${r.addresses.length}건 · 배송 ${r.addresses.filter(a => a.done).length}건 · 정차 ${r.stops.length}번</div></div>
       ${r.addresses.some(a => !a.done) ? `<button class="mini" data-gm="${r.id}">GPS 짝짓기</button>` : ''}
@@ -3378,6 +3388,7 @@ function renderRec() {
   }).catch(() => {});
   $('gpxBtn').onclick = () => $('gpxIn').click();
   $('gpxIn').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return; const ds = await importGpx(fs); if (ds.length) { if (ds.includes(recDay) || !S.days[ds[0]]) render(); else { recDay = ds[0]; render(); } } };
+  document.querySelectorAll('[data-sm]').forEach(b => b.onclick = () => openPairMap(recDay, b.dataset.sm));
   document.querySelectorAll('[data-se]').forEach(b => b.onclick = () => { const [rid, sid] = b.dataset.se.split('|'); const r = d.rounds.find(x => x.id === rid); openStopEdit(r, r && r.stops.find(x => x.id === sid)); });
   document.querySelectorAll('[data-gm]').forEach(b => b.onclick = () => openGpsMatch(d.rounds.find(x => x.id === b.dataset.gm)));
   document.querySelectorAll('[data-rd]').forEach(b => b.onclick = () => {
@@ -3646,6 +3657,38 @@ function dayCounts(k) {
   const d = S.days[k], all = pmAll(k), sids = new Set(d.rounds.flatMap(r => r.stops.map(s => s.id)));
   return { total: d.total || null, list: qtySum(all), linked: qtySum(all.filter(a => a.done && sids.has(a.stopId))),
     pressed: d.rounds.some(r => r.stops.some(s => s.cnt != null)) ? d.rounds.reduce((m, r) => m + r.stops.reduce((q, s) => q + (s.arriveAt ? stopCnt(r, s) : 0), 0), 0) : null };
+}
+/* 정차 타임라인 (12-18 사용자: 숫자만 나와 보기 어렵다 → 지도와 잇고, 머문 시간을 눈에 띄게)
+   줄을 누르면 잇기 지도가 그 P 로 가서 그 P 와 이은 집을 보여 준다 */
+function stopTimeline(d) {
+  const all = d.rounds.flatMap(r => r.stops);
+  if (!all.length) return '<div class="card" style="margin-top:12px"><h2>정차</h2><p class="muted">정차 기록이 없어요.</p></div>';
+  const stay = s => s.departAt && s.departAt > s.arriveAt ? s.departAt - s.arriveAt : null;
+  const short = ms => { const x = Math.round(ms / 1000); return x < 60 ? x + '초' : Math.round(x / 60) + '분'; };
+  const maxS = Math.max(60000, ...all.map(s => stay(s) || 0));
+  const body = d.rounds.map(r => {
+    const st = r.stops.filter(s => s.arriveAt).sort((x, y) => x.arriveAt - y.arriveAt); if (!st.length) return '';
+    const ss = st.map(stay).filter(x => x != null), avg = ss.length ? ss.reduce((x, y) => x + y, 0) / ss.length : 0;
+    const rows = st.map((s, i) => {
+      const pv = st[i - 1], n = r.addresses.filter(a => a.stopId === s.id).length, ck = r.addresses.filter(a => a.stopId === s.id && a.check).length;
+      const ms = stay(s), m = ms == null ? null : Math.round(ms / 60000), long = ms != null && ms >= 10 * 60000;
+      const mv = pv && pv.departAt && s.arriveAt > pv.departAt ? `<div class="tlm">${IC.car}<span>이동 ${short(s.arriveAt - pv.departAt)}${pv.lat != null && s.lat != null ? ' · ' + Math.round(dist(pv, s)) + 'm' : ''}</span></div>` : '';
+      const tags = (s.cnt != null && r.addresses.some(a => a.done) && n !== s.cnt ? ` <span class="pill ck">주소 ${n}건 · ${s.cnt > n ? (s.cnt - n) + '건 모자람' : (n - s.cnt) + '건 많음'}</span>` : '')
+        + (s.walkHome ? ' <span class="pill gp">걸어서</span>' : '') + (s.auto ? ' <span class="pill">자동 마감</span>' : '') + (s.gps ? ' <span class="pill gp">GPS</span>' : '')
+        + (s.manual ? ' <span class="pill">' + (s.est ? '추정' : '직접') + '</span>' : '') + (ck ? ' <span class="pill ck">확인 ' + ck + '건</span>' : '');
+      return mv + `<div class="tlr${long ? ' long' : ''}${ck ? ' ckrow' : ''}">
+        <button class="tlb" data-sm="${s.id}" aria-label="${r.no}회차 P${s.no} 지도에서 보기">
+          <span class="tlp" style="background:${rcol(r)}">P${s.no}</span>
+          <span class="tlt"><b>${hm(s.arriveAt)} – ${hm(s.departAt) || '…'}</b><small>${stopCnt(r, s)}건${tags}${s.memo ? ' · ' + esc(s.memo) : ''}</small>
+            <span class="tlbar" aria-hidden="true"><i style="width:${ms == null ? 0 : Math.max(4, Math.round(ms / maxS * 100))}%"></i></span></span>
+          <span class="tld">${ms == null ? '<b>–</b>' : m < 1 ? `<b>${Math.round(ms / 1000)}</b>초` : `<b>${m}</b>분`}<em>${long ? '오래 머묾' : '머문 시간'}</em></span>
+        </button>
+        <button class="mini tle" data-se="${r.id}|${s.id}" aria-label="P${s.no} 고치기">${IC.edit}</button></div>`;
+    }).join('');
+    return `<div class="tlh"><i style="background:${rcol(r)}"></i><b>${r.no}회차</b><span>정차 ${st.length}번${ss.length ? ' · 평균 머문 ' + short(avg) : ''}</span></div>${rows}`;
+  }).join('');
+  return `<div class="card tl" style="margin-top:12px"><h2 class="ch">${IC.park}정차 ${all.length}번 · 머문 시간</h2>
+    <p class="help" style="margin:0 0 8px">줄을 누르면 지도에서 그 P와 이은 집을 보여 줘요 · 10분 넘게 머문 곳은 주황 · 연필 = 고치기</p>${body}</div>`;
 }
 function dayTotalCard(k, d) {
   const c = dayCounts(k), base = c.total || c.list;
