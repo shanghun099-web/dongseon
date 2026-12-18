@@ -416,6 +416,17 @@ h2.ch{display:flex;align-items:center;gap:8px;margin-bottom:8px}h2.ch svg.i{colo
 .tlq.off{color:var(--sub);border-color:var(--line);background:#fff}
 .gpl{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.gpl .gpr{margin-left:auto;display:inline-flex;align-items:center;gap:4px}.gpl .gpr svg.i{width:15px;height:15px}
 .gpl .gpr.on{background:#475569;color:#fff;border-color:#475569}
+/* 연습 모드 (12-18) */
+body.prac #top{background:#9A3412;box-shadow:0 2px 10px rgba(154,52,18,.3)}
+#pracBar{position:sticky;top:var(--toph,60px);z-index:290;background:#FFF7ED;border-bottom:2px solid #FB923C;padding:6px calc(12px + env(safe-area-inset-right,0px)) 8px calc(12px + env(safe-area-inset-left,0px))}
+#pracBar .prt{display:flex;align-items:baseline;gap:8px;font-size:14px;color:#9A3412;margin-bottom:6px}#pracBar .prt b{font-size:15px}#pracBar .prt span{font-size:12px;color:#7C2D12}
+#pracBar .prbs{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:6px}
+#pracBar .btn{min-height:44px;padding:4px 6px;font-size:14px;gap:4px;border-color:#FDBA74;color:#7C2D12;background:#fff}
+#pracBar .btn svg.i{width:18px;height:18px}#pracBar #prDrive{background:#EA580C;border-color:#EA580C;color:#fff}
+#pracBar .btn:disabled{opacity:.45}
+.big.orange{background:#EA580C;color:#fff}.big.orange small{color:#FFEDD5}
+@media (orientation:landscape) and (max-height:500px){#pracBar{display:flex;align-items:center;gap:10px;padding-top:4px;padding-bottom:4px}#pracBar .prt{margin:0;flex-direction:column;gap:0;white-space:nowrap}#pracBar .prbs{flex:1}}
+.prb{margin-top:4px;border:1.5px dashed #FB923C;color:#9A3412;background:#FFF7ED;font-weight:700}.prb svg.i{color:#EA580C}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /* 가로 화면(높이가 낮을 때): 아래 버튼을 낮게, 옆으로 나란히 */
 @media (max-height:500px){
@@ -442,6 +453,7 @@ h2.ch{display:flex;align-items:center;gap:8px;margin-bottom:8px}h2.ch svg.i{colo
   <button class="ib" id="bRec" aria-label="기록"><svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2v4M16 2v4M4 10h16"/></svg></button>
   <button class="ib" id="bSet" aria-label="설정"><svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 </header>
+<div id="pracBar" hidden></div>
 
 <main id="main"></main>
 <div id="dock"></div>
@@ -476,7 +488,12 @@ h2.ch{display:flex;align-items:center;gap:8px;margin-bottom:8px}h2.ch svg.i{colo
 /* ═════════ 저장소 ═════════
    S = 하루하루 기록 전체 (폰에만 저장)
    CFG = 설정 (키는 여기 — HTML 코드에는 키가 없다) */
-const LS = 'dongseon.v1', LS_CFG = 'dongseon.cfg', LS_MEM = 'dongseon.addrmem', LS_UNDO = 'dongseon.undo';
+/* 연습 모드 (12-18 사용자: 실험으로 배송 동선 시스템이 움직이는 걸 연습) — 진짜 기록과 저장 칸을 완전히 나눈다.
+   기록 = 'dongseon.prac.*', 길 점 = IndexedDB 'dongseon-prac', 설정은 바꿔도 저장 안 함, 진짜 GPS·백업은 안 씀.
+   연습 시계: [차로 이동]·[5분 지나기] 때 시계를 앞으로 돌려 GPS 저절로 기록(터미널 출발·차 출발)을 바로 볼 수 있다 */
+const PRAC = localStorage.getItem('dongseon.prac') === '1';
+if (PRAC) { const n0 = Date.now.bind(Date); Date.now = () => n0() + (+localStorage.getItem('dongseon.prac.warp') || 0); }
+const LS = PRAC ? 'dongseon.prac.v1' : 'dongseon.v1', LS_CFG = 'dongseon.cfg', LS_MEM = PRAC ? 'dongseon.prac.mem' : 'dongseon.addrmem', LS_UNDO = PRAC ? 'dongseon.prac.undo' : 'dongseon.undo';
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
@@ -502,7 +519,7 @@ if ((CFG.sameV || 0) < 2) {
   CFG.sameV = 2;
 }
 const save = () => localStorage.setItem(LS, JSON.stringify(S));
-const saveCfg = () => localStorage.setItem(LS_CFG, JSON.stringify(CFG));
+const saveCfg = () => { if (!PRAC) localStorage.setItem(LS_CFG, JSON.stringify(CFG)); };   /* 연습 중 바꾼 설정은 연습 끝나면 원래대로 */
 const saveMem = () => localStorage.setItem(LS_MEM, JSON.stringify(MEM));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -526,7 +543,7 @@ const pb = n => `<b class="pb">P${n}</b>`;
 const dayDone = r => r.addresses.filter(a => a.done).length;
 /* 정차 배송 건수: 누른 건수(s.cnt)가 먼저, 안 눌렀으면 짝지은 주소 수 */
 const stopN = (r, s) => r.addresses.filter(a => a.stopId === s.id).length;
-const stopCnt = (r, s) => s.cnt != null ? s.cnt : stopN(r, s);
+const stopCnt = (r, s) => s.rest ? 0 : s.cnt != null ? s.cnt : stopN(r, s);   /* 휴식 P 는 늘 0건 (cnt 는 건드리지 않는다 — 건수 누른 회차로 잘못 보이지 않게) */
 /* 휴식 (12-18 사용자: 차 세우고 쉬는 시간) — 휴식 P(s.rest) 의 도착~출발 + 빈 시간을 휴식으로 적은 것(r.rests [{a,b}]) */
 const restSpans = r => [...r.stops.filter(s => s.rest && s.arriveAt).map(s => ({ a: s.arriveAt, b: s.departAt || s.arriveAt })), ...(r.rests || [])];
 const restIn = (r, a, b) => restSpans(r).reduce((m, x) => m + Math.max(0, Math.min(b, x.b) - Math.max(a, x.a)), 0);
@@ -561,6 +578,7 @@ const remain = r => r.addresses.filter(a => !a.done);
 
 /* ═════════ GPS ═════════ */
 function getPos(timeout = 9000) {
+  if (PRAC) return Promise.resolve(PR.pos ? { lat: PR.pos.lat, lng: PR.pos.lng, acc: 8 } : null);   /* 연습: 가짜 위치 */
   return new Promise(res => {
     if (!navigator.geolocation) return res(null);
     navigator.geolocation.getCurrentPosition(
@@ -604,6 +622,9 @@ const IC = {
   flag: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M5 21V4h12l-2 4 2 4H5"/></svg>',
   edit: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>',
   brief: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></svg>',
+  play: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg>',
+  fwd: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 6v12l8-6zM12 6v12l8-6z"/></svg>',
+  exit: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>',
   cup: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 11h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3"/></svg>',
   clock: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   box: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="m3 7.5 9 4.5 9-4.5M12 12v9"/></svg>',
@@ -620,7 +641,7 @@ let reviewOpen = false;
    'trk:2026-12-13' = [[시각ms, 위도, 경도], …]   ·   'road:위도,경도>위도,경도' = 도로 추정 길 (한 번 찾으면 기억) */
 const IDB = (() => {
   let p;
-  const db = () => p || (p = new Promise((res, rej) => { const q = indexedDB.open('dongseon', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }));
+  const db = () => p || (p = new Promise((res, rej) => { const q = indexedDB.open(PRAC ? 'dongseon-prac' : 'dongseon', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }));
   const tx = (mode, f) => db().then(d => new Promise((res, rej) => { const t = d.transaction('kv', mode), q = f(t.objectStore('kv')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }));
   return { get: k => tx('readonly', s => s.get(k)), set: (k, v) => tx('readwrite', s => s.put(v, k)), del: k => tx('readwrite', s => s.delete(k)), keys: () => tx('readonly', s => s.getAllKeys()) };
 })();
@@ -703,7 +724,7 @@ function glogSay(o, a, b) {
 }
 /* 폰 안쪽(자바)이 화면이 뒤에 있는 동안 받아 둔 길 점을 가져온다 (새 APK 부터) */
 async function trkNative() {
-  if (!TRK || !TRK.take) return 0;
+  if (PRAC || !TRK || !TRK.take) return 0;   /* 연습 중엔 폰 안쪽 길 점을 안 가져간다 (진짜 기록 것) */
   try {
     const { text } = await TRK.take(); if (!text) return 0;
     const raw = text.split('\n').map(l => l.split(',').map(Number)).filter(x => x.length >= 3 && x[0] > 0);
@@ -773,7 +794,7 @@ async function trkSync() {
   if (trkBusy) return; trkBusy = true;
   if (!document.hidden) await trkNative();
   try {
-    const want = !!curRound() && (APP || document.visibilityState === 'visible') && (APP || 'geolocation' in navigator);
+    const want = !PRAC && !!curRound() && (APP || document.visibilityState === 'visible') && (APP || 'geolocation' in navigator);
     if (want && trkWatch == null) {
       if (APP) {
         trkWatch = await BG.addWatcher({ backgroundTitle: '동선기록 길 기록 중', backgroundMessage: '회차를 마감하면 저절로 멈춰요', requestPermissions: true, stale: false, distanceFilter: 15 },
@@ -792,7 +813,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-18i';
+const APPVER = '2026-12-18j';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -850,6 +871,7 @@ async function saveFile(name, text, type, dlgTitle) {
 /* 구글 드라이브 '배송동선' 폴더로 백업 (12-17 사용자). 공유 창에서 Drive → 폴더 고르기 — 드라이브가 마지막 폴더를 기억한다 */
 function bkAgo() { const t = CFG.lastBk; if (!t) return '아직 한 번도 안 했어요'; const dd = Math.floor((Date.now() - t) / 86400000); return new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + (dd ? ` (${dd}일 전)` : ' (오늘)'); }
 function openBackup(up) {
+  if (PRAC) return toast('연습 중에는 백업을 안 해요 — 연습 기록은 끝나면 지워져요');
   const days = Object.keys(S.days).filter(k => S.days[k].rounds.length).sort();
   sheet(`<h3>구글 드라이브로 백업</h3>
     <p class="muted" style="margin:0 0 8px">마지막 백업: <b>${bkAgo()}</b> · 기록 ${days.length}일${days.length ? ` (${days[0].slice(5).replace('-', '/')}~${days[days.length - 1].slice(5).replace('-', '/')})` : ''}</p>
@@ -1058,10 +1080,83 @@ function legendHtml(rounds) {
     '검정 네모 P3 = 3번째 주차 (테두리 = 회차 색) ·흰 핀 = 배달한 집 (누르면 몇 번째 주차인지) · 주황 핀 = 아직 남은 주소 · 핀 옆 숫자 = 그 주소 물건 수';
 }
 
+/* ═════════ 연습 모드 ═════════ */
+const PR = load('dongseon.prac.pos', null) ? { pos: load('dongseon.prac.pos', null) } : { pos: null };
+const prSave = () => localStorage.setItem('dongseon.prac.pos', JSON.stringify(PR.pos));
+const PR_KEYS = ['dongseon.prac', 'dongseon.prac.v1', 'dongseon.prac.undo', 'dongseon.prac.mem', 'dongseon.prac.warp', 'dongseon.prac.pos'];
+function pracClear() { PR_KEYS.forEach(k => localStorage.removeItem(k)); try { indexedDB.deleteDatabase('dongseon-prac'); } catch (e) {} }
+function pracEnter() {
+  if (curRound()) return toast('회차 중에는 연습을 못 켜요 — 회차를 마감한 뒤에 켜 주세요', 'err');
+  if (!confirm('연습 모드를 켤까요?\n\n· 가짜 주소와 가짜 이동으로 해 봐요\n· 진짜 기록과 따로 저장돼요 (진짜 기록은 그대로)\n· 진짜 GPS 길 기록은 안 해요\n· 끝내면 연습 기록은 지워져요')) return;
+  pracClear(); localStorage.setItem('dongseon.prac', '1'); location.reload();
+}
+function pracExit() {
+  if (!confirm('연습을 끝내고 진짜 기록으로 돌아갈까요?\n연습 기록은 지워져요.')) return;
+  pracClear(); location.reload();
+}
+const warp = ms => localStorage.setItem('dongseon.prac.warp', (+localStorage.getItem('dongseon.prac.warp') || 0) + ms);
+/* 미터만큼 옮긴 좌표 (북 +, 동 +) */
+const mv = (o, n, e) => ({ lat: r5(o.lat + n / 111320), lng: r5(o.lng + e / (111320 * Math.cos(o.lat * Math.PI / 180))) });
+/* 연습 주소 10건: 가짜 단지 이름·가짜 호수를 출발지 둘레 400m~1.6km 에 놓는다 (진짜 주소·지도 찾기 안 씀) */
+async function pracStart(no) {
+  const dp = (CFG.depots || []).find(d => d.id === CFG.depotId && d.lat != null);
+  PR.pos = dp ? { lat: dp.lat, lng: dp.lng } : (await pracRealPos()) || { lat: 37.4905, lng: 127.0855 };
+  prSave();
+  const r = startRound(no);
+  const plan = [['연습로 12', '가람아파트', 600, 150, [['101동', '1203호'], ['101동', '807호'], ['102동', '305호']]],
+    ['연습로 40', '누리아파트', 850, 700, [['201동', '1501호'], ['203동', '402호']]],
+    ['연습로 77', '한빛아파트', 200, 1300, [['5동', '901호', 2], ['5동', '1102호'], ['7동', '203호']]],
+    ['연습2길 7', '', -450, 300, [['', '2층']]], ['연습2길 19', '', -900, -200, [['', '']]]];
+  plan.forEach(([ad, nm, n, e, hs]) => hs.forEach(([dg, ho, q], i) => {
+    const dgi = dg ? Object.keys(Object.fromEntries(hs.map(h => [h[0], 1]))).indexOf(dg) : 0, p = mv(PR.pos, n + dgi * 45, e + dgi * 30);
+    const a = newAddr(ad + (nm ? ' (' + nm + ')' : ''), [dg, ho].filter(Boolean).join(' '), 'manual');
+    Object.assign(a, p, { status: 'ok', found: nm ? nm + ' (연습)' : ad + ' (연습)', fixed: true, dongTry: true, road: ad }); if (q) a.qty = q;
+    r.addresses.push(a);
+  }));
+  save(); render(); toast('연습 주소 ' + r.addresses.length + '건을 넣었어요 — 위 주황 띠 [차로 이동]으로 움직여 보세요');
+}
+function pracRealPos() { return new Promise(res => { if (!navigator.geolocation) return res(null); navigator.geolocation.getCurrentPosition(p => res({ lat: r5(p.coords.latitude), lng: r5(p.coords.longitude) }), () => res(null), { timeout: 6000, maximumAge: 60000 }); }); }
+/* 가짜 GPS 점 하나 = 진짜처럼 trkPoint 로 (저절로 출발·걷기·길 선 모두 같은 길로) */
+const feed = p => trkPoint(p.lat, p.lng, 8, Date.now());
+function pracDrive() {
+  const r = curRound(); if (!r) return toast('먼저 회차를 시작하세요');
+  if (!PR.pos) { PR.pos = { lat: 37.4905, lng: 127.0855 }; prSave(); }
+  /* 터미널은 시작하고 3분 뒤부터 출발로 본다 → 연습 시계를 그만큼 돌린다 (상차하는 시간) */
+  let note = '';
+  if (!r.leftAt && !r.stops.length && Date.now() - (r.startedAt || 0) < 181000) { warp(181000 - (Date.now() - (r.startedAt || 0))); note = ' · 상차 3분 지난 걸로'; }
+  const left = remain(r).filter(a => a.lat != null).map(a => ({ a, d: dist(PR.pos, a) })).filter(x => x.d > 160).sort((x, y) => x.d - y.d);
+  const dp = (CFG.depots || []).find(d => d.id === CFG.depotId && d.lat != null);
+  const to = left.length ? left[0].a : mv(PR.pos, 500, 300);
+  const name = left.length ? (left[0].a.found || left[0].a.addr).replace(' (연습)', '') : '500m 떨어진 곳';
+  const from = PR.pos, d = dist(from, to), n = Math.max(4, Math.ceil(d / 45));
+  feed(from);
+  for (let i = 1; i <= n; i++) { warp(5000); const f = i / n; PR.pos = { lat: r5(from.lat + (to.lat - from.lat) * f), lng: r5(from.lng + (to.lng - from.lng) * f) }; feed(PR.pos); }
+  prSave(); render(); buzz(30);
+  setTimeout(() => toast(`차로 ${d}m 이동 → ${name} 앞 (연습 시계 +${Math.round(n * 5 / 60 * 10) / 10}분${note}) — 이제 [도착]`), 1800);
+}
+function pracWalk() {
+  const r = curRound(), s = r && curStop(r);
+  if (!s) return toast('[도착]을 누른 뒤에 걸어 보세요');
+  if (!PR.pos) return;
+  feed(PR.pos); for (let i = 1; i <= 4; i++) { warp(15000); PR.pos = mv(PR.pos, 12, 4); feed(PR.pos); }
+  prSave(); render(); toast('1분 걸었어요 (50m) — 배달 완료를 눌러 보세요');
+}
+function pracWait() { warp(300000); if (PR.pos) feed(PR.pos); render(); toast('연습 시계 5분 지났어요'); }
+function pracBar() {
+  const b = $('pracBar'); if (!b) return;
+  document.body.classList.toggle('prac', PRAC);
+  b.hidden = !PRAC; if (!PRAC) return;
+  b.style.top = $('top').offsetHeight + 'px';
+  const r = curRound();
+  b.innerHTML = `<div class="prt"><b>연습 모드</b><span>진짜 기록과 따로 · 가짜 위치</span></div>
+    <div class="prbs"><button class="btn" id="prDrive"${r ? '' : ' disabled'}>${IC.car}차로 이동</button><button class="btn" id="prWalk"${r && curStop(r) ? '' : ' disabled'}>${IC.walk}걷기</button><button class="btn" id="prWait"${r ? '' : ' disabled'}>${IC.fwd}5분</button><button class="btn" id="prExit">${IC.exit}끝</button></div>`;
+  $('prDrive').onclick = pracDrive; $('prWalk').onclick = pracWalk; $('prWait').onclick = pracWait; $('prExit').onclick = pracExit;
+}
 function render() {
   syncBack(); trkSync();
   const r = curRound(), ph = phase();
-  $('tRound').textContent = r ? r.no + '회차 · ' + (r.start ? r.start + '~' + (r.end || '') : '출발 전') : '동선기록';
+  pracBar();
+  $('tRound').textContent = (PRAC ? '연습 · ' : '') + (r ? r.no + '회차 · ' + (r.start ? r.start + '~' + (r.end || '') : '출발 전') : '동선기록');
   $('tProg').textContent = r ? (r.addresses.filter(a => a.done).length + ' / ' + r.addresses.length + '건 · 정차 ' + r.stops.length) : dayKey();
   if (view === 'rec') return renderRec();
   if (ph === 'none') return renderHome();
@@ -1111,7 +1206,8 @@ ${carry ? `<div class="note">앞 회차에서 넘긴 주소 ${carry}건이 같�
     </div>
     ${done.length ? `<div class="card"><h2>오늘 한 회차</h2>${done.map(r => `<div class="li"><div class="grow"><div class="a">${r.no}회차 · ${esc(r.start || '')}~${esc(r.end || '')}</div><div class="s">정차 ${r.stops.length} · 배송 ${r.addresses.filter(a => a.done).length}건 · 주소 ${r.addresses.length}건${r.closedAt ? ' · ' + hm(r.closedAt) + ' 마감' : ''}</div></div>
       ${r.closedAt ? `<button class="mini" data-dr="${r.id}">캡처·짝짓기</button>` : ''}</div>`).join('')}
-      <p class="help">끝난 회차의 배달 캡처는 회차 칸이나 [캡처·짝짓기]를 눌러 올려요.</p></div>` : ''}`;
+      <p class="help">끝난 회차의 배달 캡처는 회차 칸이나 [캡처·짝짓기]를 눌러 올려요.</p></div>` : ''}
+    ${PRAC ? '' : `<button class="btn full prb" id="hmPr">${IC.play}연습 모드 — 가짜 주소로 해 보기 (진짜 기록과 따로)</button>`}`;
   /* 마감한 회차 다시 열기: 마감 시각·끝 시각을 지우고 그 회차로 돌아간다 */
   document.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => openDoneRound(done.find(x => x.id === b.dataset.dr)));
   document.querySelectorAll('[data-rn]').forEach(b => b.onclick = () => {
@@ -1125,11 +1221,15 @@ ${carry ? `<div class="note">앞 회차에서 넘긴 주소 ${carry}건이 같�
     saveCfg(); homeSel = null; homeTime = false; render(); toast('회차를 뺐어요');
   };
   const keepTime = () => {};   /* 회차 시간은 [출발]·[회차 마감] 으로 저절로 적는다 */
-  $('dock').innerHTML = `<button class="big blue" id="goCap">${IC.up}<span>캡처 올리고 시작<small>${homeSel}회차 · 사진첩이 열려요</small></span></button>
+  $('dock').innerHTML = PRAC ? `<button class="big orange" id="goPrac">${IC.play}<span>연습 주소 넣고 시작<small>${homeSel}회차 · 가짜 주소 10건</small></span></button>
+    <div class="dock2"><button class="btn" id="goCap">캡처 올리고 시작</button><button class="btn" id="goPlain">주소 없이 시작</button></div>`
+    : `<button class="big blue" id="goCap">${IC.up}<span>캡처 올리고 시작<small>${homeSel}회차 · 사진첩이 열려요</small></span></button>
     <div class="dock2"><button class="btn" id="goPaste">글자 붙여넣고 시작</button><button class="btn" id="goPlain">주소 없이 시작</button></div>`;
+  if ($('goPrac')) $('goPrac').onclick = () => pracStart(homeSel);
+  if ($('hmPr')) $('hmPr').onclick = pracEnter;
   if ($('hmPool')) $('hmPool').onclick = () => { recDay = dayKey(); view = 'rec'; render(); };
   $('goCap').onclick = () => { keepTime(); if (!aiKeyOk()) return; pendingStart = homeSel; $('fileIn').click(); };
-  $('goPaste').onclick = () => { keepTime(); startRound(homeSel); openPaste(); };
+  if ($('goPaste')) $('goPaste').onclick = () => { keepTime(); startRound(homeSel); openPaste(); };
   $('goPlain').onclick = () => { keepTime(); startRound(homeSel); };
   document.querySelectorAll('[data-dp]').forEach(b => b.onclick = () => { CFG.depotId = b.dataset.dp; saveCfg(); render(); });
   $('dpAdd').onclick = () => openDepot();
@@ -1476,7 +1576,7 @@ function memoCard(s) {
 }
 function bindMemo(s) {
   const put = t => { s.memo = t; save(); };
-  if ($('bRest')) $('bRest').onclick = () => { snap(); s.rest = !s.rest; s.cnt = s.rest ? 0 : 1; save(); buzz(30); render(); toast(s.rest ? 'P' + s.no + ' 휴식으로 적었어요' : '휴식 취소', '', undo); };
+  if ($('bRest')) $('bRest').onclick = () => { snap(); s.rest = !s.rest; save(); buzz(30); render(); toast(s.rest ? 'P' + s.no + ' 휴식으로 적었어요' : '휴식 취소', '', undo); };
   $('memo').oninput = e => put(e.target.value);
   document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { const v = $('memo').value; const t = v ? v + ', ' + b.dataset.q : b.dataset.q; $('memo').value = t; put(t); buzz(20); });
   $('bMemoMic').onclick = () => listen($('bMemoMic'), t => { const v = $('memo').value; const nt = v ? v + ', ' + t : t; $('memo').value = nt; put(nt); });
@@ -3403,7 +3503,7 @@ function renderRec() {
   document.querySelectorAll('[data-sm]').forEach(b => b.onclick = () => openPairMap(recDay, b.dataset.sm));
   /* 휴식 고치기: 정차를 휴식으로 / 빈 시간을 휴식으로 (되돌리기 됨) */
   document.querySelectorAll('[data-rs]').forEach(b => b.onclick = () => { const [rid, sid] = b.dataset.rs.split('|'); const r = d.rounds.find(x => x.id === rid), st = r && r.stops.find(x => x.id === sid); if (!st) return;
-    snap(); st.rest = !st.rest; if (st.rest) st.cnt = 0; save(); render(); toast(st.rest ? `${r.no}회 P${st.no} 휴식으로 적었어요` : '휴식 취소', '', undo); });
+    snap(); st.rest = !st.rest; save(); render(); toast(st.rest ? `${r.no}회 P${st.no} 휴식으로 적었어요` : '휴식 취소', '', undo); });
   document.querySelectorAll('[data-gr],[data-gx]').forEach(b => b.onclick = () => { const [rid, a, bb] = (b.dataset.gr || b.dataset.gx).split('|'); const r = d.rounds.find(x => x.id === rid); if (!r) return;
     snap(); r.rests = (r.rests || []).filter(z => !(z.a === +a && z.b === +bb)); if (b.dataset.gr) r.rests.push({ a: +a, b: +bb }); if (!r.rests.length) delete r.rests;
     save(); render(); toast(b.dataset.gr ? '빈 시간을 휴식으로 적었어요' : '휴식 취소', '', undo); });
@@ -3904,6 +4004,9 @@ function openSettings() {
     <button class="btn pri full" id="sSave" style="margin-top:16px">저장</button>
     <div class="btns"><button class="btn" id="sBk">${IC.down}드라이브 백업</button><button class="btn" id="sRs">${IC.up}백업 불러오기</button></div>
     <p class="help">마지막 백업: ${bkAgo()} · 구글 드라이브 '배송동선' 폴더에 올려 두세요. [백업 불러오기]는 새 폰·새 앱으로 옮길 때.</p>
+    <label class="f" style="margin-top:18px">연습 모드</label>
+    <p class="help" style="margin-top:0">가짜 주소·가짜 이동으로 [도착]·휴식·저절로 출발·브리핑까지 해 볼 수 있어요. 진짜 기록과 따로 저장되고, 끝내면 지워져요.</p>
+    <button class="btn full${PRAC ? ' warn' : ''}" id="sPr">${PRAC ? '연습 끝내기 (진짜 기록으로)' : '연습 모드 켜기'}</button>
     <label class="f" style="margin-top:18px">기록 지우기</label>
     <p class="help" style="margin-top:0">키·출발지·주소 위치 기억은 그대로 남아요. 지우기 전에 [백업 파일]을 받아 두면 안심이에요.</p>
     <div class="btns"><button class="btn del" id="sDelDay">오늘 기록 지우기</button><button class="btn del" id="sDelAll">모든 기록 지우기</button></div>
@@ -3942,7 +4045,8 @@ function openSettings() {
     if (oldK !== CFG.kakaoKey + '|' + CFG.naverKey) location.reload(); else render();
   };
   $('sBk').onclick = () => openBackup(openSettings);
-  $('sRs').onclick = () => $('sRf').click();
+  $('sRs').onclick = () => PRAC ? toast('연습 중에는 백업을 불러오지 않아요') : $('sRf').click();
+  $('sPr').onclick = () => PRAC ? pracExit() : pracEnter();
   $('sRf').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     try { const j = JSON.parse(await f.text()); if (!j.S || !j.S.days) throw 0;
