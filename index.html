@@ -405,6 +405,17 @@ h2.ch{display:flex;align-items:center;gap:8px;margin-bottom:8px}h2.ch svg.i{colo
 .tld em{display:block;font-style:normal;font-size:12px;font-weight:600;color:var(--sub)}.tlr.long .tld,.tlr.long .tld em{color:#C2410C}
 .tle{flex:none;width:44px;padding:0;display:flex;align-items:center;justify-content:center}.tle svg.i{width:18px;height:18px}
 .tlm{display:flex;align-items:center;gap:6px;margin:-2px 0 4px 22px;padding-left:16px;border-left:2px dashed #CBD5E1;font-size:12.5px;color:var(--sub);min-height:22px}.tlm svg.i{width:15px;height:15px}
+/* 휴식 (12-18) */
+.restb{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;margin:0 0 12px;padding:10px 14px;border-radius:14px;border:1.5px dashed #94A3B8;background:#fff;color:var(--dark);font-weight:800;font-size:16px;text-align:left;cursor:pointer}
+.restb svg.i{width:24px;height:24px;color:#64748B;flex:none}.restb span{flex:1}.restb small{font-size:12px;font-weight:600;color:var(--sub)}
+.restb.on{background:#475569;border:1.5px solid #475569;color:#fff}.restb.on svg.i,.restb.on small{color:#E2E8F0}
+.tlr.rest .tlb{background:#F1F5F9;border-style:dashed}.tlr.rest .tld,.tlr.rest .tld em{color:#475569}.tlr.rest .tlbar i{background:#94A3B8}
+.tlt small svg.i{width:15px;height:15px;margin-right:3px;vertical-align:-2px;color:#64748B}.tlt b{white-space:nowrap}
+.tlm.rst{color:#475569;font-weight:700}
+.tlq{display:flex;align-items:center;gap:6px;width:100%;margin:-2px 0 8px;color:#9A3412;border-color:#FDBA74;background:#FFF7ED;text-align:left}.tlq svg.i{width:16px;height:16px;flex:none}
+.tlq.off{color:var(--sub);border-color:var(--line);background:#fff}
+.gpl{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.gpl .gpr{margin-left:auto;display:inline-flex;align-items:center;gap:4px}.gpl .gpr svg.i{width:15px;height:15px}
+.gpl .gpr.on{background:#475569;color:#fff;border-color:#475569}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /* 가로 화면(높이가 낮을 때): 아래 버튼을 낮게, 옆으로 나란히 */
 @media (max-height:500px){
@@ -516,6 +527,9 @@ const dayDone = r => r.addresses.filter(a => a.done).length;
 /* 정차 배송 건수: 누른 건수(s.cnt)가 먼저, 안 눌렀으면 짝지은 주소 수 */
 const stopN = (r, s) => r.addresses.filter(a => a.stopId === s.id).length;
 const stopCnt = (r, s) => s.cnt != null ? s.cnt : stopN(r, s);
+/* 휴식 (12-18 사용자: 차 세우고 쉬는 시간) — 휴식 P(s.rest) 의 도착~출발 + 빈 시간을 휴식으로 적은 것(r.rests [{a,b}]) */
+const restSpans = r => [...r.stops.filter(s => s.rest && s.arriveAt).map(s => ({ a: s.arriveAt, b: s.departAt || s.arriveAt })), ...(r.rests || [])];
+const restIn = (r, a, b) => restSpans(r).reduce((m, x) => m + Math.max(0, Math.min(b, x.b) - Math.max(a, x.a)), 0);
 const roundCnt = r => r.stops.reduce((m, s) => m + stopCnt(r, s), 0);
 const cntRow = (c, attr) => `<div class="cnts" role="group" aria-label="배송 건수">${[1, 2, 3, 4].map(n => `<button class="cn ${c === n ? 'on' : ''}" ${attr}="${n}" aria-pressed="${c === n}">${n}</button>`).join('')}<button class="cn ${c >= 5 ? 'on' : ''}" ${attr}="more" aria-pressed="${c >= 5}">${c >= 5 ? c : '5+'}</button></div>`;
 /* 5건 넘을 때 고르기 */
@@ -590,6 +604,7 @@ const IC = {
   flag: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M5 21V4h12l-2 4 2 4H5"/></svg>',
   edit: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>',
   brief: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></svg>',
+  cup: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 11h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3"/></svg>',
   clock: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   box: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="m3 7.5 9 4.5 9-4.5M12 12v9"/></svg>',
   redo: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.5"/><path d="M4 3.5v5h5"/></svg>',
@@ -777,7 +792,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-18h';
+const APPVER = '2026-12-18i';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -1385,7 +1400,7 @@ function renderWalk(r, s) {
   const mine = r.addresses.filter(a => a.stopId === s.id);
   const noGps = s.lat == null;
   $('main').innerHTML = `
-    <div class="state walk">${pb(s.no)}<span class="grow">${s.walkHome ? '터미널 걸어서 · ' : ''}${hm(s.arriveAt)} 도착${r.addresses.length ? ` · 배송 ${qtySum(mine)}건` : ''}</span><span class="t"><small>머문</small><span class="tk tbig" data-t0="${s.arriveAt}" aria-label="이 P에서 흐른 시간">${dur(Date.now() - s.arriveAt)}</span></span></div>
+    <div class="state walk">${pb(s.no)}<span class="grow">${s.walkHome ? '터미널 걸어서 · ' : ''}${s.rest ? '휴식 · ' + hm(s.arriveAt) + '부터' : hm(s.arriveAt) + ' 도착'}${r.addresses.length && !s.rest ? ` · 배송 ${qtySum(mine)}건` : ''}</span><span class="t"><small>${s.rest ? '쉰' : '머문'}</small><span class="tk tbig" data-t0="${s.arriveAt}" aria-label="이 P에서 흐른 시간">${dur(Date.now() - s.arriveAt)}</span></span></div>
     <p class="cnl">배송 건수 <span class="muted" style="font-weight:500">(1건이면 안 눌러도 돼요)</span></p>${cntRow(stopCnt(r, s), 'data-cn')}
     ${r.addresses.length ? '<p class="muted" style="margin:0 0 6px">배달 끝난 집을 누르세요. 다시 누르면 취소돼요.</p>' : ''}
     ${!noGps && r.addresses.length ? `<div class="chips rad" role="group" aria-label="근처 반경">${RADII.concat([99999]).map(v => `<button class="chip ${rad() === v ? 'on' : ''}" data-rad="${v}" aria-pressed="${rad() === v}">${v === 99999 ? '전체' : v + 'm'}</button>`).join('')}</div>` : ''}
@@ -1453,13 +1468,15 @@ function depart(auto) {
 
 /* ── 메모 (음성/입력) ── */
 function memoCard(s) {
-  return `<div class="card"><label class="f" for="memo" style="margin-top:0">현장 메모</label>
+  return `<button class="restb${s.rest ? ' on' : ''}" id="bRest" aria-pressed="${!!s.rest}">${IC.cup}<span>${s.rest ? '휴식 중 — 일한 시간에서 빠져요' : '휴식 (차 세우고 쉬는 중)'}</span><small>${s.rest ? '누르면 취소' : '누르면 0건'}</small></button>
+    <div class="card"><label class="f" for="memo" style="margin-top:0">현장 메모</label>
     <div class="row"><input id="memo" class="grow" value="${esc(s.memo)}" placeholder="경비실 맡김, 엘베 점검, 주차단속…">
     <button class="ib mic" id="bMemoMic" aria-label="말로 메모">${IC.mic}</button></div>
     <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">${['경비실 맡김', '공동현관 대기', '엘베 대기', '주차단속', '부재'].map(t => `<button class="mini" data-q="${t}">${t}</button>`).join('')}</div></div>`;
 }
 function bindMemo(s) {
   const put = t => { s.memo = t; save(); };
+  if ($('bRest')) $('bRest').onclick = () => { snap(); s.rest = !s.rest; s.cnt = s.rest ? 0 : 1; save(); buzz(30); render(); toast(s.rest ? 'P' + s.no + ' 휴식으로 적었어요' : '휴식 취소', '', undo); };
   $('memo').oninput = e => put(e.target.value);
   document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { const v = $('memo').value; const t = v ? v + ', ' + b.dataset.q : b.dataset.q; $('memo').value = t; put(t); buzz(20); });
   $('bMemoMic').onclick = () => listen($('bMemoMic'), t => { const v = $('memo').value; const nt = v ? v + ', ' + t : t; $('memo').value = nt; put(nt); });
@@ -3384,6 +3401,12 @@ function renderRec() {
   if ($('gpxBtn')) $('gpxBtn').onclick = () => $('gpxIn').click();
   if ($('gpxIn')) $('gpxIn').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return; const ds = await importGpx(fs); if (ds.length) { if (ds.includes(recDay) || !S.days[ds[0]]) render(); else { recDay = ds[0]; render(); } } };
   document.querySelectorAll('[data-sm]').forEach(b => b.onclick = () => openPairMap(recDay, b.dataset.sm));
+  /* 휴식 고치기: 정차를 휴식으로 / 빈 시간을 휴식으로 (되돌리기 됨) */
+  document.querySelectorAll('[data-rs]').forEach(b => b.onclick = () => { const [rid, sid] = b.dataset.rs.split('|'); const r = d.rounds.find(x => x.id === rid), st = r && r.stops.find(x => x.id === sid); if (!st) return;
+    snap(); st.rest = !st.rest; if (st.rest) st.cnt = 0; save(); render(); toast(st.rest ? `${r.no}회 P${st.no} 휴식으로 적었어요` : '휴식 취소', '', undo); });
+  document.querySelectorAll('[data-gr],[data-gx]').forEach(b => b.onclick = () => { const [rid, a, bb] = (b.dataset.gr || b.dataset.gx).split('|'); const r = d.rounds.find(x => x.id === rid); if (!r) return;
+    snap(); r.rests = (r.rests || []).filter(z => !(z.a === +a && z.b === +bb)); if (b.dataset.gr) r.rests.push({ a: +a, b: +bb }); if (!r.rests.length) delete r.rests;
+    save(); render(); toast(b.dataset.gr ? '빈 시간을 휴식으로 적었어요' : '휴식 취소', '', undo); });
   document.querySelectorAll('[data-se]').forEach(b => b.onclick = () => { const [rid, sid] = b.dataset.se.split('|'); const r = d.rounds.find(x => x.id === rid); openStopEdit(r, r && r.stops.find(x => x.id === sid)); });
   document.querySelectorAll('[data-gm]').forEach(b => b.onclick = () => openGpsMatch(d.rounds.find(x => x.id === b.dataset.gm)));
   document.querySelectorAll('[data-rd]').forEach(b => b.onclick = () => {
@@ -3663,27 +3686,31 @@ function stopTimeline(d) {
   const maxS = Math.max(60000, ...all.map(s => stay(s) || 0));
   const body = d.rounds.map(r => {
     const st = r.stops.filter(s => s.arriveAt).sort((x, y) => x.arriveAt - y.arriveAt); if (!st.length) return '';
-    const ss = st.map(stay).filter(x => x != null), avg = ss.length ? ss.reduce((x, y) => x + y, 0) / ss.length : 0;
+    const ss = st.filter(s => !s.rest).map(stay).filter(x => x != null), avg = ss.length ? ss.reduce((x, y) => x + y, 0) / ss.length : 0;
     const rows = st.map((s, i) => {
       const pv = st[i - 1], n = r.addresses.filter(a => a.stopId === s.id).length, ck = r.addresses.filter(a => a.stopId === s.id && a.check).length;
-      const ms = stay(s), m = ms == null ? null : Math.round(ms / 60000), long = ms != null && ms >= 10 * 60000;
-      const mv = pv && pv.departAt && s.arriveAt > pv.departAt ? `<div class="tlm">${IC.car}<span>이동 ${short(s.arriveAt - pv.departAt)}${pv.lat != null && s.lat != null ? ' · ' + Math.round(dist(pv, s)) + 'm' : ''}</span></div>` : '';
+      const ms = stay(s), m = ms == null ? null : Math.round(ms / 60000), long = !s.rest && ms != null && ms >= 10 * 60000;
+      const maybeRest = long && !s.rest && !s.walkHome && !n && !stopCnt(r, s);   /* 0건인데 10분 넘게 = 쉬었나? */
+      const gr = pv && (r.rests || []).some(z => z.a === pv.departAt && z.b === s.arriveAt);
+      const mv = pv && pv.departAt && s.arriveAt > pv.departAt ? `<div class="tlm${gr ? ' rst' : ''}">${gr ? IC.cup : IC.car}<span>${gr ? '휴식(빈 시간)' : '이동'} ${short(s.arriveAt - pv.departAt)}${pv.lat != null && s.lat != null ? ' · ' + Math.round(dist(pv, s)) + 'm' : ''}</span></div>` : '';
       const tags = (s.cnt != null && r.addresses.some(a => a.done) && n !== s.cnt ? ` <span class="pill ck">주소 ${n}건 · ${s.cnt > n ? (s.cnt - n) + '건 모자람' : (n - s.cnt) + '건 많음'}</span>` : '')
         + (s.walkHome ? ' <span class="pill gp">걸어서</span>' : '') + (s.auto ? ' <span class="pill">자동 마감</span>' : '') + (s.gps ? ' <span class="pill gp">GPS</span>' : '')
         + (s.manual ? ' <span class="pill">' + (s.est ? '추정' : '직접') + '</span>' : '') + (ck ? ' <span class="pill ck">확인 ' + ck + '건</span>' : '');
-      return mv + `<div class="tlr${long ? ' long' : ''}${ck ? ' ckrow' : ''}">
+      return mv + `<div class="tlr${long ? ' long' : ''}${s.rest ? ' rest' : ''}${ck ? ' ckrow' : ''}">
         <button class="tlb" data-sm="${s.id}" aria-label="${r.no}회차 P${s.no} 지도에서 보기">
-          <span class="tlp" style="background:${rcol(r)}">P${s.no}</span>
-          <span class="tlt"><b>${hm(s.arriveAt)} – ${hm(s.departAt) || '…'}</b><small>${stopCnt(r, s)}건${tags}${s.memo ? ' · ' + esc(s.memo) : ''}</small>
+          <span class="tlp" style="background:${s.rest ? '#64748B' : rcol(r)}">P${s.no}</span>
+          <span class="tlt"><b>${hm(s.arriveAt)} – ${hm(s.departAt) || '…'}</b><small>${s.rest ? IC.cup + '휴식' : stopCnt(r, s) + '건'}${tags}${s.memo ? ' · ' + esc(s.memo) : ''}</small>
             <span class="tlbar" aria-hidden="true"><i style="width:${ms == null ? 0 : Math.max(4, Math.round(ms / maxS * 100))}%"></i></span></span>
-          <span class="tld">${ms == null ? '<b>–</b>' : m < 1 ? `<b>${Math.round(ms / 1000)}</b>초` : `<b>${m}</b>분`}<em>${long ? '오래 머묾' : '머문 시간'}</em></span>
+          <span class="tld">${ms == null ? '<b>–</b>' : m < 1 ? `<b>${Math.round(ms / 1000)}</b>초` : `<b>${m}</b>분`}<em>${s.rest ? '쉰 시간' : long ? '오래 머묾' : '머문 시간'}</em></span>
         </button>
-        <button class="mini tle" data-se="${r.id}|${s.id}" aria-label="P${s.no} 고치기">${IC.edit}</button></div>`;
+        <button class="mini tle" data-se="${r.id}|${s.id}" aria-label="P${s.no} 고치기">${IC.edit}</button></div>
+        ${maybeRest ? `<button class="mini tlq" data-rs="${r.id}|${s.id}">${IC.cup}0건인데 오래 있었어요 — 휴식이었나요? 누르면 휴식으로</button>` : ''}
+        ${s.rest ? `<button class="mini tlq off" data-rs="${r.id}|${s.id}">휴식 아니었어요 (되돌리기)</button>` : ''}`;
     }).join('');
     return `<div class="tlh"><i style="background:${rcol(r)}"></i><b>${r.no}회차</b><span>정차 ${st.length}번${ss.length ? ' · 평균 머문 ' + short(avg) : ''}</span></div>${rows}`;
   }).join('');
   return `<div class="card tl" style="margin-top:12px"><h2 class="ch">${IC.park}정차 ${all.length}번 · 머문 시간</h2>
-    <p class="help" style="margin:0 0 8px">줄을 누르면 지도에서 그 P와 이은 집을 보여 줘요 · 10분 넘게 머문 곳은 주황 · 연필 = 고치기</p>${body}</div>`;
+    <p class="help" style="margin:0 0 8px">줄을 누르면 지도에서 그 P와 이은 집을 보여 줘요 · 10분 넘게 머문 곳은 주황 · 회색 = 휴식 · 연필 = 고치기</p>${body}</div>`;
 }
 function dayTotalCard(k, d) {
   const c = dayCounts(k), base = c.total || c.list;
@@ -3710,7 +3737,10 @@ function dayBrief(k, d) {
   const houseKey = a => (a.road || roadShort(baseOf(a.addr)) || a.addr).replace(/\s*,.*$/, '').trim() + '|' + (dongOf(a) || '') + '|' + hoOf(a);
   const nHouse = list => new Set(list.map(houseKey)).size;
   const per = (n, m) => Math.round(n / m * 60);
-  const span = r => { const st = r.stops.filter(s => s.arriveAt); const a = r.startedAt || st[0].arriveAt, b = r.closedAt || Math.max(...st.map(s => s.departAt || s.arriveAt)); return Math.max(1, Math.round((b - a) / 60000)); };
+  const span0 = r => { const st = r.stops.filter(s => s.arriveAt); return [r.startedAt || st[0].arriveAt, r.closedAt || Math.max(...st.map(s => s.departAt || s.arriveAt))]; };
+  const restM = r => { const [a, b] = span0(r); return Math.round(restIn(r, a, b) / 60000); };
+  const span = r => { const [a, b] = span0(r); return Math.max(1, Math.round((b - a) / 60000) - restM(r)); };   /* 일한 시간 = 회차 시간 − 휴식 */
+  const totRest = rounds.reduce((m, r) => m + restM(r), 0);
   /* 회차 표 */
   let totM = 0, totH = 0;
   const rRows = rounds.map(r => { const ds = r.addresses.filter(a => a.done), n = qtySum(ds), h = nHouse(ds), m = span(r); totM += m; totH += n; const st = r.stops.filter(s => s.arriveAt).sort((x, y) => x.arriveAt - y.arriveAt);
@@ -3734,8 +3764,9 @@ function dayBrief(k, d) {
     const pc = st.map(s => { const hs = r.addresses.filter(a => a.done && a.stopId === s.id); const c = {}; hs.forEach(a => c[cOf(a)] = (c[cOf(a)] || 0) + 1); const top = Object.entries(c).sort((x, y) => y[1] - x[1])[0]; return { s, hs, c: top ? top[0] : null }; });
     /* 이어진 P 묶음(같은 단지 연속)마다 첫 도착 ~ 마지막 출발 */
     let run = null;
-    const flush = () => { if (!run) return; const o = out.get(run.c) || { h: 0, p: 0, m: 0, runs: 0, rs: new Set(), list: [] }; o.h += run.h; o.p += run.p; o.list.push(...run.list); o.m += Math.max(1, Math.round((run.t1 - run.t0) / 60000)); o.runs++; o.rs.add(r.no); out.set(run.c, o); run = null; };
+    const flush = () => { if (!run) return; const o = out.get(run.c) || { h: 0, p: 0, m: 0, runs: 0, rs: new Set(), list: [] }; o.h += run.h; o.p += run.p; o.list.push(...run.list); o.m += Math.max(1, Math.round((run.t1 - run.t0 - restIn(r, run.t0, run.t1)) / 60000)); o.runs++; o.rs.add(r.no); out.set(run.c, o); run = null; };
     pc.forEach(x => {
+      if (x.s.rest) { flush(); return; }   /* 휴식은 단지 시간에 안 섞는다 */
       if (x.s.walkHome) { walkN += qtySum(x.hs) || (x.s.cnt || 0); walkM += Math.max(1, Math.round(((x.s.departAt || x.s.arriveAt) - x.s.arriveAt) / 60000)); walkP++; return; }   /* 걸어서 배달은 단지 시간에 안 섞는다 */
       if (!x.c) return;
       const t1 = x.s.departAt || x.s.arriveAt;
@@ -3746,11 +3777,14 @@ function dayBrief(k, d) {
     /* 빈 시간 (P 사이 8분 넘게 도착 기록 없음) · 정리할 기록 */
     pc.forEach((x, i) => {
       const nx = pc[i + 1];
-      if (!x.hs.length && r.addresses.some(a => a.done)) clean.push(`${r.no}회 P${x.s.no}${x.s.home ? ' 출발' : ''}: 이은 집이 없는 정차`);
+      if (!x.hs.length && !x.s.rest && r.addresses.some(a => a.done)) clean.push(`${r.no}회 P${x.s.no}${x.s.home ? ' 출발' : ''}: 이은 집이 없는 정차`);
       if (!nx) return;
       const g = nx.s.arriveAt - (x.s.departAt || x.s.arriveAt);
       if (g < -30000) clean.push(`${r.no}회 P${x.s.no}·P${nx.s.no}: 시간이 겹쳐요`);
-      if (g >= 8 * 60000) { const m = x.s.lat != null && nx.s.lat != null ? Math.round(dist(x.s, nx.s)) : null; gaps.push(`${r.no}회 P${x.s.no} → P${nx.s.no} <b>${Math.round(g / 60000)}분</b>${m != null ? ` (${m}m)` : ''}${x.c && nx.c ? ` · ${esc(x.c === nx.c ? x.c + ' 안' : x.c + ' → ' + nx.c)}` : ''}`); }
+      if (g >= 8 * 60000 && !x.s.rest && !nx.s.rest) { const m = x.s.lat != null && nx.s.lat != null ? Math.round(dist(x.s, nx.s)) : null, a0 = x.s.departAt || x.s.arriveAt, b0 = nx.s.arriveAt;
+        const mk = (r.rests || []).some(z => z.a === a0 && z.b === b0);
+        gaps.push({ mk, html: `${r.no}회 P${x.s.no} → P${nx.s.no} <b>${Math.round(g / 60000)}분</b>${m != null ? ` (${m}m)` : ''}${x.c && nx.c ? ` · ${esc(x.c === nx.c ? x.c + ' 안' : x.c + ' → ' + nx.c)}` : ''}`,
+          btn: mk ? `<button class="mini gpr on" data-gx="${r.id}|${a0}|${b0}">${IC.cup}휴식 ✓ (취소)</button>` : `<button class="mini gpr" data-gr="${r.id}|${a0}|${b0}">${IC.cup}휴식이었어요</button>` }); }
     });
   });
   const cs = [...out.entries()].map(([c, o]) => ({ c, ...o, hh: nHouse(o.list), per: o.m / Math.max(1, nHouse(o.list)) })).sort((a, b) => a.per - b.per);   /* 빠른 단지부터 */
@@ -3772,13 +3806,14 @@ function dayBrief(k, d) {
     ? `<details class="bi ${tone}"><summary><span class="bic">${ic}</span><span class="bit"><b>${title}</b><small>${sub}</small></span></summary><div class="bib">${body}</div></details>`
     : `<div class="bi ${tone}"><div class="bis"><span class="bic">${ic}</span><span class="bit"><b>${title}</b><small>${sub}</small></span></div></div>`;
   if (many.length) notes.push(ins(IC.box, 'tb', '물건 많은 곳', `${many.join(' · ')} — 전체 ${totH}개 중`, ''));
-  if (gaps.length) notes.push(ins(IC.clock, 'to', `빈 시간 ${gaps.length}번`, '도착 기록 없이 8분 넘게 · 눌러서 보기', `<p>뭘 했는지 메모해 두면 다음 분석이 정확해져요.</p>${gaps.map(g => `<div class="bil">${g}</div>`).join('')}`));
+  const gOpen = gaps.filter(g => !g.mk).length;
+  if (gaps.length) notes.push(ins(IC.clock, 'to', gOpen ? `빈 시간 ${gOpen}번` : `빈 시간 ${gaps.length}번 · 다 휴식으로 적음`, '도착 기록 없이 8분 넘게 · 쉬었으면 [휴식이었어요]', `<p>쉬었던 시간이면 [휴식이었어요]를 눌러 주세요 — 일한 시간에서 빠져요.</p>${gaps.map(g => `<div class="bil gpl">${g.html}${g.btn}</div>`).join('')}`));
   if (re.length) notes.push(ins(IC.redo, 'tr', `60m 안에서 다시 세움 ${re.length}번`, '한 자리에 세우고 걸어가면 줄일 수 있어요 · 눌러서 보기', `${re.map(g => `<div class="bil">${g}</div>`).join('')}`));
   const tot = d.total || totH;
   return `<div class="card brief" style="margin-top:12px">
     <div class="bhero">
       <div class="bhh">${IC.brief}<span>${k.slice(5).replace('-', '/')} 하루 브리핑</span></div>
-      <div class="bbig"><b>${tot}</b><span>개</span><em>${fmtM(totM)} · ${rounds.length}회차${d.total && d.total !== totH ? ` · 이은 것 ${totH}개` : ''}</em></div>
+      <div class="bbig"><b>${tot}</b><span>개</span><em>${fmtM(totM)} 일함${totRest ? ' · 휴식 ' + fmtM(totRest) : ''} · ${rounds.length}회차${d.total && d.total !== totH ? ` · 이은 것 ${totH}개` : ''}</em></div>
       <div class="bkpi"><div><b>${per(tot, totM)}<small>개</small></b><span>1시간에 물건</span></div><div><b>${per(allH, totM)}<small>집</small></b><span>1시간에 집</span></div><div><b>${(Math.round(totM / Math.max(1, tot) * 10) / 10).toFixed(1)}<small>분</small></b><span>물건 하나에</span></div></div>
     </div>
     <h3 class="bh">회차별</h3>
