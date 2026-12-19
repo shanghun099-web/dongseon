@@ -552,8 +552,9 @@ if ((CFG.sameV || 0) < 2) {
   CFG.sameV = 2;
 }
 let parkC = null;   /* 세운 자리 계산해 둔 것 — 기록이 바뀌면 버린다 */
-const save = () => { parkC = null; localStorage.setItem(LS, JSON.stringify(S)); };
-const saveCfg = () => { if (!PRAC) localStorage.setItem(LS_CFG, JSON.stringify(CFG)); };   /* 연습 중 바꾼 설정은 연습 끝나면 원래대로 */
+let nmC = null;   /* 단지 이름 모아 둔 것 — 같이 버린다 */
+const save = () => { parkC = null; nmC = null; localStorage.setItem(LS, JSON.stringify(S)); };
+const saveCfg = () => { nmC = null; if (!PRAC) localStorage.setItem(LS_CFG, JSON.stringify(CFG)); };   /* 연습 중 바꾼 설정은 연습 끝나면 원래대로 */
 const saveMem = () => localStorage.setItem(LS_MEM, JSON.stringify(MEM));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -856,10 +857,11 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-19h';
+const APPVER = '2026-12-19i';
 /* 업데이트 표시 (12-19 사용자: 업데이트되면 됐다는 표시가 있으면 좋겠다)
    고칠 때마다 NEWS 맨 위에 사용자에게 보일 말로 한 줄. 지난번 [확인] 누른 판(dongseon.ver) 뒤에 바뀐 것만 메인 화면 카드로 보여 준다 */
 const NEWS = [
+  { v: '2026-12-19i', t: '주소를 단지별로 같은 모양으로 정리했어요. 걸어갔다 온 길도 지도에 보여요' },
   { v: '2026-12-19h', t: '캡처의 배송대기 2, 2/2 를 물건 2개로 세요. 읽고 나면 집 수와 물건 수를 같이 보여 줘요' },
   { v: '2026-12-19g', t: '도착을 취소하면 배송 건수가 늘 1건으로 돌아가요' },
   { v: '2026-12-19f', t: '업데이트되면 이렇게 알려 줘요. 지금 판은 설정 맨 아래에서 볼 수 있어요' },
@@ -1094,7 +1096,13 @@ async function routeLines(r, map, keep, alive = () => true, opt = {}) {
   const aptStops = r.stops.filter(s => s.lat != null && apt(s));
   const inApt = p => aptStops.some(s => dist({ lat: p[1], lng: p[2] }, s) < 150);
   const aptPiece = x => x.filter(inApt).length >= x.length * .6;
-  const drawn = pieces.filter(x => { if (aptPiece(x)) return false; const s = inStop(x[x.length - 1]) && stopOf(x[x.length - 1]); return !s || !(apt(s) || messy(x)); }).map(x => {
+  /* 12-19 사용자: 1회 P9(빌라)에서 큰길 건너 걸어갔다 온 길이 안 그려졌다 — GPS 는 다 있었는데, 길이 다음 P(수서아파트) 150m 안이라고 통째로 숨겼다.
+     → 단지 안에서 시작한 길만 숨기고, 빌라·터미널에서 시작한 길은 단지 옆을 지나도 그린다 */
+  const poor = x => x.filter(p => (p[3] || 0) > 25).length > x.length * .3;
+  const fromOf = x => r.stops.filter(s => s.arriveAt && s.arriveAt <= x[0][0]).pop();
+  const shown = x => { const s = inStop(x[x.length - 1]) && stopOf(x[x.length - 1]); if (s) return !(apt(s) || messy(x)); const f = fromOf(x); return !(aptPiece(x) && ((f && apt(f)) || poor(x))); };
+  if (opt.only) return pieces.map(x => ({ x, on: shown(x) }));   /* 점검용: 그리지 않고 무엇을 보일지만 */
+  const drawn = pieces.filter(shown).map(x => {
     const foot = inStop(x[x.length - 1]);
     last = new naver.maps.Polyline({ map, path: x.map(p => LL(p[1], p[2])), strokeWeight: 5, strokeColor: col, strokeOpacity: .85 });   /* 차·걸음 같은 굵기 (사용자: 굵기가 섞이면 지저분) — 길 맞추기만 차도/보행로로 다르게 */
     keep(last); return { x, foot, pl: last };
@@ -1623,7 +1631,7 @@ function complexes(list) {
 }
 /* 단지 제목: "디에이치자이개포" + 작은 글씨로 번지 */
 function complexTitle(items) {
-  const a = items[0], nm = items.map(bldName).concat([knownName(baseOf(a.addr))]).filter(Boolean).sort((x, y) => x.length - y.length)[0] || '';
+  const a = items[0], nm = knownName(baseOf(a.addr)) || items.map(bldName).filter(Boolean)[0] || '';
   const bm = new Map(); items.forEach(x => { const b = baseRaw(x.addr) || x.addr, k = b.replace(/\s+/g, ''); if (!bm.has(k) || /\s/.test(b)) bm.set(k, b); });   /* 띄어쓰기만 다른 건 하나로 */
   const roads = [...new Set(items.map(x => x.road).filter(Boolean))], base = roads.length ? roads.join(' · ') : [...bm.values()].join(' · ');
   return { big: nm || base, small: nm ? base : '' };
@@ -1638,7 +1646,7 @@ function bundle(list) {
 }
 /* 묶음 제목: "수서아파트 121동" + 작은 글씨로 건물 주소 */
 function bundleTitle(items) {
-  const a = items[0], dg = dongOf(a), nm = items.map(bldName).concat([knownName(baseOf(a.addr))]).filter(Boolean).sort((x, y) => x.length - y.length)[0] || '';
+  const a = items[0], dg = dongOf(a), nm = knownName(baseOf(a.addr)) || items.map(bldName).filter(Boolean)[0] || '';
   const bases = [...new Set(items.map(x => baseRaw(x.addr) || x.addr))], base = bases.join(' · ');
   return { big: (nm || base) + (dg ? ' ' + dg + '동' : ''), small: nm ? base : '' };
 }
@@ -1652,6 +1660,22 @@ function unitText(a) {
 }
 function bindReview() { document.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => openEdit(b.dataset.ed)); document.querySelectorAll('[data-ged2]').forEach(b => b.onclick = () => openBundleEdit(b.dataset.ged2)); document.querySelectorAll('[data-same]').forEach(b => b.onclick = () => openSame(b.dataset.same)); }
 
+/* 다음 [도착]으로 저절로 닫힌 P 의 진짜 차 출발 (12-19 사용자: 큰길이라 P 에서 집까지 걸어갔다 옴)
+   걸어서 나간 때(walkAt)로 적혀서 5분 머문 P 가 36초로 남았다 → 길 기록에서 다음 도착 전 '마지막으로 차 옆(45m)에 있던 때'. 차로 지나가기만 한 점은 뺀다 */
+function gpsLeave(s, nextAt, pts) {
+  const P = q => ({ lat: q[1], lng: q[2] }), L = pts.filter(p => p[0] > s.arriveAt && p[0] < nextAt && (p[3] || 0) <= 30); let t = 0;
+  const v = (p, q) => q ? dist(P(p), P(q)) / Math.max(1, Math.abs(q[0] - p[0]) / 1000) : 0;
+  L.forEach((p, i) => { if (dist(s, P(p)) <= 45 && !(v(p, L[i - 1]) >= GPS_DRIVE && v(p, L[i + 1]) >= GPS_DRIVE)) t = p[0]; });
+  return t;
+}
+async function fixLeave(id, nextAt) {
+  trkFlush();
+  const k = Object.keys(S.days).find(d => S.days[d].rounds.some(r => r.stops.some(s => s.id === id))); if (!k) return false;
+  const tr = ((await IDB.get('trk:' + k).catch(() => null)) || []).concat(trkBuf).filter(fine).sort((a, b) => a[0] - b[0]);
+  const x = findStop(id), s = x && x.s; if (!s || !s.auto || s.departAuto || s.restAsk || s.est || s.lat == null) return false;
+  const t = gpsLeave(s, nextAt, tr); if (!(t > (s.departAt || 0) + 5000)) return false;
+  s.departAt = t; s.departAuto = true; save(); return true;
+}
 async function arrive() {
   const r = curRound(); if (!r) return;
   snap();
@@ -1665,6 +1689,7 @@ async function arrive() {
   const split = real ? `머문 ${durK(pv.departAt - pv.arriveAt - restMs(pv))} · 이동 ${durK(s.arriveAt - pv.departAt)}` : '';
   const rst = pv ? restMs(pv) : 0, rs = rst ? `P${pv.no} 휴식 ${restTxt(rst)}` : '';
   r.stops.push(s); wide = 0; save(); render(); buzz(60);
+  if (pv && pv.auto && !pv.departAuto) fixLeave(pv.id, s.arriveAt).catch(() => {});
   flash('P' + s.no + ' 도착', rs || (pv ? `P${pv.no}부터 ${cyc}` : hms(s.arriveAt)), pv ? 2600 : 1200);
   toast('P' + s.no + ' 도착 ' + hms(s.arriveAt) + (rs ? ' · ' + rs : '') + (pv ? ` · P${pv.no}부터 ${cyc}${split ? ' (' + split + ')' : ''} · ${stopCnt(r, pv)}건` : ''), '', undo);
   const p = await getPos();
@@ -1990,7 +2015,7 @@ function openAddAddr(r, s) {
       const ho = (d.match(/(\d+)호/) || [])[1];
       const ex = r.addresses.find(a => !a.done && baseOf(a.addr) === baseOf(t) && dongOf(a) === dongOf(tmp) && (ho ? new RegExp('(^|\\D)' + ho + '\\s*호').test(a.addr + ' ' + a.detail) : !dongOf(a)));
       if (ex) { ex.done = true; ex.doneAt = Date.now(); ex.stopId = s.id; if (qty > 1) ex.qty = qty; checked++; return; }
-      const a = newAddr(t, d, 'manual'); r.addresses.push(a); if (qty > 1) a.qty = qty;
+      const a = tidy(newAddr(t, d, 'manual')); r.addresses.push(a); if (qty > 1) a.qty = qty;
       a.done = true; a.doneAt = Date.now(); a.stopId = s.id;
       if (pos) { a.lat = pos.lat; a.lng = pos.lng; a.status = 'ok'; a.found = sel ? '전에 간 위치' : '정차 위치로 저장'; if (dg) a.dongTry = !!dp; }
       made++;
@@ -2023,12 +2048,12 @@ function addAddresses(list, src, target) {
   let n = 0;
   invMore = 0;
   list.forEach(x => {
-    const addr = (x.addr || x).toString().trim(); const detail = (x.detail || '').toString().trim();
+    const z = tidy({ addr: (x.addr || x).toString().trim(), detail: (x.detail || '').toString().trim() }), { addr, detail } = z;
     if (addr.length < 3) return;
     /* 같은 집: 송장번호가 같으면(겹친 캡처) 한 번만, 다르면 그 집 물건 수 +1 */
     const ex = r.addresses.find(a => sameHouse(a, { addr, detail }));
     if (ex) { if (sameItem(ex, x) === 'more') invMore++; return; }
-    const a = newAddr(addr, detail, src); capMark(a, x); r.addresses.push(a); n++;
+    const a = Object.assign(newAddr(addr, detail, src), { bld: z.bld, raw: z.raw }); capMark(a, x); r.addresses.push(a); n++;
   });
   if (invMore) setTimeout(() => toast(`같은 집인데 송장번호가 다른 ${invMore}개는 그 집 물건 수로 셌어요`), 6200);
   save(); reviewOpen = true; render(); geocodeAll(r);
@@ -2180,8 +2205,8 @@ function shrink(file, max = 1600) {
 }
 const PROMPT = `너는 택배 배송앱 화면 캡처에서 배송 주소만 뽑는 도우미다.
 - 화면에 보이는 배송지 주소를 위에서 아래 순서대로 모두 뽑는다.
-- addr: 건물까지의 주소(도로명 또는 지번). 예) "양재대로31길 12", "일원동 615-1", "개포로 310".
-- detail: 동·호수, 건물 이름 등 나머지. 없으면 "".
+- addr: 도로명(또는 지번)과 번지까지만. 단지 이름·동·호수는 넣지 않는다. 예) "양재대로31길 12", "일원동 615-1", "개포로 310".
+- detail: 건물·단지 이름, 동, 호수 순서로 나머지 모두. 예) "상록스타힐스 901동 706호", "202호". 없으면 "".
 - inv: 그 줄 송장번호(운송장번호)의 끝 4자리 숫자만. 안 보이면 "". 송장번호 전체는 절대 넣지 않는다.
 - cnt: 그 배송지의 물건 개수 표시를 보이는 글자 그대로. 줄마다 빠뜨리지 말고 꼭 찾아본다. 두 가지 모양이 있다.
   · '배송대기' 같은 배송 상태 표시에 붙은 숫자: 배송대기 1 → "1", 배송대기 2 → "2"
@@ -2330,9 +2355,79 @@ function reSame(r) {
   return n;
 }
 const gkey = a => baseOf(a.addr) + '|' + dongOf(a);
+/* ═════════ 주소 한 모양으로 (12-19 사용자: 같은 주소인데 일관성이 없어 보기 안 좋다 → 단지별로 일관성 있게) ═════════
+   캡처마다 '901동 706호' · '901-301' · '16 (일원동, 상록 스타힐스) 901-301' · 주소 칸에 '영동대로 16, 901동 902호' 로 제각각 들어온다.
+   → a.addr = 도로명+번지만 ('영동대로 16'), a.detail = '901동 902호 (메모)', a.bld = 캡처에 적힌 건물 이름, a.raw = [원래 주소, 원래 동·호수] (되돌릴 때 쓴다)
+   화면의 단지 이름은 knownName(뼈대) 하나로 통일 */
+const T_GEN = /^(공동주택|다세대주택|다세대|단독주택|다가구주택|아파트|주택|빌라)$/;
+const T_NOTE = /현관|대문|문\s*앞|뒷|뒤편|옆|입구|계단|표시|경비|벨|맡/;
+const T_BLD = /아파트|빌|\d차|하임|힐스|자이|단지|타운|캐슬|하우스|맨션|타워|사원|오피스텔|팰리스|파크/;
+const T_LAW = /^(일원본?|개포|수서|대치|자곡|세곡|율현|도곡|삼성|역삼)\d?동$/;
+function tidyParts(addr, detail) {
+  const A = ocrFix(addr), b = baseRaw(A); if (!b) return null;
+  let base = b.replace(/\s+/g, '');
+  base = /번지$|동\d/.test(base) ? base.replace(/^([가-힣]+)(\d)/, '$1 $2') : base.replace(/(로|길)(\d+(?:-\d+)?)$/, '$1 $2');
+  const num = (b.match(/(\d+(?:-\d+)?)\D*$/) || [])[1];
+  let t = A.slice(A.indexOf(b) + b.length) + ' ' + String(detail || ''), dong = '', ho = '', fl = '';
+  const names = [], notes = [];
+  t = t.replace(/강남가\d+\S*/g, ' ');   /* 배송 구역 번호 */
+  if (/-/.test(num || '')) t = t.replace(new RegExp(num.replace('-', '\\s*동?\\s*-\\s*') + '(?!\\d)'), ' ');   /* 번지가 한 번 더 적힌 것 */
+  t = t.replace(/\(([^)]*)\)?/g, (m, x) => {
+    if (T_NOTE.test(x)) notes.push(x.trim());
+    else x.split(/[,·]/).map(y => y.trim()).filter(y => y && !T_LAW.test(y)).forEach(y => (T_BLD.test(y) ? names : notes).push(y));
+    return ' ';
+  }).replace(/[,)]/g, ' ');
+  t = (' ' + t + ' ').replace(/\s+/g, '  ').replace(/ (\S*동)  \d+-\d+ (?!\s*호)/g, (m, d) => T_LAW.test(d) ? ' ' : m).replace(/ (\S+) /g, (m, w) => T_LAW.test(w) || w === num ? ' ' : m);
+  t = t.replace(/\s+/g, ' ');
+  const cut = (re, f) => { t = t.replace(re, (...m) => { f(m); return ' | '; }); };
+  cut(/(?:^|\s)([A-Z]\d+-\d+)\s*호/, m => { ho = m[1] + '호'; });
+  if (!ho) cut(/(?:^|\s)(\d{3,4})-(\d{3,4})(?![\d-])/, m => { dong = m[1]; ho = m[2] + '호'; });
+  if (!dong) cut(/(\d{1,4})\s*동(?![가-힣])/, m => { dong = m[1]; });
+  if (!ho) cut(/(지하|지층|B)?\s*(\d{1,5})\s*호(?![가-힣])/i, m => { const u = (m[1] || '').toUpperCase(); ho = (u === 'B' ? 'B' : u ? u + ' ' : '') + m[2] + '호'; });
+  cut(/(지하|B)?\s*(\d+)\s*층|지하층|지층/i, m => { fl = m[2] ? (/b/i.test(m[1] || '') ? 'B' : m[1] ? '지하 ' : '') + m[2] + '층' : m[0].trim(); });
+  if (fl && ho.length >= 4 && ho.startsWith(fl.replace('층', ''))) fl = '';   /* '3층 302호' → '302호' */
+  const ps = t.split('|').map(x => x.trim()), marked = ps.length > 1; let unit = '';
+  if (ps.filter(Boolean).length > 1 && T_NOTE.test(ps.join(' '))) { notes.push(String(detail).replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim()); ps.length = 0; }   /* 문장으로 적은 메모는 토막 내지 않는다 */
+  ps.forEach((x, i) => {
+    x = x.split(' ').filter(w => w && !T_GEN.test(w)).join(' '); if (!x) return;
+    if (!marked && /^[A-Za-z]?\d+$/.test(x)) { unit = x.toUpperCase(); return; }
+    if (!/[가-힣]{2}/.test(x) && /[A-Z]{3}/i.test(x)) return;   /* 'THE H XI GAEPO' — 단지 이름 영어 표기 */
+    if (T_NOTE.test(x) || (marked && i > 0 && !T_BLD.test(x)) || !/[가-힣]{2}/.test(x)) notes.push(x); else names.push(x);
+  });
+  const nm = names.map(x => x.replace(/^(일원|개포|수서)동\s*(?=[가-힣])/, '').trim()).filter(Boolean)[0] || '';
+  return { addr: base, bld: nm, detail: [dong && dong + '동', fl, ho, unit].filter(Boolean).concat(notes.length ? ['(' + [...new Set(notes)].join(', ') + ')'] : []).join(' ') };
+}
+function tidy(a) {
+  const t = tidyParts(a.addr, a.detail); if (!t) return a;
+  if (a.road && !/(로|길) \d/.test(t.addr) && /(로|길)\s*\d/.test(baseRaw(a.road))) t.addr = baseRaw(a.road);   /* 지번('일원 615번지') → 도로명을 알면 도로명으로 */
+  if (a.addr !== t.addr || (a.detail || '') !== t.detail) { if (!a.raw) a.raw = [a.addr, a.detail || '']; a.addr = t.addr; a.detail = t.detail; }
+  if (t.bld || a.bld === undefined) a.bld = t.bld;
+  return a;
+}
+/* 이미 들어 있는 주소도 한 번에 (앱을 켤 때·백업 불러온 뒤). 집·P 잇기와 위치는 그대로, 글자 모양만 바뀐다 */
+function tidyAll() {
+  let n = 0;
+  Object.values(S.days).forEach(d => (d.pool || []).concat(d.rounds.flatMap(r => r.addresses)).forEach(a => { if (a.bld === undefined) { const o = a.addr + '|' + a.detail; tidy(a); if (a.addr + '|' + a.detail !== o) n++; } }));
+  if (n) save();
+  return n;
+}
+/* 뼈대마다 단지·건물 이름 하나: 손으로 합친 이름 → 지도(카카오)가 찾은 이름 → 캡처에 가장 자주 적힌 이름 */
+function nameMap() {
+  if (nmC && nmC.S === S) return nmC.m;
+  const map = new Map(), bld = new Map(), m = new Map();
+  const add = (M, b, n, w = 1) => { if (!n) return; const k = n.replace(/\s+/g, '').replace(/아파트$/, ''); if (!k) return; if (!M.has(b)) M.set(b, new Map()); const c = M.get(b), e = c.get(k) || { n: 0, t: n, apt: false }; e.n += w; e.apt = e.apt || /아파트$/.test(n); c.set(k, e); };
+  const fnd = f => ((String(f || '').match(/^(.+?)\s*\d+동$/) || [])[1] || '').replace(/^서울/, '').replace(/^(일원|개포|수서)동(?=[가-힣])/, '');
+  Object.keys(MEM).forEach(k => { if (k.startsWith('d:')) add(map, k.slice(2).split('|')[0], fnd(MEM[k].found)); });
+  Object.values(S.days).forEach(d => (d.pool || []).concat(d.rounds.flatMap(r => r.addresses)).forEach(a => { const b = baseOf(a.addr); add(map, b, fnd(a.found)); add(bld, b, a.bld); }));
+  const pick = c => { const [k, e] = [...c.entries()].sort((x, y) => y[1].n - x[1].n || x[0].length - y[0].length)[0]; return e.apt ? (k.length <= 4 ? k + '아파트' : k) : e.t; };
+  bld.forEach((c, b) => m.set(b, pick(c))); map.forEach((c, b) => m.set(b, pick(c)));
+  Object.values(CFG.same || {}).forEach(e => { if (e.name) m.set(e.to, e.name); });
+  nmC = { S, m }; return m;
+}
 /* 단지·건물 이름 ("수서아파트", "디에이치 자이 개포") — 동 위치 찾기와 화면 표시에 쓴다 */
 function bldName(a) {
   const e = sameOf(a.addr); if (e && e.name) return e.name;
+  if (a.bld !== undefined) return a.bld;   /* 한 모양으로 정리된 주소 */
   let t = (String(a.addr || '') + ' ' + String(a.detail || '')).replace(/서울(특별시)?|강남구/g, ' ');
   const b = baseRaw(a.addr); if (b) t = t.replace(b, ' ');
   t = t.replace(/\((일원|개포|수서|대치|자곡|세곡)동[^)]*\)/g, ' ').replace(/[(),]/g, ' ')
@@ -2340,12 +2435,7 @@ function bldName(a) {
   return t.length >= 2 ? t : '';
 }
 /* 이 건물의 단지 이름을 다른 주소·기억에서 배운다 ("영동대로 22 803동" → 디에이치 자이 개포) */
-function knownName(base) {
-  const names = [];
-  Object.values(S.days).forEach(d => d.rounds.forEach(r => r.addresses.forEach(a => { if (baseOf(a.addr) === base) { const n = bldName(a); if (n) names.push(n); } })));
-  if (names.length) return names.sort((x, y) => x.length - y.length)[0];
-  const m = Object.keys(MEM).find(k => k.startsWith('d:' + base + '|') && MEM[k].found);
-  return m ? MEM[m].found.replace(/\s*\d+동.*$/, '').trim() : '';
+function knownName(base) { return nameMap().get(base) || '';
 }
 /* 동 위치 찾을 때 쓸 단지 이름들 */
 function dongNames(a) {
@@ -2414,6 +2504,7 @@ const kw = (q, o) => new Promise(res => places.keywordSearch(q, (r, s) => res(s 
 const roadShort = t => t ? String(t).replace(/^서울\S*\s+\S+구\s+/, '').trim() : '';
 function adr(a) {
   if (!a) return '';
+  if (a.bld !== undefined) { const nm = knownName(baseOf(a.addr)); return (a.road || a.addr) + (nm ? ' ' + nm : ''); }   /* 같은 건물은 어디서나 같은 글자 */
   if (!a.road) return roadShort(a.addr) || a.addr;
   const rest = /번지/.test(a.addr) ? a.addr.replace(/^.*?번지\s*/, '') : a.addr.replace(/^.*?\S+(로|길)\s*\d+(-\d+)?(?![\d-])\s*/, '');
   return (a.road + ' ' + rest).trim();
@@ -2438,7 +2529,7 @@ async function roadAll() {
         if (!rd && a.lat != null) rd = await new Promise(res => geocoder.coord2Address(a.lng, a.lat, (r, st) => res(st === kakao.maps.services.Status.OK && r.length && r[0].road_address ? roadShort(r[0].road_address.address_name) : '')));
         got.set(k, rd);
       }
-      a.road = got.get(k); if (a.road) n++;
+      a.road = got.get(k); if (a.road) { n++; tidy(a); }
       if (n && n % 10 === 0) { save(); render(); }   /* 중간에 앱을 닫아도 찾은 만큼은 남게 */
     }
     save(); if (n) render();
@@ -2469,13 +2560,13 @@ async function geocodeAll(r) {
     try { await kakao_(); } catch (e) { todo.forEach(a => { if (a.status === 'wait') { a.status = 'fail'; a.found = ''; } }); save(); render(); toast('주소 위치를 못 찾았어요 — 설정에서 카카오 키를 확인해 주세요', 'err'); return; }
     for (const a of todo) {
       const dg = dongOf(a), dk = 'd:' + baseOf(a.addr) + '|' + dg;
-      const md = dg && MEM[dk], m = MEM[key(a.addr)];
+      const md = dg && MEM[dk], m = MEM[key(a.addr)] || (a.raw && MEM[key(a.raw[0])]);
       if (md) { Object.assign(a, { lat: md.lat, lng: md.lng, status: 'ok', found: md.found || '기억해 둔 위치', fixed: !md.auto, dongTry: true }); save(); continue; }
       if (a.status === 'wait') {
         if (m) Object.assign(a, { lat: m.lat, lng: m.lng, status: 'ok', found: '기억해 둔 위치', fixed: true });
         else { const se = sameOf(a.addr); if (se) a.sameTo = se.to; let g = await searchOne(geoText(a.addr));
           if (!g) { const t2 = ocrFix(a.addr); if (t2 !== a.addr) { g = await searchOne(geoText(t2)); if (g) { a.ocr = a.addr; a.addr = t2; } } }
-          if (g) Object.assign(a, g, { status: 'ok' }); else a.status = 'fail'; }
+          if (g) tidy(Object.assign(a, g, { status: 'ok' })); else a.status = 'fail'; }
       }
       if (dg && a.status === 'ok' && !a.fixed) {
         a.dongTry = true; a.dongNm = dongNames(a).join('|');
@@ -2504,7 +2595,7 @@ function openEdit(id) {
   $('eSame').onclick = () => openSame(a.addr);
   if ($('eUndone')) $('eUndone').onclick = () => { snap(); a.done = false; a.doneAt = null; a.stopId = null; save(); closeSheet(); render(); toast('배달완료를 취소했어요', '', undo); };
   if ($('eGrp')) $('eGrp').onclick = () => openBundleEdit(gkey(a));
-  $('eGo').onclick = () => { snap(); a.addr = $('eA').value.trim(); a.detail = $('eD').value.trim(); a.status = 'wait'; a.fixed = false; save(); closeSheet(); render(); geocodeAll(r); };
+  $('eGo').onclick = () => { snap(); a.addr = $('eA').value.trim(); a.detail = $('eD').value.trim(); tidy(a); a.status = 'wait'; a.fixed = false; save(); closeSheet(); render(); geocodeAll(r); };
   $('eDel').onclick = () => { snap(); r.addresses = r.addresses.filter(x => x !== a); save(); closeSheet(); render(); toast('지웠어요', '', undo); };
   $('ePin').onclick = () => { closeSheet(); mvOpen({ title: '위치 고치기', pick: a, round: r, rounds: [r] }); };
 }
@@ -2572,7 +2663,7 @@ function openBundleEdit(gk) {
         else if (dg && re.test(a.addr)) a.addr = a.addr.replace(re, nd ? '$1' + nd + '동' : '$1').trim();
         else if (nd) a.detail = (nd + '동 ' + a.detail).trim();
       }
-      Object.assign(a, { status: 'wait', fixed: false, dongTry: false, lat: null, lng: null, found: '' });
+      tidy(a); Object.assign(a, { status: 'wait', fixed: false, dongTry: false, lat: null, lng: null, found: '' });
     });
     save(); closeSheet(); render(); geocodeAll(r); toast(items.length + '건 고쳤어요', '', undo);
   };
@@ -2599,7 +2690,7 @@ function openCloseRound() {
   $('crGo').onclick = () => {
     snap();
     const opt = (document.querySelector('[name=cr]:checked') || {}).value;
-    if (opt === 'carry') S.carry = rem.map(a => ({ addr: a.addr, detail: a.detail, src: a.src, status: a.status, lat: a.lat, lng: a.lng, found: a.found, fixed: a.fixed, qty: a.qty, invs: a.invs, capq: a.capq }));
+    if (opt === 'carry') S.carry = rem.map(a => ({ addr: a.addr, detail: a.detail, src: a.src, status: a.status, lat: a.lat, lng: a.lng, found: a.found, fixed: a.fixed, qty: a.qty, invs: a.invs, capq: a.capq, bld: a.bld, raw: a.raw }));
     const os = curStop(r); if (os && !os.departAt) { os.departAt = Date.now(); if (!os.walkAt) os.walkAt = os.arriveAt; homeLeft(r, os); }
     r.closedAt = Date.now(); r.end = hm(r.closedAt); if (!r.start) r.start = hm(r.startedAt); S.cur = null; save(); closeSheet(); view = 'main'; render(); buzz(80);
     toast(r.no + '회차를 마감했어요', '', undo);
@@ -2801,16 +2892,15 @@ function addToPool(k, list) {
   const done = d.rounds.flatMap(r => r.addresses.filter(a => a.done));
   let n = 0, moved = 0, more = 0;
   list.flatMap(expandUnits).forEach(x => {
-    const addr = (x.addr || x).toString().trim(), detail = (x.detail || '').toString().trim();
+    const t = tidy({ addr: (x.addr || x).toString().trim(), detail: (x.detail || '').toString().trim() }), { addr, detail } = t;
     if (addr.length < 3) return;
-    const t = { addr, detail };
     const ex = done.find(a => sameHouse(a, t)) || d.pool.find(a => sameHouse(a, t));
     if (ex) { if (sameItem(ex, x) === 'more') more++; return; }
     for (const r of d.rounds) {
       const a = r.addresses.find(z => !z.done && sameHouse(z, t));
       if (a) { r.addresses = r.addresses.filter(z => z !== a); sameItem(a, x); d.pool.push(a); moved++; return; }
     }
-    const a = newAddr(addr, detail, 'after'); capMark(a, x); d.pool.push(a); n++;
+    const a = Object.assign(newAddr(addr, detail, 'after'), { bld: t.bld, raw: t.raw }); capMark(a, x); d.pool.push(a); n++;
   });
   save(); render(); geocodeAll(P);
   if (moved || more) setTimeout(() => toast([moved ? `미리 올린 주소 ${moved}건은 겹쳐서 하나로 합쳤어요` : '', more ? `송장번호가 다른 같은 집 물건 ${more}개는 물건 수로 셌어요` : ''].filter(Boolean).join(' · ')), 6200);
@@ -3246,25 +3336,24 @@ function pmBar() {
 let pmListAll = true;
 function pmList() {
   const k = PM.k, d = S.days[k], SI = pmStops(d), all = pmAll(k);
-  const gk = a => a.road || baseOf(a.addr) || roadShort(a.addr) || a.addr;
+  const gk = a => baseOf(a.addr) || a.addr, road = x => x.items.map(a => a.road).find(Boolean) || x.items[0].addr;
   const groups = new Map();
   all.forEach(a => { const g = gk(a); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(a); });
   const left = a => !pmIn(a, SI);
-  let gs = [...groups.entries()].map(([g, items]) => ({ g, items: items.sort((x, y) => (dongOf(x) - dongOf(y)) || String(x.detail).localeCompare(String(y.detail), 'ko', { numeric: true })) }));
+  let gs = [...groups.entries()].map(([g, items]) => ({ g, items: items.sort((x, y) => ((+dongOf(x) || 9999) - (+dongOf(y) || 9999)) || String(x.detail).localeCompare(String(y.detail), 'ko', { numeric: true })) }));
   if (!pmListAll) gs = gs.filter(x => x.items.some(left)).map(x => ({ g: x.g, items: x.items.filter(left) }));
-  gs.sort((x, y) => x.g.localeCompare(y.g, 'ko', { numeric: true }));
+  gs.forEach(x => { x.g = road(x); x.nm = knownName(baseOf(x.items[0].addr)); }); gs.sort((x, y) => x.g.localeCompare(y.g, 'ko', { numeric: true }));
   const nLeft = all.filter(left).length;
-  const unit = a => { const t = String(a.detail || ''), dn = dongOf(a); return (dn && !/\d+\s*동/.test(t) ? dn + '동 ' : '') + t || '(동·호수 없음)'; };
+  const unit = a => { const t = String(a.detail || ''); return !t ? '호수 없음' : /^\d+동$/.test(t) ? t + ' · 호수 없음' : t; };
   const tag = a => {
     if (pmIn(a, SI)) { const x = SI.get(a.stopId); return `<span class="pill" style="background:${rcol(x.r)};color:#fff">${x.r.no}회 P${x.s.no}</span>`; }
     return a.lat == null ? '<span class="pill ck">위치 없음</span>' : '<span class="pill" style="background:#FFB020;color:#241800">안 이음</span>';
   };
-  const place = items => { const f = items.find(a => a.found && !/손으로|기억/.test(a.found) && !/(로|길)\s*\d/.test(a.found));   /* 단지·건물 이름만 (주소 되풀이는 빼고) */ return f ? esc(f.found.replace(/\s*\d+동.*$/, '').replace(/^서울\S*\s*/, '')) : ''; };
   sheet(`<h3>캡처 주소 ${all.length}건${qtySum(all) !== all.length ? ' · 물건 ' + qtySum(all) + '개' : ''} · ${groups.size}곳</h3>
     <div class="chips" style="margin:0 0 6px"><button class="mini${pmListAll ? ' on' : ''}" data-lf="1">전체</button><button class="mini${!pmListAll ? ' on' : ''}" data-lf="0">안 이은 것 ${nLeft}</button></div>
     <p class="muted" style="margin:0 0 4px">주소를 누르면 지도에서 그 핀으로 가요. 한 집에 물건이 여러 개면 <b>1개</b>를 눌러 2개·3개로. 주소 글자가 틀렸으면 <b>고치기</b>.</p>
     ${gs.map(x => `<div style="margin-top:10px;border:1px solid var(--line);border-radius:12px;overflow:hidden">
-      <div style="background:#F1F5F9;padding:8px 12px"><div style="display:flex;align-items:center;gap:8px"><span style="flex:1;min-width:0"><b style="font-size:16px">${esc(x.g)}</b> <span class="muted">${qtySum(x.items)}개${place(x.items) ? ' · ' + place(x.items) : ''}</span></span>${x.items.length > 1 ? `<button class="mini" data-le="${x.items.map(a => a.id).join(',')}" aria-label="이 건물 주소 모두 고치기">모두 고치기</button>` : ''}</div></div>
+      <div style="background:#F1F5F9;padding:8px 12px"><div style="display:flex;align-items:center;gap:8px"><span style="flex:1;min-width:0"><b style="font-size:16px">${esc(x.nm || x.g)}</b> <span class="muted"${x.nm ? ' style="display:block"' : ''}>${x.nm ? esc(x.g) + ' · ' : ''}${x.items.length}집${qtySum(x.items) !== x.items.length ? ' · ' + qtySum(x.items) + '개' : ''}</span></span>${x.items.length > 1 ? `<button class="mini" data-le="${x.items.map(a => a.id).join(',')}" aria-label="이 건물 주소 모두 고치기">모두 고치기</button>` : ''}</div></div>
       ${x.items.map(a => `<div class="pmlr"><button class="pmli" data-lg="${a.id}"><span>${esc(unit(a))}</span>${tag(a)}</button><button class="pmq${qtyOf(a) > 1 ? ' on' : ''}" data-lq="${a.id}" aria-label="이 집 물건 수 바꾸기">${qtyOf(a)}개</button><button class="pmq pme" data-le="${a.id}" aria-label="이 주소 고치기">고치기</button></div>`).join('')}</div>`).join('') || '<p class="muted">안 이은 주소가 없어요. 다 이었어요!</p>'}
     <button class="btn full" id="plsNo" style="margin-top:12px">닫기</button>`);
   $('plsNo').onclick = closeSheet;
@@ -3311,7 +3400,7 @@ function openFixAddrs(k, ids, up) {
     ${PM && ids && list.some(a => a.lat != null) ? '<button class="btn full" id="fxMove" style="margin-top:12px">지도 십자로 자리 옮기기</button>' : ''}
     <button class="btn full" id="fxNo" style="margin-top:8px">닫기</button>`, up0);
   /* 동·호수는 칸을 벗어나면 저장 */
-  const keepDetail = () => list.forEach(a => { const el = document.querySelector(`[data-fd="${a.id}"]`); if (el && el.value.trim() !== (a.detail || '')) { a.detail = el.value.trim(); save(); } });
+  const keepDetail = () => list.forEach(a => { const el = document.querySelector(`[data-fd="${a.id}"]`); if (el && el.value.trim() !== (a.detail || '')) { a.detail = el.value.trim(); tidy(a); save(); } });
   $('fxNo').onclick = () => { keepDetail(); if (up && PM) { pmDraw(); pmBar(); up(); return; } closeSheet(); if (PM) { pmDraw(); pmBar(); } else render(); };
   if ($('fxMove')) $('fxMove').onclick = () => { keepDetail(); closeSheet(); const h = list.find(a => a.lat != null); PM.cross = { kind: 'hmove', ids: list.map(a => a.id) }; PM.focus = null; $('mvCross').hidden = false; VM.setCenter(LL(h.lat, h.lng)); pmDraw(); pmBar(); };
   document.querySelectorAll('[data-fs]').forEach(b => b.onclick = () => { keepDetail(); const id = b.dataset.fs; PM.sel.has(id) ? PM.sel.delete(id) : PM.sel.add(id); PM.focus = null; openFixAddrs(k, ids, up); });
@@ -3327,7 +3416,7 @@ function openFixAddrs(k, ids, up) {
     keepDetail();
     const a = list.find(z => z.id === b.dataset.fg), t = document.querySelector(`[data-fi="${a.id}"]`).value.trim();
     if (t.length < 3) return toast('주소를 넣어 주세요', 'err');
-    snap(); Object.assign(a, { addr: t, status: 'wait', fixed: false, lat: null, lng: null, road: undefined, ocrTry: true }); save();
+    snap(); Object.assign(a, { addr: t, status: 'wait', fixed: false, lat: null, lng: null, road: undefined, ocrTry: true }); tidy(a); save();
     b.disabled = true; b.textContent = '찾는 중';
     await geoOne(a);
     const ok = a.status === 'ok' && a.lat != null;
@@ -4199,7 +4288,7 @@ function openAddrMove(r, s, a, st) {
 /* ═════════ 하루 브리핑 (12-17 사용자: 하루 요약·단지마다 한 집에 걸린 시간을 앱에서 브리핑으로) ═════════
    잇기(집 ↔ P)가 된 날만. 단지 = 동 번호나 '아파트·단지'가 있는 같은 도로명 주소, 나머지는 '빌라·주택'으로 묶는다 */
 function aptName(items) {
-  for (const a of items) { const m = String(a.found || '').match(/([가-힣A-Za-z0-9]+(?:아파트|단지))/); if (m) return m[1].replace(/^서울/, '').replace(/아파트$/, '') || m[1]; }
+  for (const a of items) { const m = String(a.found || '').match(/([가-힣A-Za-z0-9]+(?:아파트|단지))/); if (m) return knownName(baseOf(a.addr)) || m[1].replace(/^서울/, '').replace(/아파트$/, '') || m[1]; }
   return '';
 }
 /* 하루 전체 수량 (12-17 사용자: 하루에 받은 물건 전체 수를 적는 칸 → 정리할 때 맞춰 보기) — d.total */
@@ -4403,7 +4492,7 @@ async function exportCSV(dayKeys) {
     const as = stopAddrs(r, s);
     const base = [k, r.no, s.no, hms(s.arriveAt), hms(s.walkAt), '', hms(s.departAt), s.lat ?? '', s.lng ?? '', s.acc ?? ''];
     if (!as.length) rows.push([...base, '', '', s.memo, s.auto ? 'Y' : '', s.park || '', '', '', s.cnt ?? '']);
-    as.forEach((a, i) => { const b = base.slice(); b[5] = hms(a.doneAt); rows.push([...b, a.addr, a.detail, s.memo, s.auto ? 'Y' : '', s.park || '', s.order ? i + 1 : '', a.check || '', i ? '' : (s.cnt ?? '')]); });
+    as.forEach((a, i) => { const b = base.slice(); b[5] = hms(a.doneAt); rows.push([...b, adr(a), a.detail, s.memo, s.auto ? 'Y' : '', s.park || '', s.order ? i + 1 : '', a.check || '', i ? '' : (s.cnt ?? '')]); });
   }); }));
   const csv = '﻿' + rows.map(r => r.map(v => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\r\n');
   const name = '동선기록_' + (dayKeys.length === 1 ? dayKeys[0] : dayKeys[0] + '~' + dayKeys[dayKeys.length - 1]) + '.csv';
@@ -4500,7 +4589,7 @@ function openSettings() {
     const f = e.target.files[0]; if (!f) return;
     try { const j = JSON.parse(await f.text()); if (!j.S || !j.S.days) throw 0;
       if (!confirm('지금 기록을 백업 파일 내용으로 바꿀까요?')) return;
-      S = j.S; MEM = j.MEM || {}; save(); saveMem();
+      S = j.S; MEM = j.MEM || {}; save(); tidyAll(); saveMem();
       if (j.CFG && confirm('설정(키·출발지·같은 단지 묶기 등)도 백업 파일 것으로 바꿀까요?\n(새 폰·새 앱으로 옮길 때는 [확인])')) { CFG = Object.assign(CFG, j.CFG); saveCfg(); }
       if (j.TRK) for (const k of Object.keys(j.TRK)) await IDB.set(k, j.TRK[k]).catch(() => {});
       closeSheet(); render(); toast('백업을 불러왔어요');
@@ -4612,6 +4701,7 @@ setInterval(tkNow, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tkNow(); });   /* 배송앱 보다 돌아오면 바로 맞게 */
 
 saveCfg();
+tidyAll();
 render();
 verStart();
 const r0 = curRound(); if (r0) { reSame(r0); geocodeAll(r0); }
