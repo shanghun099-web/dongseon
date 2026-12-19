@@ -857,10 +857,11 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-19i';
+const APPVER = '2026-12-20a';
 /* 업데이트 표시 (12-19 사용자: 업데이트되면 됐다는 표시가 있으면 좋겠다)
    고칠 때마다 NEWS 맨 위에 사용자에게 보일 말로 한 줄. 지난번 [확인] 누른 판(dongseon.ver) 뒤에 바뀐 것만 메인 화면 카드로 보여 준다 */
 const NEWS = [
+  { v: '2026-12-20a', t: '터미널에서 걸어서 배달한 집은 먼 잇기로 알리지 않아요' },
   { v: '2026-12-19i', t: '주소를 단지별로 같은 모양으로 정리했어요. 걸어갔다 온 길도 지도에 보여요' },
   { v: '2026-12-19h', t: '캡처의 배송대기 2, 2/2 를 물건 2개로 세요. 읽고 나면 집 수와 물건 수를 같이 보여 줘요' },
   { v: '2026-12-19g', t: '도착을 취소하면 배송 건수가 늘 1건으로 돌아가요' },
@@ -3137,7 +3138,7 @@ function pmGo(id) {
 function pmFar() {
   const SI = pmStops(S.days[PM.k]), out = [];
   pmAll(PM.k).forEach(a => {
-    if (a.lat == null || !pmIn(a, SI)) return; const x = SI.get(a.stopId); if (x.s.lat == null) return;
+    if (a.lat == null || !pmIn(a, SI)) return; const x = SI.get(a.stopId); if (x.s.lat == null || x.s.home || x.s.walkHome) return;   /* 터미널에서 걸어간 집은 일부러 먼 것 */
     const own = dist(a, x.s); let best = null, bm = 1e9; SI.forEach(y => { if (y.s.lat == null) return; const m = dist(a, y.s); if (m < bm) { bm = m; best = y; } });
     if (best && best.s !== x.s && own - bm > 40) out.push({ a, x, own: Math.round(own), y: best, m: Math.round(bm) });
   });
