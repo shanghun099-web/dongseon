@@ -440,6 +440,7 @@ h2.ch{display:flex;align-items:center;gap:8px;margin-bottom:8px}h2.ch svg.i{colo
 .tlm.rst{color:#475569;font-weight:700}
 .tlq{display:flex;align-items:center;gap:6px;width:100%;margin:-2px 0 8px;color:#9A3412;border-color:#FDBA74;background:#FFF7ED;text-align:left}.tlq svg.i{width:16px;height:16px;flex:none}
 .tlq.off{color:var(--sub);border-color:var(--line);background:#fff}
+.btw{background:#F1F5F9}.btw svg.i{color:#475569}.btw>span{flex:1;min-width:0}.btw small{color:#B45309;font-size:13px}.btw .gpr{margin-left:auto;display:inline-flex;align-items:center;gap:4px}.btw .gpr svg.i{width:15px;height:15px;color:inherit}.btw .gpr.on{background:#475569;color:#fff;border-color:#475569}
 .gpl{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.gpl .gpr{margin-left:auto;display:inline-flex;align-items:center;gap:4px}.gpl .gpr svg.i{width:15px;height:15px}
 .gpl .gpr.on{background:#475569;color:#fff;border-color:#475569}
 /* 연습 모드 (12-18) */
@@ -857,10 +858,11 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-20c';
+const APPVER = '2026-12-20d';
 /* 업데이트 표시 (12-19 사용자: 업데이트되면 됐다는 표시가 있으면 좋겠다)
    고칠 때마다 NEWS 맨 위에 사용자에게 보일 말로 한 줄. 지난번 [확인] 누른 판(dongseon.ver) 뒤에 바뀐 것만 메인 화면 카드로 보여 준다 */
 const NEWS = [
+  { v: '2026-12-20d', t: '브리핑에 회차 사이 시간을 보여 주고, 하루 시간과 1시간 속도에 넣었어요' },
   { v: '2026-12-20c', t: '자이 주차 자리표에 812동 5~8라인, 813동 3~6라인, 815동을 넣었어요' },
   { v: '2026-12-20b', t: '자이 집은 자동 잇기를 누르면 알려 주신 주차 자리표대로 이어져요' },
   { v: '2026-12-20a', t: '터미널에서 걸어서 배달한 집은 먼 잇기로 알리지 않아요' },
@@ -4435,12 +4437,17 @@ function dayBrief(k, d) {
   const span = r => { const [a, b] = span0(r); return Math.max(1, Math.round((b - a) / 60000) - restM(r)); };   /* 일한 시간 = 회차 시간 − 휴식 */
   const totRest = rounds.reduce((m, r) => m + restM(r), 0);
   /* 회차 표 */
+  /* 회차 사이 = 앞 회차 마감 ~ 다음 회차 시작 (터미널로 돌아가기·물건 싣기). 12-20 사용자: 전체 시간과 1시간 속도에 넣는 게 맞다. 쉬었으면 [휴식이었어요]로 뺀다 */
+  const betw = rounds.slice(1).map((r, i) => { const p = rounds[i], a = span0(p)[1], b = span0(r)[0], g = Math.max(0, b - a), rest = g ? restIn(p, a, b) : 0; return { p, r, a, b, all: Math.round(g / 60000), m: Math.round((g - rest) / 60000), rest: Math.round(rest / 60000) }; });
+  const betM = betw.reduce((m, x) => m + x.m, 0), betRest = betw.reduce((m, x) => m + x.rest, 0);
   let totM = 0, totH = 0;
   const rRows = rounds.map(r => { const ds = r.addresses.filter(a => a.done), n = qtySum(ds), h = nHouse(ds), m = span(r); totM += m; totH += n; const st = r.stops.filter(s => s.arriveAt).sort((x, y) => x.arriveAt - y.arriveAt);
     return `<div class="brc"><div class="brh"><b>${r.no}회차</b><span>${hm(r.startedAt || st[0].arriveAt)}–${hm(r.closedAt || st[st.length - 1].departAt)}</span></div>
       <div class="brn"><b>${n}</b>개<small>${h}집</small></div>
       <div class="brm">${fmtM(m)} · P ${r.stops.length}번</div>
       <div class="brp"><span>1시간에</span><b>${per(n, m)}개</b></div></div>`; }).join('');
+  const rndM = totM; totM += betM;   /* 하루 전체 = 회차 시간 + 회차 사이 */
+  const bRows = betw.filter(x => x.all > 0).map(x => `<div class="bwalk btw">${IC.clock}<span>${x.p.no}회 마감 ${hm(x.a)} → ${x.r.no}회 시작 ${hm(x.b)} <b>${fmtM(x.all)}</b>${x.all >= 30 && !x.rest ? '<br><small>30분이 넘어요 — 쉬었으면 눌러 주세요</small>' : ''}</span>${x.rest ? `<button class="mini gpr on" data-gx="${x.p.id}|${x.a}|${x.b}">${IC.cup}휴식 ✓ (취소)</button>` : `<button class="mini gpr" data-gr="${x.p.id}|${x.a}|${x.b}">${IC.cup}휴식이었어요</button>`}</div>`).join('');
   const allH = nHouse(linked), pressed = dayCounts(k).pressed;
   /* 단지 묶기: 도로명 주소 뼈대 */
   const keyOf = a => (a.road || roadShort(baseOf(a.addr)) || a.addr).replace(/\s*,.*$/, '').trim();
@@ -4506,11 +4513,12 @@ function dayBrief(k, d) {
   return `<div class="card brief" style="margin-top:12px">
     <div class="bhero">
       <div class="bhh">${IC.brief}<span>${k.slice(5).replace('-', '/')} 하루 브리핑</span></div>
-      <div class="bbig"><b>${tot}</b><span>개</span><em>${fmtM(totM)} 일함${totRest ? ' · 휴식 ' + fmtM(totRest) : ''} · ${rounds.length}회차${d.total && d.total !== totH ? ` · 이은 것 ${totH}개` : ''}</em></div>
+      <div class="bbig"><b>${tot}</b><span>개</span><em>${fmtM(totM)} 일함${totRest + betRest ? ' · 휴식 ' + fmtM(totRest + betRest) : ''} · ${rounds.length}회차${d.total && d.total !== totH ? ` · 이은 것 ${totH}개` : ''}</em></div>
       <div class="bkpi"><div><b>${per(tot, totM)}<small>개</small></b><span>1시간에 물건</span></div><div><b>${per(allH, totM)}<small>집</small></b><span>1시간에 집</span></div><div><b>${(Math.round(totM / Math.max(1, tot) * 10) / 10).toFixed(1)}<small>분</small></b><span>물건 하나에</span></div></div>
     </div>
     <h3 class="bh">회차별</h3>
     <div class="brd">${rRows}</div>
+    ${bRows ? bRows + `<p class="help">회차 사이 = 터미널로 돌아가기·물건 싣기. 맨 위 전체 시간과 1시간 속도에 넣었어요 (회차 ${fmtM(rndM)} + 사이 ${fmtM(betM)} = ${fmtM(totM)}). 회차 칸의 속도는 그 회차만이에요.</p>` : ''}
     ${walkP ? `<p class="bwalk">${IC.walk}터미널에서 걸어서 <b>${walkN}개</b> · ${fmtM(walkM)}${walkN ? ` · 하나에 <b>${(Math.round(walkM / walkN * 10) / 10).toFixed(1)}분</b>` : ''}${walkP > 1 ? ` <small class="muted">(${walkP}번)</small>` : ''}</p>` : ''}
     ${cs.length ? `
     <h3 class="bh">단지마다 한 집에 걸린 시간<small>막대가 짧을수록 빨라요</small></h3>
