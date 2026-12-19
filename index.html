@@ -858,10 +858,11 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-20g';
+const APPVER = '2026-12-20h';
 /* 업데이트 표시 (12-19 사용자: 업데이트되면 됐다는 표시가 있으면 좋겠다)
    고칠 때마다 NEWS 맨 위에 사용자에게 보일 말로 한 줄. 지난번 [확인] 누른 판(dongseon.ver) 뒤에 바뀐 것만 메인 화면 카드로 보여 준다 */
 const NEWS = [
+  { v: '2026-12-20h', t: '브리핑의 단지 순서와 제일 빠름을 시간당 물건 수로 정해요' },
   { v: '2026-12-20g', t: '맞춰 보기에 [누른 건수도 맞추기] 단추가 생겼어요. 집을 다 연결하면 나와요' },
   { v: '2026-12-20f', t: '같은 집에 두 배송앱 물건이 있으면 따로 세고, 캡처 위쪽 전체 건수와 맞춰 봐요' },
   { v: '2026-12-20e', t: '브리핑 글자를 이은 것 → 연결로 바꿨어요' },
@@ -4590,15 +4591,15 @@ function dayBrief(k, d) {
           btn: mk ? `<button class="mini gpr on" data-gx="${r.id}|${a0}|${b0}">${IC.cup}휴식 ✓ (취소)</button>` : `<button class="mini gpr" data-gr="${r.id}|${a0}|${b0}">${IC.cup}휴식이었어요</button>` }); }
     });
   });
-  const cs = [...out.entries()].map(([c, o]) => ({ c, ...o, hh: nHouse(o.list), per: o.m / Math.max(1, nHouse(o.list)) })).sort((a, b) => a.per - b.per);   /* 빠른 단지부터 */
-  const maxPer = Math.max(1, ...cs.map(x => x.per));
+  const cs = [...out.entries()].map(([c, o]) => ({ c, ...o, hh: nHouse(o.list), per: o.m / Math.max(1, nHouse(o.list)), rate: o.h / o.m * 60 })).sort((a, b) => b.rate - a.rate);   /* 빠른 단지부터. 자는 하나 = 시간당 물건 수 (12-20 사용자: 한 집에 걸린 시간과 섞여 헷갈림) */
+  const maxRate = Math.max(1, ...cs.map(x => x.rate));
   const apts = cs.filter(x => x.c !== '빌라·주택' && x.h >= 2);
-  const fast = apts.length > 1 ? apts.reduce((a, b) => a.per <= b.per ? a : b) : null, slow = apts.length > 1 ? apts.reduce((a, b) => a.per >= b.per ? a : b) : null;
+  const fast = apts.length > 1 ? apts.reduce((a, b) => a.rate >= b.rate ? a : b) : null, slow = apts.length > 1 ? apts.reduce((a, b) => a.rate <= b.rate ? a : b) : null;
   /* 폰 폭에 표는 좁아서 한 단지 = 두 줄 */
   const cRows = cs.map(x => `<div class="bc${x === fast ? ' bfast' : x === slow ? ' bslow' : ''}">
-      <div class="bc1"><b>${esc(x.c)}</b>${x === fast ? '<small>제일 빠름</small>' : x === slow ? '<small>제일 느림</small>' : ''}<span class="bcv"><b>${(Math.round(x.per * 10) / 10).toFixed(1)}</b>분<em>/집</em></span></div>
-      <div class="bbar" aria-hidden="true"><i style="width:${Math.max(4, Math.round(x.per / maxPer * 100))}%"></i></div>
-      <div class="bc2">${x.hh === x.h ? x.h + '집' : x.hh + '집 · ' + x.h + '개'} · ${fmtM(x.m)} · P ${x.p}번${x.runs > 1 ? ' · ' + x.runs + '번 나눠 감' : ''}<span class="bcv">시간당 <b>${per(x.h, x.m)}개</b></span></div></div>`).join('');
+      <div class="bc1"><b>${esc(x.c)}</b>${x === fast ? '<small>제일 빠름</small>' : x === slow ? '<small>제일 느림</small>' : ''}<span class="bcv"><em>시간당 </em><b>${per(x.h, x.m)}</b>개</span></div>
+      <div class="bbar" aria-hidden="true"><i style="width:${Math.max(4, Math.round(x.rate / maxRate * 100))}%"></i></div>
+      <div class="bc2">${x.hh === x.h ? x.h + '집' : x.hh + '집 · ' + x.h + '개'} · ${fmtM(x.m)} · P ${x.p}번${x.runs > 1 ? ' · ' + x.runs + '번 나눠 감' : ''}<span class="bcv">한 집에 <b>${(Math.round(x.per * 10) / 10).toFixed(1)}분</b></span></div></div>`).join('');
   /* 다시 세운 P (같은 단지에서 60m 안 연속) */
   const re = [];
   rounds.forEach(r => { const st = r.stops.filter(s => s.arriveAt && s.lat != null).sort((x, y) => x.arriveAt - y.arriveAt); st.forEach((s, i) => { const n = st[i + 1]; if (n && dist(s, n) < 60) re.push(`${r.no}회 P${s.no}→P${n.no} ${Math.round(dist(s, n))}m`); }); });
@@ -4624,7 +4625,7 @@ function dayBrief(k, d) {
     ${bRows ? bRows + `<p class="help">회차 사이 = 터미널로 돌아가기·물건 싣기. 맨 위 전체 시간과 1시간 속도에 넣었어요 (회차 ${fmtM(rndM)} + 사이 ${fmtM(betM)} = ${fmtM(totM)}). 회차 칸의 속도는 그 회차만이에요.</p>` : ''}
     ${walkP ? `<p class="bwalk">${IC.walk}터미널에서 걸어서 <b>${walkN}개</b> · ${fmtM(walkM)}${walkN ? ` · 1개당 <b>${(Math.round(walkM / walkN * 10) / 10).toFixed(1)}분</b>` : ''}${walkP > 1 ? ` <small class="muted">(${walkP}번)</small>` : ''}</p>` : ''}
     ${cs.length ? `
-    <h3 class="bh">단지마다 한 집에 걸린 시간<small>막대가 짧을수록 빨라요</small></h3>
+    <h3 class="bh">단지마다 시간당 물건 수<small>막대가 길수록 빨라요</small></h3>
     <div class="bcs">${cRows}</div>
     <p class="help">걸린 시간 = 그 단지 첫 P 도착 ~ 마지막 P 출발 (가운데 빈 시간 포함) · 개 = 물건 수 (한 집에 물건 여러 개면 집 1·개 여러 개)</p>` : ''}
     ${notes.length ? `<h3 class="bh">눈에 띄는 것</h3><div class="bis-w">${notes.join('')}</div>` : ''}
