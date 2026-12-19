@@ -583,8 +583,10 @@ const tkNow = () => document.querySelectorAll('.tk[data-t0]').forEach(el => { el
 const ago = t => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? '방금' : m + '분째'; };
 const pb = n => `<b class="pb">P${n}</b>`;
 const dayDone = r => r.addresses.filter(a => a.done).length;
-/* 정차 배송 건수: 누른 건수(s.cnt)가 먼저, 안 눌렀으면 짝지은 주소 수 */
-const stopN = (r, s) => r.addresses.filter(a => a.stopId === s.id).length;
+/* 정차 배송 건수: 누른 건수(s.cnt)가 먼저, 안 눌렀으면 연결된 물건 수 */
+const stopN = (r, s) => qtySum(r.addresses.filter(a => a.stopId === s.id));   /* 물건 수. 집 수로 세면 1집 2개가 '1건 모자람'이 된다 (12-20 사용자) */
+/* 누른 건수와 연결된 물건 수가 다를 때만 쓰는 글자 */
+const cntOff = (cnt, n) => cnt === n ? '' : `누른 건 ${cnt}개인데 연결된 물건은 ${n}개`;
 const stopCnt = (r, s) => s.rest ? 0 : s.cnt != null ? s.cnt : stopN(r, s);   /* 휴식 P 는 늘 0건 (cnt 는 건드리지 않는다 — 건수 누른 회차로 잘못 보이지 않게) */
 /* 휴식 (12-18 사용자: 차 세우고 쉬는 시간) — 휴식 P(s.rest) 의 도착~출발 + 빈 시간을 휴식으로 적은 것(r.rests [{a,b}]) */
 /* 12-19 사용자: 배송하고 차에 와서 [휴식] → 휴식 = 누른 시각 ~ 차 출발, 배송 건수는 그대로.
@@ -865,10 +867,11 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-20i';
+const APPVER = '2026-12-20j';
 /* 업데이트 표시 (12-19 사용자: 업데이트되면 됐다는 표시가 있으면 좋겠다)
    고칠 때마다 NEWS 맨 위에 사용자에게 보일 말로 한 줄. 지난번 [확인] 누른 판(dongseon.ver) 뒤에 바뀐 것만 메인 화면 카드로 보여 준다 */
 const NEWS = [
+  { v: '2026-12-20j', t: '한 집에 물건이 2개일 때 「1건 모자람」으로 잘못 나오던 것을 고쳤어요' },
   { v: '2026-12-20i', t: '단지마다 집·물건·시간·정차가 크게 보이고, 지난 평균보다 빨라졌는지 나와요' },
   { v: '2026-12-20h', t: '브리핑의 단지 순서와 제일 빠름을 시간당 물건 수로 정해요' },
   { v: '2026-12-20g', t: '맞춰 보기에 [누른 건수도 맞추기] 단추가 생겼어요. 집을 다 연결하면 나와요' },
@@ -3180,7 +3183,7 @@ function pmStopTap(id) {
   list.forEach(a => pmBind(a, x.r, x.s)); PM.sel.clear(); PM.showIds = new Set(list.map(a => a.id));   /* 방금 이은 집 → P 점선 */
   const n = qtySum(pmAll(PM.k).filter(a => a.stopId === id && a.done)), want = x.s.cnt;
   buzz(40);
-  pmRefresh(`P${x.s.no} ← ${list.length}집 이었어요` + (want != null ? (n === want ? ` · 누른 ${want}건과 딱 맞음` : ` · 누른 ${want}건 / 이은 ${n}집`) : ''));
+  pmRefresh(`P${x.s.no} ← ${list.length}집 이었어요` + (want != null ? (n === want ? ` · 누른 ${want}건과 딱 맞음` : ` · ${cntOff(want, n)}`) : ''));
 }
 /* 출발 누르기 (12-17 사용자: 터미널 가까운 곳은 걸어서 배달 → 집 핀 고르고 출발을 누르면 이어지고, 그 정차가 P1, 뒤는 하나씩 밀림) */
 function pmStartTap(r) {
@@ -3434,7 +3437,7 @@ function pmTime(x) {
 function pmBar() {
   if (!PM) return;
   const d = S.days[PM.k], SI = pmStops(d), all = pmAll(PM.k);
-  const bound = all.filter(a => pmIn(a, SI)).length, noPos = all.filter(a => a.lat == null && !pmIn(a, SI));
+  const bound = all.filter(a => pmIn(a, SI)).length, bq = qtySum(all.filter(a => pmIn(a, SI))), noPos = all.filter(a => a.lat == null && !pmIn(a, SI));
   const x = PM.focus && SI.get(PM.focus);
   const far = pmFar().length;
   let h;
@@ -3450,12 +3453,12 @@ function pmBar() {
   } else if (x) {
     const mine = all.filter(a => a.stopId === x.s.id && a.done), want = x.s.cnt;
     const left = want != null ? want - qtySum(mine) : null;
-    const tip = left == null ? '' : left > 0 ? ` · <b style="color:#B45309">${left}집 더</b>` : left < 0 ? ` · <b style="color:#DC2626">${-left}집 많음</b>` : ' · <b style="color:#15803D">딱 맞음</b>';
-    h = `<div class="pmh">${pb(x.s.no)}<span><b>${x.r.no}회차${x.s.home ? ' 출발' : ''}</b> ${x.s.est ? '약 ' : ''}${hm(x.s.arriveAt)}~${hm(x.s.departAt) || '…'}${x.s.lat == null ? ' · 위치 없음' : ''}<br>누른 ${want != null ? want : '-'} · 연결 ${mine.length}${tip}</span><button class="mini" id="pmX" aria-label="카드 닫기">✕</button></div>
-      ${mine.map(a => `<div class="pmr"><span>${esc(adr(a))}${a.detail ? ' ' + esc(a.detail) : ''}</span><button class="mini" data-pmx="${a.id}" aria-label="이 집 빼기">✕</button></div>`).join('') || '<p class="muted">이은 집이 없어요. 집 핀을 고르고 이 P를 누르면 이어져요.</p>'}
+    const tip = left == null ? '' : left > 0 ? ` · <b style="color:#B45309">${left}개 더</b>` : left < 0 ? ` · <b style="color:#DC2626">${-left}개 많음</b>` : ' · <b style="color:#15803D">딱 맞음</b>';
+    h = `<div class="pmh">${pb(x.s.no)}<span><b>${x.r.no}회차${x.s.home ? ' 출발' : ''}</b> ${x.s.est ? '약 ' : ''}${hm(x.s.arriveAt)}~${hm(x.s.departAt) || '…'}${x.s.lat == null ? ' · 위치 없음' : ''}<br>누른 ${want != null ? want + '개' : '-'} · 연결 ${qtySum(mine)}개${mine.length !== qtySum(mine) ? `(${mine.length}집)` : ''}${tip}</span><button class="mini" id="pmX" aria-label="카드 닫기">✕</button></div>
+      ${mine.map(a => `<div class="pmr"><span>${esc(adr(a))}${a.detail ? ' ' + esc(a.detail) : ''}${qtyOf(a) > 1 ? ` <b>${qtyOf(a)}개</b>` : ''}</span><button class="mini" data-pmx="${a.id}" aria-label="이 집 빼기">✕</button></div>`).join('') || '<p class="muted">이은 집이 없어요. 집 핀을 고르고 이 P를 누르면 이어져요.</p>'}
       <div class="btns"><button class="btn ar" id="pmPrev" aria-label="앞 P">◀</button><button class="btn" id="pmTime">순서·시간</button><button class="btn" id="pmMove">자리</button><button class="btn del" id="pmDel">지우기</button><button class="btn ar" id="pmNext" aria-label="다음 P">▶</button></div>`;
   } else h = `<p><b>① 배달한 집 핀</b>을 누르고 → <b>② 차 세운 P</b>를 누르세요.</p>
-    <p class="muted">이은 집 ${bound} / ${all.length}${d.total ? ` · 전체 수량 ${d.total}개${d.total - bound > 0 ? ` → <b style="color:#B45309">${d.total - bound}개 남음</b>` : d.total === bound ? ' <b style="color:#15803D">✓</b>' : ''}` : ''} · 점선 = 그 P에서 배달 · P만 누르면 고치기 · <b>P를 길게 눌러 끌면 옮기기</b></p>
+    <p class="muted">이은 집 ${bound} / ${all.length}${d.total ? ` · 전체 수량 ${d.total}개${d.total - bq > 0 ? ` → <b style="color:#B45309">${d.total - bq}개 남음</b>` : d.total === bq ? ' <b style="color:#15803D">✓</b>' : ''}` : ''} · 점선 = 그 P에서 배달 · P만 누르면 고치기 · <b>P를 길게 눌러 끌면 옮기기</b></p>
     ${bound < all.length || far ? `<div class="btns">${bound < all.length ? '<button class="btn pri" id="pmAuto">가까운 P에 자동 잇기</button>' : ''}${far ? `<button class="btn warn" id="pmFarB">먼 잇기 ${far}개 점검</button>` : ''}</div>` : ''}
     <div class="btns"><button class="btn" id="pmList">주소 목록</button><button class="btn" id="pmAddH">+ 집</button><button class="btn" id="pmAdd">+ P</button>${noPos.length ? `<button class="btn" id="pmNoPos">위치 없음 ${noPos.length}</button>` : ''}</div>`;
   $('pmBar').innerHTML = h;
@@ -4248,10 +4251,10 @@ function openStopEdit(r, s, draft) {
   sheet(`<h3 style="margin-bottom:2px">정차 ${r.no}-${s.no} · ${hm(s.arriveAt)}~${hm(s.departAt) || '…'}</h3>
     ${top ? `<p class="muted" style="margin:0">${esc(top)}${L.some(a => adr(a) !== top) ? ' 외' : ''}</p>` : ''}
     ${ck ? `<div class="note" style="margin-top:10px">GPS가 끊긴 정차라 <b>확인 ${ck}건</b>은 앱이 짐작해서 붙였어요. 순서·옮기기로 맞춘 뒤 <b>[이대로 맞아요]</b>를 눌러 주세요.</div>` : ''}
-    <label class="f">배송 건수 (누른 것)${st.cnt != null && L.length && L.length !== st.cnt ? ` <span class="pill ck">붙은 주소 ${L.length}건 · ${st.cnt > L.length ? (st.cnt - L.length) + '건 모자람' : (L.length - st.cnt) + '건 많음'}</span>` : ''}</label>${cntRow(st.cnt, 'data-scn')}
+    <label class="f">배송 건수 (누른 것)${st.cnt != null && L.length && qtySum(L) !== st.cnt ? ` <span class="pill ck">${cntOff(st.cnt, qtySum(L))}</span>` : ''}</label>${cntRow(st.cnt, 'data-scn')}
     <label class="f" for="sPark">주차한 곳</label><input id="sPark" value="${esc(st.park)}" placeholder="지하2층 B구역 / 정문 앞 / 후문 경비실 옆">
     <label class="f">돈 순서 <span class="muted" style="font-weight:500">(화살표로 위아래)</span></label>
-    ${L.length ? L.map((a, i) => `<div class="ord"><span class="no">${i + 1}</span><div class="grow" style="min-width:0"><div class="a" style="font-weight:700">${esc(adr(a))}${a.check ? ` <span class="pill ck">확인${/m$/.test(a.check) ? ' ' + esc(a.check) : ''}</span>` : ''}</div>${a.detail ? `<div class="s" style="font-weight:600;color:var(--text)">${esc(a.detail)}</div>` : ''}</div>
+    ${L.length ? L.map((a, i) => `<div class="ord"><span class="no">${i + 1}</span><div class="grow" style="min-width:0"><div class="a" style="font-weight:700">${esc(adr(a))}${a.check ? ` <span class="pill ck">확인${/m$/.test(a.check) ? ' ' + esc(a.check) : ''}</span>` : ''}</div>${a.detail ? `<div class="s" style="font-weight:600;color:var(--text)">${esc(a.detail)}${qtyOf(a) > 1 ? ` · 물건 ${qtyOf(a)}개` : ''}</div>` : qtyOf(a) > 1 ? `<div class="s" style="font-weight:600;color:var(--text)">물건 ${qtyOf(a)}개</div>` : ''}</div>
       <button class="ib" data-up="${i}" aria-label="${i + 1}번 위로" ${i ? '' : 'disabled'}>${IC.up}</button><button class="ib" data-dn="${i}" aria-label="${i + 1}번 아래로" ${i < L.length - 1 ? '' : 'disabled'}>${IC.down}</button>
       <button class="mini" data-mv="${a.id}">옮기기</button></div>`).join('') : '<p class="muted">이 정차에 붙은 주소가 없어요.</p>'}
     <label class="f" for="sMemo">메모 · 루트 설명</label>
@@ -4464,23 +4467,27 @@ function stopTimeline(d) {
   const stay = s => s.departAt && s.departAt > s.arriveAt ? s.departAt - s.arriveAt - (s.rest ? 0 : restMs(s)) : null;   /* 쉬기만 한 P 는 쉰 시간, 나머지는 휴식을 뺀 머문 시간 */
   const short = ms => { const x = Math.round(ms / 1000); return x < 60 ? x + '초' : Math.round(x / 60) + '분'; };
   const maxS = Math.max(60000, ...all.map(s => stay(s) || 0));
+  let offN = 0;
   const body = d.rounds.map(r => {
     const st = r.stops.filter(s => s.arriveAt).sort((x, y) => x.arriveAt - y.arriveAt); if (!st.length) return '';
     const ss = st.filter(s => !s.rest).map(stay).filter(x => x != null), avg = ss.length ? ss.reduce((x, y) => x + y, 0) / ss.length : 0;
     const rows = st.map((s, i) => {
-      const pv = st[i - 1], n = r.addresses.filter(a => a.stopId === s.id).length, ck = r.addresses.filter(a => a.stopId === s.id && a.check).length;
+      const pv = st[i - 1], n = stopN(r, s), nh = r.addresses.filter(a => a.stopId === s.id).length, ck = r.addresses.filter(a => a.stopId === s.id && a.check).length;
       const ms = stay(s), m = ms == null ? null : Math.round(ms / 60000), long = !s.rest && ms != null && ms >= 10 * 60000;
       const maybeRest = long && !s.rest && !s.walkHome && !n && !stopCnt(r, s);   /* 0건인데 10분 넘게 = 쉬었나? */
       const gr = pv && (r.rests || []).some(z => z.a === pv.departAt && z.b === s.arriveAt);
       const mv = pv && pv.departAt && s.arriveAt > pv.departAt ? `<div class="tlm${gr ? ' rst' : ''}">${gr ? IC.cup : IC.car}<span>${gr ? '휴식(빈 시간)' : '이동'} ${short(s.arriveAt - pv.departAt)}${pv.lat != null && s.lat != null ? ' · ' + Math.round(dist(pv, s)) + 'm' : ''}</span></div>` : '';
-      const tags = (s.cnt != null && !s.rest && r.addresses.some(a => a.done) && n !== s.cnt ? ` <span class="pill ck">주소 ${n}건 · ${s.cnt > n ? (s.cnt - n) + '건 모자람' : (n - s.cnt) + '건 많음'}</span>` : '')
+      /* 누른 수와 자료가 다르면 자료(연결된 물건)를 앞에, 누른 수는 딱지로 */
+      const off = s.cnt != null && !s.rest && r.addresses.some(a => a.done) && n !== s.cnt; if (off) offN++;
+      const num = off ? (n ? `연결 ${n}개` + (nh !== n ? ` · ${nh}집` : '') : '연결된 집 없음') : stopCnt(r, s) + '개' + (nh && nh !== stopCnt(r, s) ? ' · ' + nh + '집' : '');
+      const tags = (off ? ` <span class="pill ck">누른 건 ${s.cnt}개</span>` : '')
         + (s.walkHome ? ' <span class="pill gp">걸어서</span>' : '') + (s.auto ? ' <span class="pill">자동 마감</span>' : '') + (s.gps ? ' <span class="pill gp">GPS</span>' : '')
         + (s.manual ? ' <span class="pill">' + (s.est ? '추정' : '직접') + '</span>' : '') + (ck ? ' <span class="pill ck">확인 ' + ck + '건</span>' : '') + (!s.rest && restMs(s) ? ' <span class="pill rsp">휴식 ' + restTxt(restMs(s)) + '</span>' : '');
       const rfs = s.rest || !s.departAt ? [] : [...(s.rests || []).map((z, q) => [z.a, z.b, q]), ...(s.restAt && s.restAt < s.departAt ? [[Math.max(s.restAt, s.arriveAt), s.departAt, -1]] : [])];
       return mv + `<div class="tlr${long ? ' long' : ''}${s.rest ? ' rest' : ''}${ck ? ' ckrow' : ''}">
         <button class="tlb" data-sm="${s.id}" aria-label="${r.no}회차 P${s.no} 지도에서 보기">
           <span class="tlp" style="background:${s.rest ? '#64748B' : rcol(r)}">P${s.no}</span>
-          <span class="tlt"><b>${hm(s.arriveAt)} – ${hm(s.departAt) || '…'}</b><small>${s.rest ? IC.cup + '휴식' : stopCnt(r, s) + '건'}${tags}${s.memo ? ' · ' + esc(s.memo) : ''}</small>
+          <span class="tlt"><b>${hm(s.arriveAt)} – ${hm(s.departAt) || '…'}</b><small>${s.rest ? IC.cup + '휴식' : num}${tags}${s.memo ? ' · ' + esc(s.memo) : ''}</small>
             <span class="tlbar" aria-hidden="true"><i style="width:${ms == null ? 0 : Math.max(4, Math.round(ms / maxS * 100))}%"></i></span></span>
           <span class="tld">${ms == null ? '<b>–</b>' : m < 1 ? `<b>${Math.round(ms / 1000)}</b>초` : `<b>${m}</b>분`}<em>${s.rest ? '쉰 시간' : long ? '오래 머묾' : '머문 시간'}</em></span>
         </button>
@@ -4492,7 +4499,7 @@ function stopTimeline(d) {
     return `<div class="tlh"><i style="background:${rcol(r)}"></i><b>${r.no}회차</b><span>정차 ${st.length}번${ss.length ? ' · 평균 머문 ' + short(avg) : ''}</span></div>${rows}`;
   }).join('');
   return `<div class="card tl" style="margin-top:12px"><h2 class="ch">${IC.park}정차 ${all.length}번 · 머문 시간</h2>
-    <p class="help" style="margin:0 0 8px">줄을 누르면 지도에서 그 P와 연결된 집을 보여 줘요 · 10분 넘게 머문 곳은 주황 · 회색 = 휴식 · 연필 = 고치기</p>${body}</div>`;
+    <p class="help" style="margin:0 0 8px">줄을 누르면 지도에서 그 P와 연결된 집을 보여 줘요 · 10분 넘게 머문 곳은 주황 · 회색 = 휴식 · 연필 = 고치기</p>${offN ? `<p class="note" style="margin:0 0 10px"><b>누른 건</b> 표시 ${offN}곳 = 배송할 때 누른 개수가 연결된 물건 개수와 달라요. 집을 다 연결했으면 위 [누른 건수도 맞추기]로 한 번에 고쳐져요.</p>` : ''}${body}</div>`;
 }
 /* 누른 건수 ↔ 연결된 물건 수 (12-20 사용자: 자료가 기본, 배송 중 누른 건수는 실수가 있을 수 있다)
    캡처 목록이 다 들어오고(전체 수량·위쪽 숫자와 같음) 집이 모두 연결됐을 때만 맞출 수 있다 — 자료가 덜 들어왔는데 맞추면 맞는 숫자를 줄여 버린다 */
@@ -4676,7 +4683,7 @@ function dayReport(d) {
     if (!st.length) return `<div class="li"><div class="grow"><div class="a">${r.no}회차</div><div class="s">정차 기록 없음 · 주소 ${r.addresses.length}건</div></div></div>`;
     const first = st[0].arriveAt, lastS = st[st.length - 1], end = lastS.departAt || lastS.walkAt || lastS.arriveAt;
     const span = Math.max(1, Math.round((end - first) / 60000));
-    const done = r.addresses.filter(a => a.done).length, pressed = st.some(x => x.cnt != null);
+    const done = qtySum(r.addresses.filter(a => a.done)), pressed = st.some(x => x.cnt != null);
     const del = pressed ? roundCnt(r) : done;   /* 정차마다 누른 건수가 있으면 그게 배송 수 */
     const zero = r.addresses.some(a => a.done) ? st.filter(x => x.cnt == null && !r.addresses.some(a => a.stopId === x.id)) : [];
     const one = st.filter(x => stopCnt(r, x) === 1).length;
@@ -4688,8 +4695,8 @@ function dayReport(d) {
       <div class="a" style="font-weight:800">${r.no}회차 · ${hm(first)} ~ ${hm(end)} (${span}분)</div>
       <div class="metric" style="margin-top:8px"><div><b>${del}</b><span>배송</span></div><div><b>${st.length}</b><span>정차</span></div><div><b>${Math.round(del / span * 600) / 10}</b><span>시간당 배송</span></div></div>
       ${r.leftAt ? `<p class="help">${r.depot ? esc(r.depot.name) + ' · ' : ''}회차 시작 ${hm(r.startedAt)} → 출발 ${hm(r.leftAt)} (상차 ${mins(r.startedAt, r.leftAt)}분) → 첫 도착 ${hm(first)} (운전 ${mins(r.leftAt, first)}분)</p>` : `<p class="help">출발 시각 기록 없음 — 터미널을 떠날 때 [출발]을 누르면 상차 시간과 첫 집까지 시간이 나와요.</p>`}
-      <p class="help">정차 한 번 평균 ${avg(dwell)}분 머묾 · 정차 사이 운전 평균 ${avg(drive)}분 · 정차당 평균 ${Math.round(del / st.length * 10) / 10}건 · 1건짜리 정차 ${one}번${r.addresses.length ? ' · 못 한 주소 ' + (r.addresses.length - done) + '건' : ''}</p>
-      ${pressed && done && done !== del ? `<div class="note">누른 건수 ${del}건 · 짝지은 주소 ${done}건 — 정차 목록의 <b>모자람·많음</b> 표시를 확인해 보세요.</div>` : ''}
+      <p class="help">정차 한 번 평균 ${avg(dwell)}분 머묾 · 정차 사이 운전 평균 ${avg(drive)}분 · 정차당 평균 ${Math.round(del / st.length * 10) / 10}건 · 1건짜리 정차 ${one}번${r.addresses.length ? ' · 못 한 물건 ' + (qtySum(r.addresses) - done) + '개' : ''}</p>
+      ${pressed && done && done !== del ? `<div class="note">누른 건 ${del}개 · 연결된 물건 ${done}개 — 정차 목록에서 <b>누른 건 …</b> 표시가 있는 P를 확인해 보세요.</div>` : ''}
       ${zero.length ? `<div class="note">배달 체크가 없는 정차 ${zero.length}번 (${zero.map(x => 'P' + x.no).join(', ')}) — 근처 목록에 주소가 안 떠서 못 눌렀거나, 목록 밖 물건이었을 수 있어요.</div>` : ''}
       ${long.length ? `<p class="help">오래 머문 정차: ${long.map(x => `P${x.no} ${Math.round(net(x) / 60000)}분(${stopCnt(r, x)}건)`).join(' · ')}</p>` : ''}
     </div>`;
