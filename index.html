@@ -155,6 +155,7 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 .metric span{font-size:13px;color:var(--sub)}
 
 .pill{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--orange-bg);color:#9A3412}
+.pill.qn{background:#1E293B;color:#fff;font-size:13px;white-space:nowrap}
 .pill.gp{background:#DCFCE7;color:#166534}
 .pill.ck{background:#FEF3C7;color:#92400E;border:1px solid #F59E0B}
 .li.ckrow{background:#FFFBEB;border-radius:10px;padding-left:8px;padding-right:8px}
@@ -636,11 +637,11 @@ function dist(a, b) {
 
 /* ═════════ 알림·진동 ═════════ */
 let toastTimer = null, undoFn = null;
-function toast(t, kind = '', undo = null, label = '되돌리기') {
+function toast(t, kind = '', undo = null, label = '되돌리기', ms = 0) {
   $('toastT').textContent = t;
   $('toast').className = 'show' + (kind === 'err' ? ' err' : '');
   undoFn = undo; $('toastB').hidden = !undo; $('toastB').textContent = label;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').className = ''; undoFn = null; }, undo ? 6000 : 3000);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').className = ''; undoFn = null; }, ms || (undo ? 6000 : 3000));
 }
 $('toastT').onclick = () => { $('toast').className = ''; };
 $('toastB').onclick = () => { const f = undoFn; undoFn = null; $('toast').className = ''; if (f) f(); };   /* 먼저 닫고 — 안 그러면 f 가 띄운 알림까지 지워진다 */
@@ -855,10 +856,11 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-19g';
+const APPVER = '2026-12-19h';
 /* 업데이트 표시 (12-19 사용자: 업데이트되면 됐다는 표시가 있으면 좋겠다)
    고칠 때마다 NEWS 맨 위에 사용자에게 보일 말로 한 줄. 지난번 [확인] 누른 판(dongseon.ver) 뒤에 바뀐 것만 메인 화면 카드로 보여 준다 */
 const NEWS = [
+  { v: '2026-12-19h', t: '캡처의 배송대기 2, 2/2 를 물건 2개로 세요. 읽고 나면 집 수와 물건 수를 같이 보여 줘요' },
   { v: '2026-12-19g', t: '도착을 취소하면 배송 건수가 늘 1건으로 돌아가요' },
   { v: '2026-12-19f', t: '업데이트되면 이렇게 알려 줘요. 지금 판은 설정 맨 아래에서 볼 수 있어요' },
   { v: '2026-12-19e', t: '휴식 = 버튼 누른 때부터 차 출발까지. 배송 건수는 그대로 남아요' },
@@ -1586,13 +1588,15 @@ function renderDrive(r) {
   bindNextCnt(r);
   $('pkBox')._h = parkCard(r); bindPark(r); bindRestAsk(r);
 }
+/* 한 집에 물건이 2개 이상일 때만 */
+const qPill = a => a.qty > 1 ? ` <span class="pill qn">${a.qty}개</span>` : '';
 function reviewList(r) {
   if (!r.addresses.length) return '<p class="muted" style="margin-top:12px">아직 주소가 없어요. 캡처를 올리거나 글자를 붙여 넣으세요. 주소 없이 기록만 해도 돼요.</p>';
   const order = r.addresses.slice().sort((a, b) => (a.status === 'fail' ? -1 : 0) - (b.status === 'fail' ? -1 : 0));
   const row = (a, short) => `
     <div class="li ${a.status === 'fail' ? 'fail' : ''}">
       <span class="dot ${a.done ? 'done' : a.status === 'fail' ? 'fail' : a.status === 'wait' ? 'wait' : ''}"></span>
-      <div class="grow"><div class="a">${short ? esc(hoText(a)) : esc(adr(a)) + (a.detail ? ' <span class="muted">' + esc(a.detail) + '</span>' : '')}</div>
+      <div class="grow"><div class="a">${short ? esc(hoText(a)) : esc(adr(a)) + (a.detail ? ' <span class="muted">' + esc(a.detail) + '</span>' : '')}${qPill(a)}</div>
         <div class="s">${a.done ? '배달완료 ' + hm(a.doneAt) : a.status === 'fail' ? '위치를 못 찾음' : a.status === 'wait' ? '찾는 중' : esc(a.found || '')}${a.fixed ? ' · 손으로 고침' : ''}</div></div>
       <button class="mini" data-ed="${a.id}">고치기</button>
     </div>`;
@@ -1601,7 +1605,7 @@ function reviewList(r) {
     const t = complexTitle(c.items), left = c.items.filter(a => !a.done).length;
     return `<div class="grp"><div class="gh"><div class="gt">${esc(t.big)} · ${c.items.length}건${left < c.items.length ? ` (남은 ${left})` : ''}${t.small ? '<small>' + esc(t.small) + '</small>' : ''}</div>
       <button class="mini" data-same="${esc(c.items[0].addr)}">단지 이름</button></div>
-      ${c.dongs.map(g => `<div class="drow"><b class="dn">${g.d ? g.d + '동' : '그 밖'}</b><div class="hos">${g.items.map(a => `<button class="hoc ${a.done ? 'done' : a.status === 'fail' ? 'fail' : a.status === 'wait' ? 'wait' : ''}" data-ed="${a.id}" aria-label="${esc((g.d ? g.d + '동 ' : '') + hoText(a))}${a.done ? ' 배달완료' : a.status === 'fail' ? ' 위치 못 찾음' : ''} 고치기">${esc(hoText(a))}</button>`).join('')}</div></div>`).join('')}</div>`;
+      ${c.dongs.map(g => `<div class="drow"><b class="dn">${g.d ? g.d + '동' : '그 밖'}</b><div class="hos">${g.items.map(a => `<button class="hoc ${a.done ? 'done' : a.status === 'fail' ? 'fail' : a.status === 'wait' ? 'wait' : ''}" data-ed="${a.id}" aria-label="${esc((g.d ? g.d + '동 ' : '') + hoText(a))}${a.done ? ' 배달완료' : a.status === 'fail' ? ' 위치 못 찾음' : ''} 고치기">${esc(hoText(a))}${qPill(a)}</button>`).join('')}</div></div>`).join('')}</div>`;
   }).join('') + '<p class="help">호수를 누르면 고치기·지우기가 열려요. 초록 ✓ = 배달완료, 빨강 = 위치를 못 찾음.</p></div>';
 }
 /* 단지 → 동 두 단계로 묶는다. 단지는 처음 나온 순서(도보 화면에선 가까운 순), 동은 번호순, 집은 호수순 */
@@ -1724,7 +1728,7 @@ function renderWalk(r, s) {
       const rows = its => its.map(a => `<div class="arow">
         <button class="addr ${a.stopId === s.id ? 'on' : ''}" data-ck="${a.id}">
           <span class="bx">${a.stopId === s.id ? IC.check : ''}</span>
-          <span class="grow"><span class="a">${esc(one ? adr(a) : hoText(a))}</span>${one && a.detail ? '<br><span class="d">' + esc(a.detail) + '</span>' : ''}</span>
+          <span class="grow"><span class="a">${esc(one ? adr(a) : hoText(a))}</span>${qPill(a)}${one && a.detail ? '<br><span class="d">' + esc(a.detail) + '</span>' : ''}</span>
           <span class="m">${a.stopId === s.id ? hm(a.doneAt) : (a._d != null ? a._d + 'm' : '')}</span>
         </button><button class="ed" data-ed="${a.id}" aria-label="${esc(a.addr)} 고치기·지우기">${IC.edit}</button></div>`).join('');
       if (one) return rows(c.items);
@@ -2007,7 +2011,7 @@ function newAddr(addr, detail, src) {
 function expandUnits(x) {
   const addr = String(x.addr || x).trim(), detail = String(x.detail || '').trim(), full = addr + ' ' + detail;
   const dm = full.match(/\d+\s*동(?![가-힣])/g) || [], hos = [...full.matchAll(/(\d+)\s*호/g)].map(m => m[1]);
-  if (dm.length !== 1 || hos.length < 2) return [{ addr, detail, inv: x.inv }];
+  if (dm.length !== 1 || hos.length < 2) return [{ addr, detail, inv: x.inv, cnt: x.cnt }];
   const dong = dm[0].match(/\d+/)[0];
   const strip = t => t.replace(/\d+\s*동(?![가-힣])/g, ' ').replace(/\d+\s*호/g, ' ').replace(/[,·/]+/g, ' ').replace(/\s+/g, ' ').trim();
   const a2 = strip(addr) || addr, d2 = strip(detail);
@@ -2024,9 +2028,9 @@ function addAddresses(list, src, target) {
     /* 같은 집: 송장번호가 같으면(겹친 캡처) 한 번만, 다르면 그 집 물건 수 +1 */
     const ex = r.addresses.find(a => sameHouse(a, { addr, detail }));
     if (ex) { if (sameItem(ex, x) === 'more') invMore++; return; }
-    const a = newAddr(addr, detail, src); if (inv4(x)) a.invs = [inv4(x)]; r.addresses.push(a); n++;
+    const a = newAddr(addr, detail, src); capMark(a, x); r.addresses.push(a); n++;
   });
-  if (invMore) setTimeout(() => toast(`같은 집인데 송장번호가 다른 ${invMore}개는 그 집 물건 수로 셌어요`), 3200);
+  if (invMore) setTimeout(() => toast(`같은 집인데 송장번호가 다른 ${invMore}개는 그 집 물건 수로 셌어요`), 6200);
   save(); reviewOpen = true; render(); geocodeAll(r);
   return n;
 }
@@ -2056,7 +2060,7 @@ $('fileIn').onchange = async e => {
 let capRound = null;   /* 끝난 회차에 배달 후 캡처를 넣을 때 */
 async function readCaptures(files, poolDay, toRound) {
   sheet(`<h3>캡처 읽는 중</h3><p id="capMsg" class="muted">사진 ${files.length}장 준비 중…</p>
-    <p class="help">받는 분 이름·전화번호는 버리고 주소만 가져와요. 송장번호는 끝 4자리만 (같은 집 물건 2개를 구분하려고).</p>`);
+    <p class="help">받는 분 이름·전화번호는 버리고 주소와 물건 개수만 가져와요. 송장번호는 끝 4자리만 (같은 집 물건 2개를 구분하려고).</p>`);
   try {
     const imgs = [];
     for (const f of files) imgs.push(...await shrinkSlices(f));
@@ -2077,10 +2081,10 @@ async function readCaptures(files, poolDay, toRound) {
       }
     }
     closeSheet();
-    if (toRound) { const n = addAddresses(out, 'capture', toRound); afterRoundCap(toRound, out.length, n); if (switched) setTimeout(() => toast(switched), 3200); return; }
+    if (toRound) { const n = addAddresses(out, 'capture', toRound); afterRoundCap(toRound, out, n); if (switched) setTimeout(() => toast(switched), 3200); return; }
     const n = poolDay ? addToPool(poolDay, out) : addAddresses(out, 'capture');
-    toast(`주소 ${out.length}개를 읽었어요 · 새로 넣은 것 ${n}건`);
-    if (switched) setTimeout(() => toast(switched), 3200);
+    toast(`새로 넣은 주소 ${n}건 · ` + capSay(out, poolDay ? pmAll(poolDay) : curRound() ? curRound().addresses : []), '', null, '', 6000);
+    if (switched) setTimeout(() => toast(switched), 6200);
   } catch (err) {
     $('capMsg').innerHTML = '<span class="note err" style="display:block">' + esc(netMsg(err)) + '</span>';
   }
@@ -2179,10 +2183,14 @@ const PROMPT = `너는 택배 배송앱 화면 캡처에서 배송 주소만 뽑
 - addr: 건물까지의 주소(도로명 또는 지번). 예) "양재대로31길 12", "일원동 615-1", "개포로 310".
 - detail: 동·호수, 건물 이름 등 나머지. 없으면 "".
 - inv: 그 줄 송장번호(운송장번호)의 끝 4자리 숫자만. 안 보이면 "". 송장번호 전체는 절대 넣지 않는다.
+- cnt: 그 배송지의 물건 개수 표시를 보이는 글자 그대로. 줄마다 빠뜨리지 말고 꼭 찾아본다. 두 가지 모양이 있다.
+  · '배송대기' 같은 배송 상태 표시에 붙은 숫자: 배송대기 1 → "1", 배송대기 2 → "2"
+  · 빗금 숫자: 1/1 → "1/1", 2/2 → "2/2"
+  번지·동·호수, 목록 순번, 날짜, 시각, 화면 위쪽의 전체 건수는 개수가 아니다. 표시가 안 보이면 "". 짐작하지 않는다.
 - 받는 사람 이름, 전화번호, 상품명, 요청사항은 절대 넣지 않는다.
 - 같은 캡처가 겹쳐 같은 줄(같은 송장번호)이 두 번 보이면 한 번만 넣는다. 주소가 같아도 송장번호가 다르면 다른 물건이니 따로 넣는다. 긴 캡처를 잘라 보낸 것이라 맨 위·맨 아래 줄이 잘려 있으면 그 줄은 넣지 않는다.
 - 글자가 잘려 확실하지 않으면 보이는 만큼만 넣는다. 지어내지 않는다.
-JSON 으로만 답한다: {"addresses":[{"addr":"...","detail":"...","inv":"1234"}]}`;
+JSON 으로만 답한다: {"addresses":[{"addr":"...","detail":"...","inv":"1234","cnt":"2/2"}]}`;
 function aiErr(status, msg) {
   const m = String(msg || '');
   if (status === 401 || /invalid.*key|API key not valid|Incorrect API key/i.test(m)) return 'API 키가 틀렸어요. 설정에서 키를 다시 넣어 주세요.';
@@ -2205,7 +2213,7 @@ async function askGPT(dataUrls) {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + CFG.gptKey },
     body: JSON.stringify({ model: CFG.gptModel, response_format: { type: 'json_object' },
       messages: [{ role: 'system', content: PROMPT },
-        { role: 'user', content: [{ type: 'text', text: '아래 캡처들에서 배송 주소만 뽑아 주세요.' }, ...dataUrls.map(u => ({ type: 'image_url', image_url: { url: u, detail: 'high' } }))] }] })
+        { role: 'user', content: [{ type: 'text', text: '아래 캡처들에서 배송 주소와 물건 개수 표시(cnt)를 뽑아 주세요.' }, ...dataUrls.map(u => ({ type: 'image_url', image_url: { url: u, detail: 'high' } }))] }] })
   });
   const d = await res.json().catch(() => null);
   if (!res.ok) throw new Error(aiErr(res.status, d && d.error && (d.error.code + ' ' + d.error.message)));
@@ -2224,7 +2232,7 @@ async function askGeminiOnce(dataUrls, model) {
   const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': CFG.gemKey },
     body: JSON.stringify({ systemInstruction: { parts: [{ text: PROMPT }] },
-      contents: [{ role: 'user', parts: [...dataUrls.map(u => ({ inline_data: { mime_type: 'image/jpeg', data: u.split(',')[1] } })), { text: '위 캡처들에서 배송 주소만 뽑아 주세요.' }] }],
+      contents: [{ role: 'user', parts: [...dataUrls.map(u => ({ inline_data: { mime_type: 'image/jpeg', data: u.split(',')[1] } })), { text: '위 캡처들에서 배송 주소와 물건 개수 표시(cnt)를 뽑아 주세요.' }] }],
       generationConfig: { responseMimeType: 'application/json' } })
   });
   const d = await res.json().catch(() => null);
@@ -2591,7 +2599,7 @@ function openCloseRound() {
   $('crGo').onclick = () => {
     snap();
     const opt = (document.querySelector('[name=cr]:checked') || {}).value;
-    if (opt === 'carry') S.carry = rem.map(a => ({ addr: a.addr, detail: a.detail, src: a.src, status: a.status, lat: a.lat, lng: a.lng, found: a.found, fixed: a.fixed }));
+    if (opt === 'carry') S.carry = rem.map(a => ({ addr: a.addr, detail: a.detail, src: a.src, status: a.status, lat: a.lat, lng: a.lng, found: a.found, fixed: a.fixed, qty: a.qty, invs: a.invs, capq: a.capq }));
     const os = curStop(r); if (os && !os.departAt) { os.departAt = Date.now(); if (!os.walkAt) os.walkAt = os.arriveAt; homeLeft(r, os); }
     r.closedAt = Date.now(); r.end = hm(r.closedAt); if (!r.start) r.start = hm(r.startedAt); S.cur = null; save(); closeSheet(); view = 'main'; render(); buzz(80);
     toast(r.no + '회차를 마감했어요', '', undo);
@@ -2735,7 +2743,8 @@ function openDoneRound(r) {
 function afterRoundCap(r, read, n) {
   const left = r.addresses.filter(a => !a.done).length;
   sheet(`<h3>${r.no}회차에 넣었어요</h3>
-    <p class="muted" style="margin:0">캡처에서 주소 ${read}개를 읽었어요 · 새로 넣은 것 ${n}건 (같은 주소는 한 번만)</p>
+    <p class="muted" style="margin:0">캡처에서 주소 ${read.length}줄을 읽었어요 · 새로 넣은 것 ${n}건 (같은 주소는 한 번만)</p>
+    <p style="margin:8px 0 0"><b>${capSay(read, r.addresses)}</b></p>
     <p style="margin:12px 0 0">이제 배달한 곳과 짝지어요. 위치 찾기가 끝나야 짝지을 수 있어요.</p>
     <button class="btn pri full" id="acGps" style="margin-top:12px">GPS로 짝짓기 (${left}건)</button>
     <button class="btn full" id="acMore" style="margin-top:8px">${IC.up}캡처 더 올리기</button>
@@ -2753,11 +2762,29 @@ const hoNum = a => { const u = unitText(a); return (u.match(/(\d+)\s*호/) || u.
    번호가 같거나 어느 한쪽에 번호가 없으면 같은 물건(겹친 캡처) → 'dup', 번호가 다르면 물건 수 +1 → 'more' */
 const inv4 = x => { const v = String((x && x.inv) || '').replace(/\D/g, '').slice(-4); return v.length === 4 ? v : ''; };
 function sameItem(ex, x) {
-  const v = inv4(x); if (!v) return 'dup';
-  const have = ex.invs || [];
-  if (have.includes(v)) return 'dup';
-  if (!have.length) { ex.invs = [v]; return 'dup'; }
-  ex.invs = have.concat(v); ex.qty = qtyOf(ex) + 1; return 'more';
+  const v = inv4(x), q = capN(x), have = ex.invs || [];
+  const up = n => { if (n > qtyOf(ex)) ex.qty = n; };
+  if (!v || have.includes(v) || !have.length) {   /* 겹친 캡처: 더하지 않고 큰 쪽 */
+    if (v && !have.length) ex.invs = [v];
+    up(q); if (q) ex.capq = q; return 'dup';
+  }
+  const was = qtyOf(ex); ex.invs = have.concat(v);
+  /* 송장이 다른데 둘 다 똑같이 2(또는 3…)라고 적혀 있으면 한 묶음이 송장마다 한 줄씩 나온 것 → 그 집이 2개. 아니면 더한다 */
+  if (q > 1 && q === ex.capq) up(Math.max(q, ex.invs.length)); else ex.qty = was + (q || 1);
+  if (q) ex.capq = q;
+  return qtyOf(ex) > was ? 'more' : 'dup';
+}
+/* 캡처에 적힌 물건 개수 (12-19 사용자: 배송대기 1 = 1개·2 = 2개, 1/1 = 1개·2/2 = 2개). 빗금은 뒤 숫자. 표시가 없거나 이상하면 0 */
+function capN(x) {
+  const t = String((x && x.cnt) ?? ''), m = t.match(/(\d+)\s*\/\s*(\d+)/), n = m ? +m[2] : +((t.match(/\d+/) || [])[0] || 0);
+  return n >= 1 && n <= 30 ? n : 0;
+}
+/* 캡처로 새로 넣는 집에 송장 끝자리·개수 적기 */
+function capMark(a, x) { if (inv4(x)) a.invs = [inv4(x)]; const q = capN(x); if (q) a.capq = q; if (q > 1) a.qty = q; return a; }
+/* 캡처를 읽은 뒤 알림: 집 수와 물건 수를 늘 같이 보여 준다 */
+function capSay(out, L) {
+  const no = out.filter(x => !capN(x)).length;
+  return `지금 목록 ${L.length}집 · 물건 ${qtySum(L)}개` + (no && no < out.length ? ` · 개수 표시를 못 읽은 ${no}줄은 1개로 셌어요` : no ? ' · 개수 표시가 없어 한 집에 1개로 셌어요' : '');
 }
 let invMore = 0;   /* 이번에 넣은 캡처에서 송장번호로 늘린 물건 수 (알림용) */
 function sameHouse(a, b) {
@@ -2783,10 +2810,10 @@ function addToPool(k, list) {
       const a = r.addresses.find(z => !z.done && sameHouse(z, t));
       if (a) { r.addresses = r.addresses.filter(z => z !== a); sameItem(a, x); d.pool.push(a); moved++; return; }
     }
-    const a = newAddr(addr, detail, 'after'); if (inv4(x)) a.invs = [inv4(x)]; d.pool.push(a); n++;
+    const a = newAddr(addr, detail, 'after'); capMark(a, x); d.pool.push(a); n++;
   });
   save(); render(); geocodeAll(P);
-  if (moved || more) setTimeout(() => toast([moved ? `미리 올린 주소 ${moved}건은 겹쳐서 하나로 합쳤어요` : '', more ? `송장번호가 다른 같은 집 물건 ${more}개는 물건 수로 셌어요` : ''].filter(Boolean).join(' · ')), 3200);
+  if (moved || more) setTimeout(() => toast([moved ? `미리 올린 주소 ${moved}건은 겹쳐서 하나로 합쳤어요` : '', more ? `송장번호가 다른 같은 집 물건 ${more}개는 물건 수로 셌어요` : ''].filter(Boolean).join(' · ')), 6200);
   return n;
 }
 async function dayPlan(k) {
