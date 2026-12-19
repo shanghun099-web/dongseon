@@ -178,7 +178,7 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 .xc em.ok{color:#15803D;background:#DCFCE7}.xc em.lack{color:#B45309;background:#FEF3C7}.xc em.over{color:#B91C1C;background:#FEE2E2}
 .xc{align-items:center}
 .rtop{display:flex;gap:8px;margin-bottom:12px}.rtop .btn{flex:none;min-height:52px;background:#fff}.rtop select{flex:1;min-width:0;min-height:52px;font-size:17px;font-weight:800;border-radius:12px;background:#fff}
-.xt{margin:-4px 0 8px;padding:0 0 0 10px;border-left:3px solid #FDBA74;color:#7C2D12;font-size:13.5px;line-height:1.45}
+.xt{margin:6px 0 8px;padding:0 0 0 10px;border-left:3px solid #FDBA74;color:#7C2D12;font-size:13.5px;line-height:1.45}
 .xok{margin:10px 0 0;color:#15803D;font-weight:700}
 h2.ch{display:flex;align-items:center;gap:8px;margin-bottom:8px}h2.ch svg.i{color:var(--blue)}
 .brief .bline{font-size:17px;margin:0 0 8px}
@@ -858,10 +858,11 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-20f';
+const APPVER = '2026-12-20g';
 /* 업데이트 표시 (12-19 사용자: 업데이트되면 됐다는 표시가 있으면 좋겠다)
    고칠 때마다 NEWS 맨 위에 사용자에게 보일 말로 한 줄. 지난번 [확인] 누른 판(dongseon.ver) 뒤에 바뀐 것만 메인 화면 카드로 보여 준다 */
 const NEWS = [
+  { v: '2026-12-20g', t: '맞춰 보기에 [누른 건수도 맞추기] 단추가 생겼어요. 집을 다 연결하면 나와요' },
   { v: '2026-12-20f', t: '같은 집에 두 배송앱 물건이 있으면 따로 세고, 캡처 위쪽 전체 건수와 맞춰 봐요' },
   { v: '2026-12-20e', t: '브리핑 글자를 이은 것 → 연결로 바꿨어요' },
   { v: '2026-12-20d', t: '브리핑에 회차 사이 시간을 보여 주고, 하루 시간과 1시간 속도에 넣었어요' },
@@ -4187,6 +4188,8 @@ function renderRec() {
   $('rDay').onchange = e => { recDay = e.target.value; render(); };
   $('cDay').onclick = () => exportCSV([recDay]);
   if ($('bfMap')) $('bfMap').onclick = () => openPairMap(recDay);
+  if ($('cntFit')) $('cntFit').onclick = () => cntMatch(recDay);
+  if ($('cntBack')) $('cntBack').onclick = () => cntBack(recDay);
   if ($('xMap')) $('xMap').onclick = () => openPairMap(recDay);
   if ($('dTotOk')) { const saveTot = () => { const v = parseInt($('dTot').value, 10); const dd = S.days[recDay]; if (!dd) return; const nv = v > 0 ? v : null; if ((dd.total || null) === nv) return; snap(); dd.total = nv; save(); render(); toast(nv ? `전체 수량 ${nv}개 저장했어요` : '전체 수량을 지웠어요', '', undo); };
     $('dTotOk').onclick = saveTot; $('dTot').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); saveTot(); } }; }
@@ -4482,21 +4485,44 @@ function stopTimeline(d) {
   return `<div class="card tl" style="margin-top:12px"><h2 class="ch">${IC.park}정차 ${all.length}번 · 머문 시간</h2>
     <p class="help" style="margin:0 0 8px">줄을 누르면 지도에서 그 P와 연결된 집을 보여 줘요 · 10분 넘게 머문 곳은 주황 · 회색 = 휴식 · 연필 = 고치기</p>${body}</div>`;
 }
+/* 누른 건수 ↔ 연결된 물건 수 (12-20 사용자: 자료가 기본, 배송 중 누른 건수는 실수가 있을 수 있다)
+   캡처 목록이 다 들어오고(전체 수량·위쪽 숫자와 같음) 집이 모두 연결됐을 때만 맞출 수 있다 — 자료가 덜 들어왔는데 맞추면 맞는 숫자를 줄여 버린다 */
+function cntGap(k, d) {
+  const c = dayCounts(k), hd = d.capHead, hn = hd ? (hd.A || 0) + (hd.B || 0) : 0;
+  const ready = c.list > 0 && c.linked === c.list && (!c.total || c.total === c.list) && (!hn || hn === c.list) && d.rounds.every(r => r.closedAt || !r.stops.length);
+  const all = pmAll(k), st = d.rounds.flatMap(r => r.stops.filter(s => s.arriveAt && !s.rest).map(s => ({ r, s, n: qtySum(all.filter(a => a.done && a.stopId === s.id)) })));
+  return { ready, diff: st.filter(x => stopCnt(x.r, x.s) !== x.n), back: st.filter(x => x.s.cnt0 !== undefined) };
+}
+function cntMatch(k) {
+  const d = S.days[k], g = cntGap(k, d); if (!g.ready || !g.diff.length) return;
+  snap(); g.diff.forEach(({ s, n }) => { if (s.cnt0 === undefined) s.cnt0 = s.cnt ?? null; s.cnt = n; });   /* cnt0 = 처음 누른 건수 */
+  save(); render(); buzz(25); toast(`P ${g.diff.length}곳의 누른 건수를 연결된 물건 수로 맞췄어요`, '', undo);
+}
+function cntBack(k) {
+  const g = cntGap(k, S.days[k]); if (!g.back.length) return;
+  snap(); g.back.forEach(({ s }) => { if (s.cnt0 === null) delete s.cnt; else s.cnt = s.cnt0; delete s.cnt0; });
+  save(); render(); toast('배송할 때 누른 건수로 되돌렸어요', '', undo);
+}
 function dayTotalCard(k, d) {
   const c = dayCounts(k), base = c.total || c.list;
   const row = (name, n, tip) => { if (n == null) return ''; const df = n - base, ok = !df;
     return `<div class="xc"><span>${name}</span><b>${n}개</b><em class="${ok ? 'ok' : df < 0 ? 'lack' : 'over'}">${name === (c.total ? '전체 수량' : '캡처 목록') ? '기준' : ok ? '✓ 맞음' : df < 0 ? -df + '개 모자람' : df + '개 많음'}</em></div>${ok || !tip || name === (c.total ? '전체 수량' : '캡처 목록') || !tip(df) ? '' : `<p class="xt">${tip(df)}</p>`}`; };
   const hd = d.capHead, hn = hd ? (hd.A || 0) + (hd.B || 0) : null;
+  const g = c.pressed == null ? { diff: [], back: [] } : cntGap(k, d);
   const rows = (c.total ? row('전체 수량', c.total) : '')
     + row('캡처 위쪽 숫자' + (hd && hd.A && hd.B ? ` (${hd.A}+${hd.B})` : ''), hn, df => '배송앱 화면 맨 위에 적힌 전체 건수예요 → 안 올린 화면이 있는지 보세요')
     + row('캡처 목록', c.list, df => df < 0 ? '캡처에 안 들어간 물건이 있어요 → 캡처를 더 올리거나 잇기 지도 [+ 집]으로' : '목록이 더 많아요 → 같은 물건이 두 번 들어갔거나 다른 날 것이 섞였는지 [주소 목록]에서 확인')
-    + row('도착 때 누른 건수', c.pressed, df => df < 0 ? '건수를 덜 누른 P가 있어요 → 잇기 지도에서 P를 눌러 [순서·시간]의 건수 고치기' : '건수를 더 누른 P가 있어요 → P 카드의 "누른 x · 연결 y"가 다른 P부터 보기')
+    + row('도착 때 누른 건수', c.pressed, df => g.ready ? '배송할 때 잘못 누른 P가 있어요 → 아래 [누른 건수도 맞추기]를 누르면 돼요' : df < 0 ? '건수를 덜 누른 P가 있어요 → 잇기 지도에서 P를 눌러 [순서·시간]의 건수 고치기' : '건수를 더 누른 P가 있어요 → P 카드의 "누른 x · 연결 y"가 다른 P부터 보기')
     + row('집과 연결', c.linked, () => c.linked < c.list ? `캡처 목록 중 ${c.list - c.linked}집이 아직 P에 연결 안 됐어요 → 잇기 지도 [가까운 P에 자동 잇기] 또는 집 핀 → P` : '');
   const allOk = [hn, c.list, c.pressed, c.linked].every(n => n == null || n === base);
+  const fit = g.ready && g.diff.length ? `<button class="btn pri full" id="cntFit" style="margin-top:8px">누른 건수도 맞추기 (P ${g.diff.length}곳)</button>
+      <p class="help" style="margin:6px 0 0">연결된 물건 수대로 고쳐요 · ${g.diff.slice(0, 6).map(x => `${x.r.no}회 P${x.s.no} ${stopCnt(x.r, x.s)}→${x.n}`).join(', ')}${g.diff.length > 6 ? ` 외 ${g.diff.length - 6}곳` : ''}</p>`
+    : g.back.length ? `<button class="mini" id="cntBack" style="margin-top:8px;min-height:44px">배송할 때 누른 건수로 되돌리기</button>` : '';
   return `<div class="card" style="margin-top:12px"><h2 class="ch">${IC.scale}전체 수량 · 맞춰 보기</h2>
     <div style="display:flex;align-items:center;gap:8px"><input id="dTot" type="number" inputmode="numeric" min="0" max="999" value="${d.total || ''}" placeholder="그날 받은 물건 수 (예: 70)" style="flex:1;min-width:0;font-size:18px;font-weight:700" aria-label="하루 전체 수량"><span style="font-size:17px">개</span><button class="btn pri" id="dTotOk" style="flex:0 0 76px;min-height:48px">저장</button></div>
     <div class="xbox">${rows}</div>
     ${allOk ? `<p class="xok">✓ 네 숫자가 다 맞아요${c.total ? '' : ' (전체 수량을 적으면 더 확실해요)'}</p>` : `<button class="btn full" id="xMap" style="margin-top:8px">잇기 지도에서 고치기</button>`}
+    ${fit}
   </div>`;
 }
 function dayBrief(k, d) {
@@ -4522,7 +4548,7 @@ function dayBrief(k, d) {
     return `<div class="brc"><div class="brh"><b>${r.no}회차</b><span>${hm(r.startedAt || st[0].arriveAt)}–${hm(r.closedAt || st[st.length - 1].departAt)}</span></div>
       <div class="brn"><b>${n}</b>개<small>${h}집</small></div>
       <div class="brm">${fmtM(m)} · P ${r.stops.length}번</div>
-      <div class="brp"><span>1시간에</span><b>${per(n, m)}개</b></div></div>`; }).join('');
+      <div class="brp"><span>시간당</span><b>${per(n, m)}개</b></div></div>`; }).join('');
   const rndM = totM; totM += betM;   /* 하루 전체 = 회차 시간 + 회차 사이 */
   const bRows = betw.filter(x => x.all > 0).map(x => `<div class="bwalk btw">${IC.clock}<span>${x.p.no}회 마감 ${hm(x.a)} → ${x.r.no}회 시작 ${hm(x.b)} <b>${fmtM(x.all)}</b>${x.all >= 30 && !x.rest ? '<br><small>30분이 넘어요 — 쉬었으면 눌러 주세요</small>' : ''}</span>${x.rest ? `<button class="mini gpr on" data-gx="${x.p.id}|${x.a}|${x.b}">${IC.cup}휴식 ✓ (취소)</button>` : `<button class="mini gpr" data-gr="${x.p.id}|${x.a}|${x.b}">${IC.cup}휴식이었어요</button>`}</div>`).join('');
   const allH = nHouse(linked), pressed = dayCounts(k).pressed;
@@ -4572,7 +4598,7 @@ function dayBrief(k, d) {
   const cRows = cs.map(x => `<div class="bc${x === fast ? ' bfast' : x === slow ? ' bslow' : ''}">
       <div class="bc1"><b>${esc(x.c)}</b>${x === fast ? '<small>제일 빠름</small>' : x === slow ? '<small>제일 느림</small>' : ''}<span class="bcv"><b>${(Math.round(x.per * 10) / 10).toFixed(1)}</b>분<em>/집</em></span></div>
       <div class="bbar" aria-hidden="true"><i style="width:${Math.max(4, Math.round(x.per / maxPer * 100))}%"></i></div>
-      <div class="bc2">${x.hh === x.h ? x.h + '집' : x.hh + '집 · ' + x.h + '개'} · ${fmtM(x.m)} · P ${x.p}번${x.runs > 1 ? ' · ' + x.runs + '번 나눠 감' : ''}<span class="bcv">1시간에 <b>${per(x.h, x.m)}개</b></span></div></div>`).join('');
+      <div class="bc2">${x.hh === x.h ? x.h + '집' : x.hh + '집 · ' + x.h + '개'} · ${fmtM(x.m)} · P ${x.p}번${x.runs > 1 ? ' · ' + x.runs + '번 나눠 감' : ''}<span class="bcv">시간당 <b>${per(x.h, x.m)}개</b></span></div></div>`).join('');
   /* 다시 세운 P (같은 단지에서 60m 안 연속) */
   const re = [];
   rounds.forEach(r => { const st = r.stops.filter(s => s.arriveAt && s.lat != null).sort((x, y) => x.arriveAt - y.arriveAt); st.forEach((s, i) => { const n = st[i + 1]; if (n && dist(s, n) < 60) re.push(`${r.no}회 P${s.no}→P${n.no} ${Math.round(dist(s, n))}m`); }); });
@@ -4591,12 +4617,12 @@ function dayBrief(k, d) {
     <div class="bhero">
       <div class="bhh">${IC.brief}<span>${k.slice(5).replace('-', '/')} 하루 브리핑</span></div>
       <div class="bbig"><b>${tot}</b><span>개</span><em>${fmtM(totM)} 일함${totRest + betRest ? ' · 휴식 ' + fmtM(totRest + betRest) : ''} · ${rounds.length}회차${d.total && d.total !== totH ? ` · 연결 ${totH}개` : ''}</em></div>
-      <div class="bkpi"><div><b>${per(tot, totM)}<small>개</small></b><span>1시간에 물건</span></div><div><b>${per(allH, totM)}<small>집</small></b><span>1시간에 집</span></div><div><b>${(Math.round(totM / Math.max(1, tot) * 10) / 10).toFixed(1)}<small>분</small></b><span>물건 하나에</span></div></div>
+      <div class="bkpi"><div><b>${per(tot, totM)}<small>개</small></b><span>시간당</span></div><div><b>${per(allH, totM)}<small>집</small></b><span>시간당</span></div><div><b>${(Math.round(totM / Math.max(1, tot) * 10) / 10).toFixed(1)}<small>분</small></b><span>1개당</span></div></div>
     </div>
     <h3 class="bh">회차별</h3>
     <div class="brd">${rRows}</div>
     ${bRows ? bRows + `<p class="help">회차 사이 = 터미널로 돌아가기·물건 싣기. 맨 위 전체 시간과 1시간 속도에 넣었어요 (회차 ${fmtM(rndM)} + 사이 ${fmtM(betM)} = ${fmtM(totM)}). 회차 칸의 속도는 그 회차만이에요.</p>` : ''}
-    ${walkP ? `<p class="bwalk">${IC.walk}터미널에서 걸어서 <b>${walkN}개</b> · ${fmtM(walkM)}${walkN ? ` · 하나에 <b>${(Math.round(walkM / walkN * 10) / 10).toFixed(1)}분</b>` : ''}${walkP > 1 ? ` <small class="muted">(${walkP}번)</small>` : ''}</p>` : ''}
+    ${walkP ? `<p class="bwalk">${IC.walk}터미널에서 걸어서 <b>${walkN}개</b> · ${fmtM(walkM)}${walkN ? ` · 1개당 <b>${(Math.round(walkM / walkN * 10) / 10).toFixed(1)}분</b>` : ''}${walkP > 1 ? ` <small class="muted">(${walkP}번)</small>` : ''}</p>` : ''}
     ${cs.length ? `
     <h3 class="bh">단지마다 한 집에 걸린 시간<small>막대가 짧을수록 빨라요</small></h3>
     <div class="bcs">${cRows}</div>
