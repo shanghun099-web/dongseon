@@ -424,6 +424,9 @@ h2.ch{display:flex;align-items:center;gap:8px;margin-bottom:8px}h2.ch svg.i{colo
 .tle{flex:none;width:44px;padding:0;display:flex;align-items:center;justify-content:center}.tle svg.i{width:18px;height:18px}
 .tlm{display:flex;align-items:center;gap:6px;margin:-2px 0 4px 22px;padding-left:16px;border-left:2px dashed #CBD5E1;font-size:12.5px;color:var(--sub);min-height:22px}.tlm svg.i{width:15px;height:15px}
 /* 휴식 (12-18) */
+.newsc{border:1.5px solid #6EE7B7;background:#ECFDF5}.nwh{display:flex;align-items:center;gap:12px}.nwh .grow{flex:1;min-width:0}.nwh b{display:block;font-size:17px;color:#064E3B}.nwh small{font-size:14px;color:#047857}
+.nwi{flex:none;width:40px;height:40px;border-radius:12px;background:#059669;color:#fff;display:flex;align-items:center;justify-content:center}.nwh .btn{flex:none;min-height:48px;padding:0 18px;background:#fff;border-color:#6EE7B7;color:#065F46;font-weight:800}
+.newsc ul{margin:12px 0 0;padding-left:20px;font-size:15px;line-height:1.5;color:#134E4A}.newsc li+li{margin-top:4px}
 .restw{margin:0 0 12px}.restw .restb{margin:0}.restk{display:block;width:100%;min-height:44px;margin-top:6px;font-size:14px;white-space:normal}
 .rask{border:2px solid #FB923C;background:#FFF7ED}.rask b{display:flex;align-items:center;gap:8px;font-size:18px}.rask b svg{width:22px;height:22px;color:#C2410C}.rask p{margin:6px 0 10px;font-size:14px;color:#7C2D12}.rask .btn{flex:1}
 .rlen{margin:0 0 4px;font-size:17px}.rlen b{font-size:26px;font-weight:900}.rst4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}.rst4 .btn{padding:0 4px}
@@ -852,7 +855,36 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-19e';
+const APPVER = '2026-12-19f';
+/* 업데이트 표시 (12-19 사용자: 업데이트되면 됐다는 표시가 있으면 좋겠다)
+   고칠 때마다 NEWS 맨 위에 사용자에게 보일 말로 한 줄. 지난번 [확인] 누른 판(dongseon.ver) 뒤에 바뀐 것만 메인 화면 카드로 보여 준다 */
+const NEWS = [
+  { v: '2026-12-19f', t: '업데이트되면 이렇게 알려 줘요. 지금 판은 설정 맨 아래에서 볼 수 있어요' },
+  { v: '2026-12-19e', t: '휴식 = 버튼 누른 때부터 차 출발까지. 배송 건수는 그대로 남아요' },
+  { v: '2026-12-19b', t: '단지마다 지난번 세운 자리를 보여 줘요' },
+  { v: '2026-12-19a', t: '지도에서 P를 길게 눌러 주차 위치를 옮길 수 있어요' },
+];
+const LS_VER = 'dongseon.ver', verTxt = v => `${+v.slice(5, 7)}월 ${+v.slice(8, 10)}일 ${v.slice(10)}판`;
+function newsCard() {
+  const seen = localStorage.getItem(LS_VER) || ''; if (PRAC || seen >= APPVER) return '';
+  const L = NEWS.filter(n => n.v > seen && n.v <= APPVER).slice(0, 4);
+  return `<div class="card newsc" role="status"><div class="nwh"><span class="nwi">${IC.check}</span><span class="grow"><b>새 판으로 바뀌었어요</b><small>${verTxt(APPVER)}</small></span><button class="btn" id="nwOk">확인</button></div>
+    ${L.length ? `<ul>${L.map(n => `<li>${esc(n.t)}</li>`).join('')}</ul>` : ''}</div>`;
+}
+/* 앱을 켰을 때 한 번: 처음 쓰는 폰이면 조용히 적고, 바뀌었으면 어느 화면이든 짧게 알린다 (카드는 [확인] 누를 때까지 메인에) */
+function verStart() {
+  const seen = localStorage.getItem(LS_VER);
+  if (!seen && !Object.keys(S.days).length && !(CFG.depots || []).length) { localStorage.setItem(LS_VER, APPVER); render(); return; }
+  if (PRAC || (seen || '') >= APPVER || localStorage.getItem(LS_VER + 'T') === APPVER) return;
+  localStorage.setItem(LS_VER + 'T', APPVER); if (!$('nwOk')) setTimeout(() => toast('새 판으로 바뀌었어요 · ' + verTxt(APPVER)), 700);   /* 카드가 보이면 알림은 안 띄운다 (카드를 가린다) */
+}
+/* 주소 뒤에 판 번호를 붙여 다시 연다 — 그냥 새로고침은 인터넷 중간에 남은 옛 화면(10분)을 또 받을 수 있다 */
+const goNew = v => location.replace(location.pathname + '?v=' + encodeURIComponent(v));
+if (/[?&]v=/.test(location.search) && !/shared=/.test(location.search)) history.replaceState(history.state, '', location.pathname);
+async function newestVer() {
+  const t = await (await fetch('./?ver=' + Date.now(), { cache: 'no-store' })).text();
+  return (t.match(/const APPVER = '([^']+)'/) || [])[1] || '';
+}
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -881,11 +913,10 @@ setTimeout(fixFarOnce, 1500);
 async function checkUpdate() {
   if (document.hidden || curRound() || !navigator.onLine) return;
   try {
-    const t = await (await fetch('./?ver=' + Date.now(), { cache: 'no-store' })).text();
-    const m = t.match(/const APPVER = '([^']+)'/);
+    const v = await newestVer();
     /* 더 새 판일 때만, 그리고 같은 판으로는 한 번만 (인터넷 쪽에 옛 판이 남아 있어도 계속 다시 불러오지 않게) */
     const tried = sessionStorage.getItem('dongseon.upd');
-    if (m && m[1] > APPVER && tried !== m[1] && !curRound()) { sessionStorage.setItem('dongseon.upd', m[1]); toast('새 판으로 바꾸는 중…'); setTimeout(() => location.reload(), 600); }
+    if (v > APPVER && tried !== v && !curRound()) { sessionStorage.setItem('dongseon.upd', v); toast('새 판으로 바꾸는 중…'); setTimeout(() => goNew(v), 600); }
   } catch (e) {}
 }
 document.addEventListener('visibilitychange', checkUpdate);
@@ -1225,6 +1256,7 @@ function renderHome() {
   const hero = done.length ? `<div class="hero"><div class="hh"><b>오늘</b><span>${dayKey().slice(5).replace('-', '/')} · ${hm(Date.now())}</span></div>
     <div class="hm"><div><b>${day.total || todayN}개</b><span>${day.total ? '전체 수량' : '배송'}</span></div><div><b>${finN}</b><span>끝난 회차</span></div><div><b>${todayStops}</b><span>정차</span></div></div></div>` : '';
   $('main').innerHTML = `
+    ${newsCard()}
     ${hero}
     ${oldApp ? `<div class="note err" style="margin-bottom:12px"><b>예전 앱이에요.</b> 앞으로는 <b>"동선기록 GPS"</b> 앱(초록 GPS 표시 아이콘)을 써 주세요. 이 앱은 배송앱을 쓰는 동안 길을 기록하지 못해요.</div>` : ''}
     ${done.length && done.every(r => r.closedAt) ? `<div class="card" style="border:2px solid var(--blue)"><h2>배달 다 끝났나요?</h2>
@@ -1264,6 +1296,7 @@ ${carry ? `<div class="note">앞 회차에서 넘긴 주소 ${carry}건이 같�
     : `<button class="big blue" id="goCap">${IC.up}<span>캡처 올리고 시작<small>${homeSel}회차 · 사진첩이 열려요</small></span></button>
     <div class="dock2"><button class="btn" id="goPaste">글자 붙여넣고 시작</button><button class="btn" id="goPlain">주소 없이 시작</button></div>`;
   if ($('goPrac')) $('goPrac').onclick = () => pracStart(homeSel);
+  if ($('nwOk')) $('nwOk').onclick = () => { localStorage.setItem(LS_VER, APPVER); render(); };
   if ($('hmPr')) $('hmPr').onclick = pracEnter;
   if ($('hmPool')) $('hmPool').onclick = () => { recDay = dayKey(); view = 'rec'; render(); };
   $('goCap').onclick = () => { keepTime(); if (!aiKeyOk()) return; pendingStart = homeSel; $('fileIn').click(); };
@@ -4384,7 +4417,21 @@ function openSettings() {
     <label class="f" style="margin-top:18px">기록 지우기</label>
     <p class="help" style="margin-top:0">키·출발지·주소 위치 기억은 그대로 남아요. 지우기 전에 [백업 파일]을 받아 두면 안심이에요.</p>
     <div class="btns"><button class="btn del" id="sDelDay">오늘 기록 지우기</button><button class="btn del" id="sDelAll">모든 기록 지우기</button></div>
+    <label class="f" style="margin-top:18px">앱 판</label>
+    <div class="row"><span class="grow"><b>${verTxt(APPVER)}</b><br><span class="muted" id="sVerT" role="status">지금 쓰는 판이에요</span></span><button class="btn" id="sVer">새 판 확인</button></div>
     <input type="file" id="sRf" accept="application/json" hidden>`);
+  $('sVer').onclick = async () => {
+    const say = t => { if ($('sVerT')) $('sVerT').textContent = t; };
+    $('sVer').disabled = true; say('확인하는 중…');
+    try {
+      const v = await newestVer();
+      if (!v) say('확인을 못 했어요. 잠시 뒤 다시 눌러 주세요');
+      else if (v <= APPVER) say('가장 새 판이에요');
+      else if (curRound()) say('새 판이 있어요. 회차를 마감하면 바꿀 수 있어요');
+      else { say('새 판으로 바꾸는 중…'); setTimeout(() => goNew(v), 500); return; }
+    } catch (e) { say('인터넷이 안 돼서 확인을 못 했어요'); }
+    if ($('sVer')) $('sVer').disabled = false;
+  };
   document.querySelectorAll('[data-ai]').forEach(b => b.onclick = () => {
     document.querySelectorAll('[data-ai]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
   });
@@ -4538,6 +4585,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) tkNo
 
 saveCfg();
 render();
+verStart();
 const r0 = curRound(); if (r0) { reSame(r0); geocodeAll(r0); }
 /* 공유 받기용 서비스 워커 (화면 파일은 저장하지 않음) */
 if ('serviceWorker' in navigator && !APP) navigator.serviceWorker.register('./sw.js').catch(() => {});
