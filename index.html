@@ -858,10 +858,11 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-20e';
+const APPVER = '2026-12-20f';
 /* 업데이트 표시 (12-19 사용자: 업데이트되면 됐다는 표시가 있으면 좋겠다)
    고칠 때마다 NEWS 맨 위에 사용자에게 보일 말로 한 줄. 지난번 [확인] 누른 판(dongseon.ver) 뒤에 바뀐 것만 메인 화면 카드로 보여 준다 */
 const NEWS = [
+  { v: '2026-12-20f', t: '같은 집에 두 배송앱 물건이 있으면 따로 세고, 캡처 위쪽 전체 건수와 맞춰 봐요' },
   { v: '2026-12-20e', t: '브리핑 글자를 이은 것 → 연결로 바꿨어요' },
   { v: '2026-12-20d', t: '브리핑에 회차 사이 시간을 보여 주고, 하루 시간과 1시간 속도에 넣었어요' },
   { v: '2026-12-20c', t: '자이 주차 자리표에 812동 5~8라인, 813동 3~6라인, 815동을 넣었어요' },
@@ -2042,11 +2043,11 @@ function newAddr(addr, detail, src) {
 function expandUnits(x) {
   const addr = String(x.addr || x).trim(), detail = String(x.detail || '').trim(), full = addr + ' ' + detail;
   const dm = full.match(/\d+\s*동(?![가-힣])/g) || [], hos = [...full.matchAll(/(\d+)\s*호/g)].map(m => m[1]);
-  if (dm.length !== 1 || hos.length < 2) return [{ addr, detail, inv: x.inv, cnt: x.cnt }];
+  if (dm.length !== 1 || hos.length < 2) return [Object.assign({}, typeof x === 'object' ? x : null, { addr, detail })];
   const dong = dm[0].match(/\d+/)[0];
   const strip = t => t.replace(/\d+\s*동(?![가-힣])/g, ' ').replace(/\d+\s*호/g, ' ').replace(/[,·/]+/g, ' ').replace(/\s+/g, ' ').trim();
   const a2 = strip(addr) || addr, d2 = strip(detail);
-  return hos.map(h => ({ addr: a2, detail: (dong + '동 ' + h + '호' + (d2 ? ' ' + d2 : '')).trim(), inv: x.inv }));
+  return hos.map(h => ({ addr: a2, detail: (dong + '동 ' + h + '호' + (d2 ? ' ' + d2 : '')).trim(), inv: x.inv, kind: x.kind, no: x.no, kd: capKind(x) }));
 }
 function addAddresses(list, src, target) {
   const r = target || curRound(); if (!r) return 0;
@@ -2061,7 +2062,7 @@ function addAddresses(list, src, target) {
     if (ex) { if (sameItem(ex, x) === 'more') invMore++; return; }
     const a = Object.assign(newAddr(addr, detail, src), { bld: z.bld, raw: z.raw }); capMark(a, x); r.addresses.push(a); n++;
   });
-  if (invMore) setTimeout(() => toast(`같은 집인데 송장번호가 다른 ${invMore}개는 그 집 물건 수로 셌어요`), 6200);
+  if (invMore) setTimeout(() => toast(`같은 집에 온 다른 물건 ${invMore}개는 그 집 물건 수로 셌어요`), 6200);
   save(); reviewOpen = true; render(); geocodeAll(r);
   return n;
 }
@@ -2089,32 +2090,37 @@ $('fileIn').onchange = async e => {
   readCaptures(files);
 };
 let capRound = null;   /* 끝난 회차에 배달 후 캡처를 넣을 때 */
-async function readCaptures(files, poolDay, toRound) {
-  sheet(`<h3>캡처 읽는 중</h3><p id="capMsg" class="muted">사진 ${files.length}장 준비 중…</p>
-    <p class="help">받는 분 이름·전화번호는 버리고 주소와 물건 개수만 가져와요. 송장번호는 끝 4자리만 (같은 집 물건 2개를 구분하려고).</p>`);
-  try {
-    const imgs = [];
-    for (const f of files) imgs.push(...await shrinkSlices(f));
-    if (imgs.length > files.length) $('capMsg').textContent = `길게 찍은 캡처를 ${imgs.length}조각으로 나눴어요…`;
-    const out = [];
-    let order = aiOrder(), switched = '';
-    for (let i = 0; i < imgs.length; i += 4) {
-      const part = imgs.slice(i, i + 4), upto = `(${Math.min(i + 4, imgs.length)}/${imgs.length}장)`;
-      for (let k = 0; ; k++) {
-        $('capMsg').textContent = `${AI_NAME[order[0]]}가 읽는 중… ${upto}`;
-        try { out.push(...await (order[0] === 'gpt' ? askGPT(part) : askGemini(part))); break; }
-        catch (err) {
-          /* 먼저 쓸 AI가 안 되면(크레딧 끝·키 오류·한도·인터넷) 다른 쪽 키가 있을 때 그쪽으로 넘어가 이어서 읽는다 */
-          if (order.length < 2) throw err;
-          switched = `${AI_NAME[order[0]]}가 안 돼서 ${AI_NAME[order[1]]}로 읽었어요 (${netMsg(err)})`;
-          order = order.slice(1);
-        }
+/* 사진 한 장(조각 하나)에 한 번씩 물어본다. 4장을 한꺼번에 물으면 호수를 빠뜨렸다 (12-20 진짜 캡처로 확인). 4개씩 동시에 → 시간은 비슷 */
+async function readImages(files, say) {
+  const imgs = [], out = []; capHead = {};
+  for (const f of files) imgs.push(...await shrinkSlices(f));
+  if (imgs.length > files.length) say(`길게 찍은 캡처를 ${imgs.length}조각으로 나눴어요…`);
+  let order = aiOrder(), switched = '';
+  for (let i = 0; i < imgs.length; i += 4) {
+    const part = imgs.slice(i, i + 4);
+    for (;;) {
+      say(`${AI_NAME[order[0]]}가 읽는 중… (${Math.min(i + 4, imgs.length)}/${imgs.length}장)`);
+      try { (await Promise.all(part.map(u => order[0] === 'gpt' ? askGPT([u]) : askGemini([u])))).forEach(L => out.push(...L)); break; }
+      catch (err) {
+        /* 먼저 쓸 AI가 안 되면(크레딧 끝·키 오류·한도·인터넷) 다른 쪽 키가 있을 때 그쪽으로 넘어가 이어서 읽는다 */
+        if (order.length < 2) throw err;
+        switched = `${AI_NAME[order[0]]}가 안 돼서 ${AI_NAME[order[1]]}로 읽었어요 (${netMsg(err)})`;
+        order = order.slice(1);
       }
     }
+  }
+  return { out, switched };
+}
+async function readCaptures(files, poolDay, toRound) {
+  sheet(`<h3>캡처 읽는 중</h3><p id="capMsg" class="muted">사진 ${files.length}장 준비 중…</p>
+    <p class="help">받는 분 이름·전화번호는 버리고 주소와 물건 개수만 가져와요. 송장번호는 끝 4자리만 (같은 집 물건 2개를 구분하려고), 현관 비밀번호는 안 가져와요.</p>`);
+  try {
+    const { out, switched } = await readImages(files, t => { const m = $('capMsg'); if (m) m.textContent = t; });
     closeSheet();
     if (toRound) { const n = addAddresses(out, 'capture', toRound); afterRoundCap(toRound, out, n); if (switched) setTimeout(() => toast(switched), 3200); return; }
     const n = poolDay ? addToPool(poolDay, out) : addAddresses(out, 'capture');
-    toast(`새로 넣은 주소 ${n}건 · ` + capSay(out, poolDay ? pmAll(poolDay) : curRound() ? curRound().addresses : []), '', null, '', 6000);
+    const chk = poolDay ? headCheck(poolDay) : '';
+    toast((chk ? chk + ' · ' : '') + `새로 넣은 주소 ${n}건 · ` + capSay(out, poolDay ? pmAll(poolDay) : curRound() ? curRound().addresses : []), '', null, '', 6000);
     if (switched) setTimeout(() => toast(switched), 6200);
   } catch (err) {
     $('capMsg').innerHTML = '<span class="note err" style="display:block">' + esc(netMsg(err)) + '</span>';
@@ -2175,16 +2181,35 @@ async function takeIncoming(blobs, texts) {
   if (texts.length) { const n = addAddresses(texts.join('\n').split(/\n+/).map(l => l.trim()).filter(Boolean), 'share'); if (!files.length) toast('공유받은 글자에서 ' + n + '건 넣었어요'); }
   if (files.length && aiKeyOk()) readCaptures(files);
 }
-/* 스크롤 캡처(길게 이어 찍은 한 장)는 통째로 줄이면 글씨가 뭉개져서, 폭의 2배 높이씩 15% 겹쳐 잘라 따로 읽는다.
+/* 스크롤 캡처(길게 이어 찍은 한 장)는 통째로 줄이면 글씨가 뭉개져서, 폭의 2배 높이쯤씩 잘라 따로 읽는다.
+   카드 가운데를 자르면 윗집 개수(2)가 아랫집에 붙는다 (12-19 개포로138길 11) → 카드 사이 빈 줄(가로로 한 색)을 찾아 거기서만 자르고, 못 찾을 때만 40% 겹쳐 자른다.
    겹친 곳에서 두 번 읽힌 주소는 넣을 때 한 번만 들어간다 */
+function cardGaps(img) {
+  const W = img.width, H = img.height, w = 180, k = W / w, h = Math.round(H / k), c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h);
+  const px = g.getImageData(0, 0, w, h).data, out = []; let from = -1;
+  for (let y = 0; y <= h; y++) {
+    let same = y < h;
+    for (let ch = 0; same && ch < 3; ch++) { let lo = 255, hi = 0; for (let x = 0; x < w; x++) { const v = px[(y * w + x) * 4 + ch]; if (v < lo) lo = v; if (v > hi) hi = v; } if (hi - lo > 6) same = false; }
+    if (same) { if (from < 0) from = y; } else { if (from >= 0 && y - from >= 2) out.push(Math.round((from + y) / 2 * k)); from = -1; }
+  }
+  return out;
+}
+function cutParts(W, H, gaps) {
+  if (H <= W * 2.4) return [[0, H]];
+  const sh = Math.round(W * 2), parts = [];
+  for (let y = 0; ;) {
+    if (H - y <= sh) { parts.push([y, H - y]); return parts; }
+    const g = gaps.filter(v => v > y + W * 0.6 && v <= y + sh).pop();
+    if (g) { parts.push([y, g - y]); y = g; } else { parts.push([y, sh]); y += Math.round(sh * 0.6); }
+  }
+}
 function shrinkSlices(file, max = 1600) {
   return new Promise((res, rej) => {
     const img = new Image(), url = URL.createObjectURL(file);
     img.onload = () => {
       URL.revokeObjectURL(url);
-      const W = img.width, H = img.height, sh = Math.round(W * 2), step = Math.round(sh * 0.85), parts = [];
-      if (H <= W * 2.4) parts.push([0, H]);
-      else for (let y = 0; ; y += step) { const h = Math.min(sh, H - y); parts.push([y, h]); if (y + h >= H) break; }
+      const W = img.width, H = img.height, parts = cutParts(W, H, H > W * 2.4 ? cardGaps(img) : []);
       res(parts.map(([y, h]) => {
         const s = Math.min(1, max / Math.max(W, h)), c = document.createElement('canvas');
         c.width = Math.round(W * s); c.height = Math.round(h * s);
@@ -2211,17 +2236,23 @@ function shrink(file, max = 1600) {
 }
 const PROMPT = `너는 택배 배송앱 화면 캡처에서 배송 주소만 뽑는 도우미다.
 - 화면에 보이는 배송지 주소를 위에서 아래 순서대로 모두 뽑는다.
-- addr: 도로명(또는 지번)과 번지까지만. 단지 이름·동·호수는 넣지 않는다. 예) "양재대로31길 12", "일원동 615-1", "개포로 310".
-- detail: 건물·단지 이름, 동, 호수 순서로 나머지 모두. 예) "상록스타힐스 901동 706호", "202호". 없으면 "".
-- inv: 그 줄 송장번호(운송장번호)의 끝 4자리 숫자만. 안 보이면 "". 송장번호 전체는 절대 넣지 않는다.
-- cnt: 그 배송지의 물건 개수 표시를 보이는 글자 그대로. 줄마다 빠뜨리지 말고 꼭 찾아본다. 두 가지 모양이 있다.
-  · '배송대기' 같은 배송 상태 표시에 붙은 숫자: 배송대기 1 → "1", 배송대기 2 → "2"
-  · 빗금 숫자: 1/1 → "1/1", 2/2 → "2/2"
+- text: 그 배송지의 굵은 주소 글자를 처음부터 끝까지 보이는 그대로 먼저 옮겨 적는다. 두세 줄이면 이어 붙인다. 동·호수를 절대 빠뜨리지 않는다. 예) "서울특별시 강남구 영동대로 16 상록스타힐스 901동 706호".
+- addr: text 에서 도로명(또는 지번)과 번지까지만. 단지 이름·동·호수는 넣지 않는다. 예) "양재대로31길 12", "일원동 615-1", "개포로 310".
+- detail: text 에서 건물·단지 이름, 동, 호수 순서로 나머지 모두. 호수까지 꼭 넣는다. 예) "상록스타힐스 901동 706호", "202호". 없으면 "".
+- kind: 배송앱 화면은 두 가지다. 그 줄에 '배송 대기 1' 같은 글자가 있는 둥근 카드 화면이면 "대기", '1 / 1' 같은 빗금 숫자가 있는 표 화면이면 "빗금".
+- cnt: 그 배송지의 물건 개수 표시를 보이는 글자 그대로. 줄마다 빠뜨리지 말고 꼭 찾아본다.
+  · 대기 화면: 배송대기 1 → "1", 배송대기 2 → "2". 반드시 **같은 카드 안**(주소보다 아래, 카드 맨 아랫줄)에 있는 숫자만 쓴다. 바로 위 카드의 숫자를 아래 카드 주소에 붙이지 않는다.
+  · 빗금 화면: 1/1 → "1/1", 2/2 → "2/2". 주소보다 위, 같은 번호 줄에 있다.
   번지·동·호수, 목록 순번, 날짜, 시각, 화면 위쪽의 전체 건수는 개수가 아니다. 표시가 안 보이면 "". 짐작하지 않는다.
+- plus: 대기 화면에서 같은 카드의 검은 이름표 옆에 '외 1건'이 있으면 "1", '외 2건'이면 "2". 없으면 "".
+- no: 빗금 화면에서 그 줄 맨 왼쪽 No. 칸의 순번 (예: "015"). 대기 화면은 "".
+- inv: 빗금 화면에서 주소 바로 아래 10자리가 넘는 긴 송장번호의 끝 4자리 숫자만. 송장번호 전체는 절대 넣지 않는다. 대기 화면에는 송장번호가 없으니 항상 "".
+- 자물쇠 그림 옆이나 '출입 정보' 칸의 숫자는 현관 비밀번호다. inv 에도 detail 에도 절대 넣지 않는다.
 - 받는 사람 이름, 전화번호, 상품명, 요청사항은 절대 넣지 않는다.
-- 같은 캡처가 겹쳐 같은 줄(같은 송장번호)이 두 번 보이면 한 번만 넣는다. 주소가 같아도 송장번호가 다르면 다른 물건이니 따로 넣는다. 긴 캡처를 잘라 보낸 것이라 맨 위·맨 아래 줄이 잘려 있으면 그 줄은 넣지 않는다.
+- 같은 캡처가 겹쳐 같은 줄(같은 송장번호)이 두 번 보이면 한 번만 넣는다. 주소가 같아도 송장번호가 다르거나 화면 종류(kind)가 다르면 다른 물건이니 따로 넣는다. 맨 위·맨 아래 줄이 잘려 주소나 개수 표시 가운데 하나라도 안 보이면 그 줄은 넣지 않는다 (다른 사진에 온전히 나온다).
 - 글자가 잘려 확실하지 않으면 보이는 만큼만 넣는다. 지어내지 않는다.
-JSON 으로만 답한다: {"addresses":[{"addr":"...","detail":"...","inv":"1234","cnt":"2/2"}]}`;
+- heads: 화면 맨 위에 전체 건수가 보이면 적는다. 대기 화면의 '대기 37 · 완료 0' → {"kind":"대기","wait":37,"done":0}, 빗금 화면의 '전체 39' → {"kind":"빗금","all":39}. 안 보이면 빈 배열.
+JSON 으로만 답한다: {"heads":[{"kind":"빗금","all":39}],"addresses":[{"kind":"빗금","no":"015","text":"...","addr":"...","detail":"...","plus":"","cnt":"2/2","inv":"1234"}]}`;
 function aiErr(status, msg) {
   const m = String(msg || '');
   if (status === 401 || /invalid.*key|API key not valid|Incorrect API key/i.test(m)) return 'API 키가 틀렸어요. 설정에서 키를 다시 넣어 주세요.';
@@ -2238,7 +2269,19 @@ function aiOrder() {
   const first = CFG.ai === 'gemini' ? 'gemini' : 'gpt', second = first === 'gpt' ? 'gemini' : 'gpt';
   return [first, second].filter(a => a === 'gpt' ? CFG.gptKey : CFG.gemKey);
 }
-const parseList = t => { const j = JSON.parse(String(t).replace(/^```(?:json)?|```$/g, '').trim()); return Array.isArray(j) ? j : (j.addresses || []); };
+let capHead = {};   /* 이번 캡처 맨 위에 적힌 전체 건수 { A: 대기 화면, B: 빗금 화면 } — 빠진 줄이 있는지 맞춰 본다 */
+const parseList = t => {
+  const j = JSON.parse(String(t).replace(/^```(?:json)?|```$/g, '').trim()); if (Array.isArray(j)) return j;
+  (Array.isArray(j.heads) ? j.heads : []).forEach(h => { const k = capKind(h), n = k === 'A' ? (+h.wait || 0) + (+h.done || 0) : +h.all || 0; if (k && n > 0 && n < 1000) capHead[k] = Math.max(capHead[k] || 0, n); });
+  return (j.addresses || []).map(fixUnit);
+};
+/* AI 가 호수를 빠뜨리고 '804동'까지만 적은 줄 → 그대로 옮겨 적은 글자(text)에서 되찾는다 */
+function fixUnit(x) {
+  const U = /\d+\s*(호|층)|\d+\s*-\s*\d+\s*$|지하/, t = String((x && x.text) || '').trim(); if (!t) return x;
+  const own = String(x.addr || '') + ' ' + String(x.detail || ''); if (U.test(String(x.detail || '')) || /\d+\s*(호|층)/.test(own)) return x;
+  const m = t.match(/^(.*?[가-힣0-9]+(?:로|길)\s*\d+(?:-\d+)?)(?=[\s,(]|$)[\s,]*(.*)$/);
+  return m && U.test(m[2]) ? Object.assign({}, x, { addr: m[1], detail: m[2] }) : x;
+}
 async function askGPT(dataUrls) {
   const res = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + CFG.gptKey },
@@ -2696,7 +2739,7 @@ function openCloseRound() {
   $('crGo').onclick = () => {
     snap();
     const opt = (document.querySelector('[name=cr]:checked') || {}).value;
-    if (opt === 'carry') S.carry = rem.map(a => ({ addr: a.addr, detail: a.detail, src: a.src, status: a.status, lat: a.lat, lng: a.lng, found: a.found, fixed: a.fixed, qty: a.qty, invs: a.invs, capq: a.capq, bld: a.bld, raw: a.raw }));
+    if (opt === 'carry') S.carry = rem.map(a => ({ addr: a.addr, detail: a.detail, src: a.src, status: a.status, lat: a.lat, lng: a.lng, found: a.found, fixed: a.fixed, qty: a.qty, invs: a.invs, capq: a.capq, kq: a.kq, ku: a.ku, bld: a.bld, raw: a.raw }));
     const os = curStop(r); if (os && !os.departAt) { os.departAt = Date.now(); if (!os.walkAt) os.walkAt = os.arriveAt; homeLeft(r, os); }
     r.closedAt = Date.now(); r.end = hm(r.closedAt); if (!r.start) r.start = hm(r.startedAt); S.cur = null; save(); closeSheet(); view = 'main'; render(); buzz(80);
     toast(r.no + '회차를 마감했어요', '', undo);
@@ -2857,9 +2900,32 @@ const poolOf = k => { const d = S.days[k]; if (!d) return null; d.pool = d.pool 
 const hoNum = a => { const u = unitText(a); return (u.match(/(\d+)\s*호/) || u.match(/\d{3,4}-(\d{3,4})/) || [])[1] || ''; };
 /* 같은 집이 또 나왔을 때 (12-17 사용자: 같은 주소라도 송장번호가 다르면 물건 2개) — a.invs = 송장 끝 4자리들
    번호가 같거나 어느 한쪽에 번호가 없으면 같은 물건(겹친 캡처) → 'dup', 번호가 다르면 물건 수 +1 → 'more' */
-const inv4 = x => { const v = String((x && x.inv) || '').replace(/\D/g, '').slice(-4); return v.length === 4 ? v : ''; };
+/* 배송앱 화면 종류 (12-20): A = '배송 대기 1' 카드 화면(딜리래빗), B = '1 / 1' 표 화면(CJ). 모르면 '' */
+function capKind(x) { if (!x || typeof x !== 'object') return ''; if (x.kd) return x.kd; const k = String(x.kind || ''), t = String(x.cnt ?? ''); return /\d\s*\/\s*\d/.test(t) || /빗금/.test(k) ? 'B' : /대기/.test(k + t) ? 'A' : ''; }
+const capPlus = x => { const n = +((String((x && x.plus) ?? '').match(/\d+/) || [])[0] || 0); return n < 30 ? n : 0; };
+/* 카드 화면은 '배송 대기 2' 옆에 늘 '외 1건'이 같이 나온다 → 둘이 맞으면 확실한 개수 */
+const capSure = x => capKind(x) !== 'A' || +((String(x.cnt ?? '').match(/\d+/) || [])[0] || 0) - 1 === capPlus(x);
+const inv4 = x => { if (capKind(x) === 'A') return '';   /* 카드 화면엔 송장이 없다 — 현관 비밀번호를 송장으로 읽은 적이 있다 */ const v = String((x && x.inv) || '').replace(/\D/g, '').slice(-4); return v.length === 4 ? v : ''; };
 function sameItem(ex, x) {
-  const v = inv4(x), q = capN(x), have = ex.invs || [];
+  const v = inv4(x), q = capN(x), have = ex.invs || [], kd = capKind(x);
+  /* 화면 종류마다 따로 센다: 같은 집이 두 배송앱에 다 있으면 서로 다른 물건이다
+     (12-19 자이 806동 1821호·804동 1008호 — 겹친 캡처로 보고 하나씩 버려서 76개가 75개로 나왔다) */
+  if (kd && ex.kq) {
+    const n0 = ex.kq[kd] || 0, had = qtyOf(ex), sameNo = x && x.no && (ex.nos || []).includes(String(x.no)), add = kd === 'B' && v && have.length && !have.includes(v) && !sameNo; let n;
+    if (!n0) n = q || 1;
+    else if (kd === 'A') n = capSure(x) === !ex.ku ? Math.max(n0, q) : capSure(x) ? q || n0 : n0;
+    else if (add) n = q > 1 && q === n0 ? Math.max(q, have.length + 1) : n0 + (q || 1);
+    else n = Math.max(n0, q);
+    if (v && !have.includes(v) && !sameNo) ex.invs = have.concat(v);
+    if (kd === 'B' && x.no && !sameNo) ex.nos = (ex.nos || []).concat(String(x.no));
+    if (kd === 'A') { if (capSure(x)) delete ex.ku; else if (!n0) ex.ku = true; }
+    ex.kq[kd] = n; if (n !== n0) ex.qty = Math.max(1, had - n0 + n);
+    if (q) ex.capq = q;
+    return !n0 || (add && n > n0) ? 'more' : 'dup';
+  }
+  const out = sameItem0(ex, v, q, have); if (kd) { ex.kq = { [kd]: qtyOf(ex) }; if (!capSure(x)) ex.ku = true; } return out;
+}
+function sameItem0(ex, v, q, have) {
   const up = n => { if (n > qtyOf(ex)) ex.qty = n; };
   if (!v || have.includes(v) || !have.length) {   /* 겹친 캡처: 더하지 않고 큰 쪽 */
     if (v && !have.length) ex.invs = [v];
@@ -2873,11 +2939,19 @@ function sameItem(ex, x) {
 }
 /* 캡처에 적힌 물건 개수 (12-19 사용자: 배송대기 1 = 1개·2 = 2개, 1/1 = 1개·2/2 = 2개). 빗금은 뒤 숫자. 표시가 없거나 이상하면 0 */
 function capN(x) {
+  if (capKind(x) === 'A' && capPlus(x)) return capPlus(x) + 1;   /* '외 1건' = 2개 */
   const t = String((x && x.cnt) ?? ''), m = t.match(/(\d+)\s*\/\s*(\d+)/), n = m ? +m[2] : +((t.match(/\d+/) || [])[0] || 0);
   return n >= 1 && n <= 30 ? n : 0;
 }
 /* 캡처로 새로 넣는 집에 송장 끝자리·개수 적기 */
-function capMark(a, x) { if (inv4(x)) a.invs = [inv4(x)]; const q = capN(x); if (q) a.capq = q; if (q > 1) a.qty = q; return a; }
+function capMark(a, x) { if (inv4(x)) a.invs = [inv4(x)]; const q = capN(x); if (q) a.capq = q; if (q > 1) a.qty = q; const kd = capKind(x); if (kd) { a.kq = { [kd]: q || 1 }; if (!capSure(x)) a.ku = true; if (kd === 'B' && x.no) a.nos = [String(x.no)]; } return a; }
+/* 캡처 맨 위 전체 건수와 읽은 물건 수 맞춰 보기. 맞으면 '' */
+function headCheck(k) {
+  const d = S.days[k]; if (!d || !Object.keys(capHead).length) return '';
+  d.capHead = Object.assign({}, d.capHead, capHead); save();
+  const nm = { A: '배송 대기 화면', B: '1/1 화면' };
+  return Object.keys(capHead).map(t => { const n = pmAll(k).reduce((m, a) => m + ((a.kq || {})[t] || 0), 0), df = n - capHead[t]; return df ? `⚠ ${nm[t]}은 전체 ${capHead[t]}개인데 ${n}개 읽었어요 (${Math.abs(df)}개 ${df < 0 ? '모자람 — 빠진 캡처가 있는지 보세요' : '많음 — 주소 목록의 개수를 보세요'})` : ''; }).filter(Boolean).join(' · ');
+}
 /* 캡처를 읽은 뒤 알림: 집 수와 물건 수를 늘 같이 보여 준다 */
 function capSay(out, L) {
   const no = out.filter(x => !capN(x)).length;
@@ -2909,7 +2983,7 @@ function addToPool(k, list) {
     const a = Object.assign(newAddr(addr, detail, 'after'), { bld: t.bld, raw: t.raw }); capMark(a, x); d.pool.push(a); n++;
   });
   save(); render(); geocodeAll(P);
-  if (moved || more) setTimeout(() => toast([moved ? `미리 올린 주소 ${moved}건은 겹쳐서 하나로 합쳤어요` : '', more ? `송장번호가 다른 같은 집 물건 ${more}개는 물건 수로 셌어요` : ''].filter(Boolean).join(' · ')), 6200);
+  if (moved || more) setTimeout(() => toast([moved ? `미리 올린 주소 ${moved}건은 겹쳐서 하나로 합쳤어요` : '', more ? `같은 집에 온 다른 물건 ${more}개는 그 집 물건 수로 셌어요` : ''].filter(Boolean).join(' · ')), 6200);
   return n;
 }
 async function dayPlan(k) {
@@ -4412,11 +4486,13 @@ function dayTotalCard(k, d) {
   const c = dayCounts(k), base = c.total || c.list;
   const row = (name, n, tip) => { if (n == null) return ''; const df = n - base, ok = !df;
     return `<div class="xc"><span>${name}</span><b>${n}개</b><em class="${ok ? 'ok' : df < 0 ? 'lack' : 'over'}">${name === (c.total ? '전체 수량' : '캡처 목록') ? '기준' : ok ? '✓ 맞음' : df < 0 ? -df + '개 모자람' : df + '개 많음'}</em></div>${ok || !tip || name === (c.total ? '전체 수량' : '캡처 목록') || !tip(df) ? '' : `<p class="xt">${tip(df)}</p>`}`; };
+  const hd = d.capHead, hn = hd ? (hd.A || 0) + (hd.B || 0) : null;
   const rows = (c.total ? row('전체 수량', c.total) : '')
+    + row('캡처 위쪽 숫자' + (hd && hd.A && hd.B ? ` (${hd.A}+${hd.B})` : ''), hn, df => '배송앱 화면 맨 위에 적힌 전체 건수예요 → 안 올린 화면이 있는지 보세요')
     + row('캡처 목록', c.list, df => df < 0 ? '캡처에 안 들어간 물건이 있어요 → 캡처를 더 올리거나 잇기 지도 [+ 집]으로' : '목록이 더 많아요 → 같은 물건이 두 번 들어갔거나 다른 날 것이 섞였는지 [주소 목록]에서 확인')
     + row('도착 때 누른 건수', c.pressed, df => df < 0 ? '건수를 덜 누른 P가 있어요 → 잇기 지도에서 P를 눌러 [순서·시간]의 건수 고치기' : '건수를 더 누른 P가 있어요 → P 카드의 "누른 x · 연결 y"가 다른 P부터 보기')
     + row('집과 연결', c.linked, () => c.linked < c.list ? `캡처 목록 중 ${c.list - c.linked}집이 아직 P에 연결 안 됐어요 → 잇기 지도 [가까운 P에 자동 잇기] 또는 집 핀 → P` : '');
-  const allOk = [c.list, c.pressed, c.linked].every(n => n == null || n === base);
+  const allOk = [hn, c.list, c.pressed, c.linked].every(n => n == null || n === base);
   return `<div class="card" style="margin-top:12px"><h2 class="ch">${IC.scale}전체 수량 · 맞춰 보기</h2>
     <div style="display:flex;align-items:center;gap:8px"><input id="dTot" type="number" inputmode="numeric" min="0" max="999" value="${d.total || ''}" placeholder="그날 받은 물건 수 (예: 70)" style="flex:1;min-width:0;font-size:18px;font-weight:700" aria-label="하루 전체 수량"><span style="font-size:17px">개</span><button class="btn pri" id="dTotOk" style="flex:0 0 76px;min-height:48px">저장</button></div>
     <div class="xbox">${rows}</div>
@@ -4781,6 +4857,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) tkNo
 
 saveCfg();
 tidyAll();
+/* 한 번만 (12-20): 현관 비밀번호를 송장 끝자리로 잘못 적어 둔 것이 있어, 지난 날의 송장 끝자리는 모두 지운다 (겹친 캡처 거를 때만 쓰던 것) */
+if (!localStorage.getItem('dongseon.inv1220')) { Object.keys(S.days).forEach(k => { if (k < dayKey()) pmAll(k).forEach(a => { delete a.invs; }); }); localStorage.setItem('dongseon.inv1220', '1'); save(); }
 render();
 verStart();
 const r0 = curRound(); if (r0) { reSame(r0); geocodeAll(r0); }
