@@ -77,7 +77,7 @@ main{padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(210px + var(-
 #flash.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
 #flash b{display:block;font-size:48px;font-weight:900;line-height:1.1;white-space:nowrap}
 #flash span{font-size:20px;font-weight:700;opacity:.9;display:block;margin-top:4px}
-.dock2 .btn{flex:1;min-height:48px}
+.dock2 .btn{flex:1;min-height:48px;word-break:keep-all}
 .dock2.d3 .btn{white-space:nowrap;padding:0 4px;font-size:15px;min-width:0}
 .dock2 .btn.warn{font-weight:700}
 
@@ -444,7 +444,12 @@ body.prac #top{background:#9A3412;box-shadow:0 2px 10px rgba(154,52,18,.3)}
 #pracBar .btn:disabled{opacity:.45}
 .big.orange{background:#EA580C;color:#fff}.big.orange small{color:#FFEDD5}
 @media (orientation:landscape) and (max-height:500px){#pracBar{display:flex;align-items:center;gap:10px;padding-top:4px;padding-bottom:4px}#pracBar .prt{margin:0;flex-direction:column;gap:0;white-space:nowrap}#pracBar .prbs{flex:1}}
-.prb{margin-top:4px;border:1.5px dashed #FB923C;color:#9A3412;background:#FFF7ED;font-weight:700}.prb svg.i{color:#EA580C}
+.prb{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px 14px 10px 12px;margin-bottom:12px;text-align:left;background:#fff;color:var(--ink,#0F172A);border:1px solid #E0E7F1;border-radius:var(--r);box-shadow:0 1px 2px rgba(16,24,40,.05),0 3px 10px rgba(16,24,40,.05);transition:transform .12s,background .12s}
+.prb b{flex:1;font-size:18px;font-weight:800;letter-spacing:-.2px}
+.prb .pri{flex:none;width:42px;height:42px;border-radius:12px;background:linear-gradient(145deg,#FB923C,#EA580C);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(234,88,12,.28)}
+.prb .pri svg{width:22px;height:22px;color:#fff;stroke:#fff;fill:#fff}
+.prb .prv{flex:none;width:22px;height:22px;fill:none;stroke:#64748B;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.prb:active{transform:scale(.985);background:#FFF7ED}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /* 가로 화면(높이가 낮을 때): 아래 버튼을 낮게, 옆으로 나란히 */
 @media (max-height:500px){
@@ -836,7 +841,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-19b';
+const APPVER = '2026-12-19c';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -1230,7 +1235,7 @@ ${carry ? `<div class="note">앞 회차에서 넘긴 주소 ${carry}건이 같�
     ${done.length ? `<div class="card"><h2>오늘 한 회차</h2>${done.map(r => `<div class="li"><div class="grow"><div class="a">${r.no}회차 · ${esc(r.start || '')}~${esc(r.end || '')}</div><div class="s">정차 ${r.stops.length} · 배송 ${r.addresses.filter(a => a.done).length}건 · 주소 ${r.addresses.length}건${r.closedAt ? ' · ' + hm(r.closedAt) + ' 마감' : ''}</div></div>
       ${r.closedAt ? `<button class="mini" data-dr="${r.id}">캡처·짝짓기</button>` : ''}</div>`).join('')}
       <p class="help">끝난 회차의 배달 캡처는 회차 칸이나 [캡처·짝짓기]를 눌러 올려요.</p></div>` : ''}
-    ${PRAC ? '' : `<button class="btn full prb" id="hmPr">${IC.play}연습 모드 — 가짜 주소로 해 보기 (진짜 기록과 따로)</button>`}`;
+    ${PRAC ? '' : `<button class="prb" id="hmPr"><span class="pri">${IC.play}</span><b>연습 모드</b><svg class="prv" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>`}`;
   /* 마감한 회차 다시 열기: 마감 시각·끝 시각을 지우고 그 회차로 돌아간다 */
   document.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => openDoneRound(done.find(x => x.id === b.dataset.dr)));
   document.querySelectorAll('[data-rn]').forEach(b => b.onclick = () => {
