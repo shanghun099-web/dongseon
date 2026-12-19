@@ -394,6 +394,12 @@ h2.ch{display:flex;align-items:center;gap:8px;margin-bottom:8px}h2.ch svg.i{colo
 .brief .bc.bfast{background:#F0FDF4}.brief .bc.bfast small{background:#DCFCE7;color:#047857}
 .brief .bc.bslow{background:#FFF7ED}.brief .bc.bslow small{background:#FFEDD5;color:#C2410C}
 .brief .bc1 .bcv b{font-size:20px;font-weight:900;font-variant-numeric:tabular-nums}.brief .bc1 .bcv em{font-style:normal;font-size:12px;color:var(--sub);margin-left:1px}
+.bc4{display:grid;grid-template-columns:1fr 1fr 1fr .9fr;margin-top:8px;font-size:13.5px;font-weight:700;color:#334155}.bc4 span{display:inline-flex;align-items:baseline;gap:2px;white-space:nowrap}.bc4 b{font-size:19px;font-weight:900;color:var(--dark);font-variant-numeric:tabular-nums}.bc4 svg.i{width:18px;height:18px;color:var(--blue);align-self:center;margin-right:3px;flex:none}
+.bcp{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;padding-top:7px;border-top:1px dashed var(--line);font-size:14px;font-weight:600;color:var(--sub)}.bcp em{font-style:normal;font-weight:800;white-space:nowrap}.bcp .up{color:#047857}.bcp .dn{color:#B45309}
+.brief .help svg.i{width:15px;height:15px;vertical-align:-3px;margin-right:2px}
+.brief .bc1 small{white-space:nowrap;flex:none}.brief .bc1>b{letter-spacing:-.3px}
+@media(max-width:430px){.brief .bc1{font-size:15px;gap:5px}.brief .bc1 small{font-size:11.5px;padding:2px 6px}}
+@media(max-width:355px){.brief .bc1 .bcv em{display:none}.bc4 b{font-size:16px}.bc4{font-size:12.5px}.bc4 svg.i{width:15px;height:15px;margin-right:2px}}
 .bbar{height:8px;border-radius:4px;background:#E8EDF4;margin:6px 0 6px;overflow:hidden}
 .bbar i{display:block;height:100%;border-radius:4px;background:#60A5FA}
 .bc.bfast .bbar i{background:#10B981}.bc.bslow .bbar i{background:#F97316}
@@ -654,6 +660,7 @@ function undo() { const u = load(LS_UNDO, null); if (u) { S = u; save(); render(
 
 /* ═════════ 아이콘 ═════════ */
 const IC = {
+  hse: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7M5 10v10h14V10M10 20v-6h4v6"/></svg>',
   park: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/></svg>',
   walk: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="13" cy="4" r="2"/><path d="m9 20 3-6 3 3v4M7 12l3-3 4 1 3 3M10 9l-1 5"/></svg>',
   car: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M5 17h14v-5l-2-5H7l-2 5z"/><circle cx="7.5" cy="17.5" r="1.5"/><circle cx="16.5" cy="17.5" r="1.5"/><path d="M5 12h14"/></svg>',
@@ -858,10 +865,11 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-20h';
+const APPVER = '2026-12-20i';
 /* 업데이트 표시 (12-19 사용자: 업데이트되면 됐다는 표시가 있으면 좋겠다)
    고칠 때마다 NEWS 맨 위에 사용자에게 보일 말로 한 줄. 지난번 [확인] 누른 판(dongseon.ver) 뒤에 바뀐 것만 메인 화면 카드로 보여 준다 */
 const NEWS = [
+  { v: '2026-12-20i', t: '단지마다 집·물건·시간·정차가 크게 보이고, 지난 평균보다 빨라졌는지 나와요' },
   { v: '2026-12-20h', t: '브리핑의 단지 순서와 제일 빠름을 시간당 물건 수로 정해요' },
   { v: '2026-12-20g', t: '맞춰 보기에 [누른 건수도 맞추기] 단추가 생겼어요. 집을 다 연결하면 나와요' },
   { v: '2026-12-20f', t: '같은 집에 두 배송앱 물건이 있으면 따로 세고, 캡처 위쪽 전체 건수와 맞춰 봐요' },
@@ -4526,6 +4534,47 @@ function dayTotalCard(k, d) {
     ${fit}
   </div>`;
 }
+/* 그날 단지마다: h 물건 수, m 걸린 분, p 정차 수, list 집들. cOf = 집 → 단지 이름 */
+function dayCplx(rounds, linked) {
+  /* 단지 묶기: 도로명 주소 뼈대 */
+  const keyOf = a => (a.road || roadShort(baseOf(a.addr)) || a.addr).replace(/\s*,.*$/, '').trim();
+  const grp = new Map();
+  linked.forEach(a => { const g = keyOf(a); if (!grp.has(g)) grp.set(g, []); grp.get(g).push(a); });
+  const label = new Map();
+  grp.forEach((items, g) => { const nm = aptName(items), apt = nm || items.some(a => dongOf(a)); label.set(g, apt && items.length >= 2 ? (nm || g) : '빌라·주택'); });   /* 1집뿐인 단지는 빌라·주택과 같이 */
+  const cOf = a => label.get(keyOf(a));
+  const out = new Map();
+  rounds.forEach(r => {
+    const st = r.stops.filter(s => s.arriveAt).sort((x, y) => x.arriveAt - y.arriveAt);
+    /* P 마다 어느 단지인지 (이은 집이 가장 많은 쪽) */
+    const pc = st.map(s => { const hs = r.addresses.filter(a => a.done && a.stopId === s.id); const c = {}; hs.forEach(a => c[cOf(a)] = (c[cOf(a)] || 0) + 1); const top = Object.entries(c).sort((x, y) => y[1] - x[1])[0]; return { s, hs, c: top ? top[0] : null }; });
+    /* 이어진 P 묶음(같은 단지 연속)마다 첫 도착 ~ 마지막 출발 */
+    let run = null;
+    const flush = () => { if (!run) return; const o = out.get(run.c) || { h: 0, p: 0, m: 0, runs: 0, rs: new Set(), list: [] }; o.h += run.h; o.p += run.p; o.list.push(...run.list); o.m += Math.max(1, Math.round((run.t1 - run.t0 - restIn(r, run.t0, run.t1)) / 60000)); o.runs++; o.rs.add(r.no); out.set(run.c, o); run = null; };
+    pc.forEach(x => {
+      if (x.s.rest) { flush(); return; }   /* 휴식은 단지 시간에 안 섞는다 */
+      if (x.s.walkHome) return;   /* 걸어서 배달은 단지 시간에 안 섞는다 (dayBrief 가 따로 센다) */
+      if (!x.c) return;
+      const t1 = x.s.departAt || x.s.arriveAt;
+      if (run && run.c === x.c) { run.h += qtySum(x.hs); run.p++; run.t1 = Math.max(run.t1, t1); run.list.push(...x.hs); }
+      else { flush(); run = { c: x.c, h: qtySum(x.hs), p: 1, t0: x.s.arriveAt, t1, list: x.hs.slice() }; }
+    });
+    flush();
+  });
+  return { cOf, out };
+}
+/* 단지마다 지난 날 평균 (12-20 사용자: 비교까지 넣어줘 — Reitti 앱의 기간 비교 생각만 빌림).
+   k 보다 앞선 날 가운데 집을 80% 넘게 연결한 날만, 단지마다 가까운 10일까지. 평균 = 물건 합 ÷ 시간 합 → Map 이름 → { n 며칠, rate } */
+function cplxPast(k) {
+  const sum = new Map();
+  Object.keys(S.days).filter(x => x < k).sort().reverse().slice(0, 60).forEach(x => {
+    const d = S.days[x], rounds = d.rounds.filter(r => r.stops.some(s => s.arriveAt)), linked = rounds.flatMap(r => r.addresses.filter(a => a.done && a.stopId));
+    if (!linked.length || rounds.some(r => !r.closedAt) || qtySum(linked) < qtySum(pmAll(x)) * 0.8) return;
+    dayCplx(rounds, linked).out.forEach((o, c) => { const t = sum.get(c) || { n: 0, h: 0, m: 0 }; if (t.n >= 10) return; t.n++; t.h += o.h; t.m += o.m; sum.set(c, t); });
+  });
+  sum.forEach(t => { t.rate = t.h / t.m * 60; });
+  return sum;
+}
 function dayBrief(k, d) {
   const rounds = d.rounds.filter(r => r.stops.some(s => s.arriveAt));
   const linked = rounds.flatMap(r => r.addresses.filter(a => a.done && a.stopId));
@@ -4553,31 +4602,12 @@ function dayBrief(k, d) {
   const rndM = totM; totM += betM;   /* 하루 전체 = 회차 시간 + 회차 사이 */
   const bRows = betw.filter(x => x.all > 0).map(x => `<div class="bwalk btw">${IC.clock}<span>${x.p.no}회 마감 ${hm(x.a)} → ${x.r.no}회 시작 ${hm(x.b)} <b>${fmtM(x.all)}</b>${x.all >= 30 && !x.rest ? '<br><small>30분이 넘어요 — 쉬었으면 눌러 주세요</small>' : ''}</span>${x.rest ? `<button class="mini gpr on" data-gx="${x.p.id}|${x.a}|${x.b}">${IC.cup}휴식 ✓ (취소)</button>` : `<button class="mini gpr" data-gr="${x.p.id}|${x.a}|${x.b}">${IC.cup}휴식이었어요</button>`}</div>`).join('');
   const allH = nHouse(linked), pressed = dayCounts(k).pressed;
-  /* 단지 묶기: 도로명 주소 뼈대 */
-  const keyOf = a => (a.road || roadShort(baseOf(a.addr)) || a.addr).replace(/\s*,.*$/, '').trim();
-  const grp = new Map();
-  linked.forEach(a => { const g = keyOf(a); if (!grp.has(g)) grp.set(g, []); grp.get(g).push(a); });
-  const label = new Map();
-  grp.forEach((items, g) => { const nm = aptName(items), apt = nm || items.some(a => dongOf(a)); label.set(g, apt && items.length >= 2 ? (nm || g) : '빌라·주택'); });   /* 1집뿐인 단지는 빌라·주택과 같이 */
-  const cOf = a => label.get(keyOf(a));
-  /* P 마다 어느 단지인지 (이은 집이 가장 많은 쪽) */
-  const out = new Map(), gaps = [], clean = [];
+  const { cOf, out } = dayCplx(rounds, linked), gaps = [], clean = [];
   let walkN = 0, walkM = 0, walkP = 0;
   rounds.forEach(r => {
     const st = r.stops.filter(s => s.arriveAt).sort((x, y) => x.arriveAt - y.arriveAt);
     const pc = st.map(s => { const hs = r.addresses.filter(a => a.done && a.stopId === s.id); const c = {}; hs.forEach(a => c[cOf(a)] = (c[cOf(a)] || 0) + 1); const top = Object.entries(c).sort((x, y) => y[1] - x[1])[0]; return { s, hs, c: top ? top[0] : null }; });
-    /* 이어진 P 묶음(같은 단지 연속)마다 첫 도착 ~ 마지막 출발 */
-    let run = null;
-    const flush = () => { if (!run) return; const o = out.get(run.c) || { h: 0, p: 0, m: 0, runs: 0, rs: new Set(), list: [] }; o.h += run.h; o.p += run.p; o.list.push(...run.list); o.m += Math.max(1, Math.round((run.t1 - run.t0 - restIn(r, run.t0, run.t1)) / 60000)); o.runs++; o.rs.add(r.no); out.set(run.c, o); run = null; };
-    pc.forEach(x => {
-      if (x.s.rest) { flush(); return; }   /* 휴식은 단지 시간에 안 섞는다 */
-      if (x.s.walkHome) { walkN += qtySum(x.hs) || (x.s.cnt || 0); walkM += Math.max(1, Math.round(((x.s.departAt || x.s.arriveAt) - x.s.arriveAt - restMs(x.s)) / 60000)); walkP++; return; }   /* 걸어서 배달은 단지 시간에 안 섞는다 */
-      if (!x.c) return;
-      const t1 = x.s.departAt || x.s.arriveAt;
-      if (run && run.c === x.c) { run.h += qtySum(x.hs); run.p++; run.t1 = Math.max(run.t1, t1); run.list.push(...x.hs); }
-      else { flush(); run = { c: x.c, h: qtySum(x.hs), p: 1, t0: x.s.arriveAt, t1, list: x.hs.slice() }; }
-    });
-    flush();
+    pc.forEach(x => { if (x.s.rest || !x.s.walkHome) return; walkN += qtySum(x.hs) || (x.s.cnt || 0); walkM += Math.max(1, Math.round(((x.s.departAt || x.s.arriveAt) - x.s.arriveAt - restMs(x.s)) / 60000)); walkP++; });
     /* 빈 시간 (P 사이 8분 넘게 도착 기록 없음) · 정리할 기록 */
     pc.forEach((x, i) => {
       const nx = pc[i + 1];
@@ -4595,11 +4625,15 @@ function dayBrief(k, d) {
   const maxRate = Math.max(1, ...cs.map(x => x.rate));
   const apts = cs.filter(x => x.c !== '빌라·주택' && x.h >= 2);
   const fast = apts.length > 1 ? apts.reduce((a, b) => a.rate >= b.rate ? a : b) : null, slow = apts.length > 1 ? apts.reduce((a, b) => a.rate <= b.rate ? a : b) : null;
-  /* 폰 폭에 표는 좁아서 한 단지 = 두 줄 */
+  const past = cplxPast(k);
+  /* 1개 차이는 흔들림으로 보고 '비슷함'. 빼는 값은 화면에 보이는 숫자끼리 */
+  const pastRow = x => { const t = past.get(x.c); if (!t) return past.size ? '<div class="bcp"><span>지난 기록이 아직 없어요</span></div>' : ''; const a = Math.round(t.rate), df = per(x.h, x.m) - a;
+    return `<div class="bcp"><span>지난 ${t.n}일 평균 ${a}개</span>${Math.abs(df) <= 1 ? '<em>비슷함</em>' : df > 0 ? `<em class="up">▲ ${df}개 빨라짐</em>` : `<em class="dn">▼ ${-df}개 느려짐</em>`}</div>`; };
   const cRows = cs.map(x => `<div class="bc${x === fast ? ' bfast' : x === slow ? ' bslow' : ''}">
       <div class="bc1"><b>${esc(x.c)}</b>${x === fast ? '<small>제일 빠름</small>' : x === slow ? '<small>제일 느림</small>' : ''}<span class="bcv"><em>시간당 </em><b>${per(x.h, x.m)}</b>개</span></div>
       <div class="bbar" aria-hidden="true"><i style="width:${Math.max(4, Math.round(x.rate / maxRate * 100))}%"></i></div>
-      <div class="bc2">${x.hh === x.h ? x.h + '집' : x.hh + '집 · ' + x.h + '개'} · ${fmtM(x.m)} · P ${x.p}번${x.runs > 1 ? ' · ' + x.runs + '번 나눠 감' : ''}<span class="bcv">한 집에 <b>${(Math.round(x.per * 10) / 10).toFixed(1)}분</b></span></div></div>`).join('');
+      <div class="bc4">${[[IC.hse, x.hh, '집'], [IC.box, x.h, '개'], [IC.clock, x.m, '분'], [IC.park, x.p, '번']].map(([ic, n, u]) => `<span>${ic}<b>${n}</b>${u}</span>`).join('')}</div>
+      ${pastRow(x)}</div>`).join('');
   /* 다시 세운 P (같은 단지에서 60m 안 연속) */
   const re = [];
   rounds.forEach(r => { const st = r.stops.filter(s => s.arriveAt && s.lat != null).sort((x, y) => x.arriveAt - y.arriveAt); st.forEach((s, i) => { const n = st[i + 1]; if (n && dist(s, n) < 60) re.push(`${r.no}회 P${s.no}→P${n.no} ${Math.round(dist(s, n))}m`); }); });
@@ -4627,7 +4661,7 @@ function dayBrief(k, d) {
     ${cs.length ? `
     <h3 class="bh">단지마다 시간당 물건 수<small>막대가 길수록 빨라요</small></h3>
     <div class="bcs">${cRows}</div>
-    <p class="help">걸린 시간 = 그 단지 첫 P 도착 ~ 마지막 P 출발 (가운데 빈 시간 포함) · 개 = 물건 수 (한 집에 물건 여러 개면 집 1·개 여러 개)</p>` : ''}
+    <p class="help">${IC.hse}집 · ${IC.box}물건 · ${IC.clock}걸린 시간(그 단지 첫 P 도착 ~ 마지막 P 출발) · ${IC.park}정차${past.size && Math.max(...[...past.values()].map(t => t.n)) < 5 ? '<br>지난 평균은 아직 며칠 안 돼요 — 참고만 하세요' : ''}</p>` : ''}
     ${notes.length ? `<h3 class="bh">눈에 띄는 것</h3><div class="bis-w">${notes.join('')}</div>` : ''}
     ${clean.length ? `<div class="bclean"><div class="bis"><span class="bic">${IC.edit}</span><span class="bit"><b>정리할 기록 ${clean.length}개</b><small>지도에서 그 P를 눌러 [지우기]나 [순서·시간]으로</small></span></div>
       <div class="bib">${clean.map(c => `<div class="bil">${esc(c)}</div>`).join('')}</div><button class="btn full" id="bfMap">잇기 지도에서 정리하기</button></div>` : ''}
