@@ -424,6 +424,10 @@ h2.ch{display:flex;align-items:center;gap:8px;margin-bottom:8px}h2.ch svg.i{colo
 .tle{flex:none;width:44px;padding:0;display:flex;align-items:center;justify-content:center}.tle svg.i{width:18px;height:18px}
 .tlm{display:flex;align-items:center;gap:6px;margin:-2px 0 4px 22px;padding-left:16px;border-left:2px dashed #CBD5E1;font-size:12.5px;color:var(--sub);min-height:22px}.tlm svg.i{width:15px;height:15px}
 /* 휴식 (12-18) */
+.restw{margin:0 0 12px}.restw .restb{margin:0}.restk{display:block;width:100%;min-height:44px;margin-top:6px;font-size:14px;white-space:normal}
+.rask{border:2px solid #FB923C;background:#FFF7ED}.rask b{display:flex;align-items:center;gap:8px;font-size:18px}.rask b svg{width:22px;height:22px;color:#C2410C}.rask p{margin:6px 0 10px;font-size:14px;color:#7C2D12}.rask .btn{flex:1}
+.rlen{margin:0 0 4px;font-size:17px}.rlen b{font-size:26px;font-weight:900}.rst4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}.rst4 .btn{padding:0 4px}
+.pill.rsp{background:#E2E8F0;color:#334155}
 .restb{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;margin:0 0 12px;padding:10px 14px;border-radius:14px;border:1.5px dashed #94A3B8;background:#fff;color:var(--dark);font-weight:800;font-size:16px;text-align:left;cursor:pointer}
 .restb svg.i{width:24px;height:24px;color:#64748B;flex:none}.restb span{flex:1}.restb small{font-size:12px;font-weight:600;color:var(--sub)}
 .restb.on{background:#475569;border:1.5px solid #475569;color:#fff}.restb.on svg.i,.restb.on small{color:#E2E8F0}
@@ -571,7 +575,14 @@ const dayDone = r => r.addresses.filter(a => a.done).length;
 const stopN = (r, s) => r.addresses.filter(a => a.stopId === s.id).length;
 const stopCnt = (r, s) => s.rest ? 0 : s.cnt != null ? s.cnt : stopN(r, s);   /* 휴식 P 는 늘 0건 (cnt 는 건드리지 않는다 — 건수 누른 회차로 잘못 보이지 않게) */
 /* 휴식 (12-18 사용자: 차 세우고 쉬는 시간) — 휴식 P(s.rest) 의 도착~출발 + 빈 시간을 휴식으로 적은 것(r.rests [{a,b}]) */
-const restSpans = r => [...r.stops.filter(s => s.rest && s.arriveAt).map(s => ({ a: s.arriveAt, b: s.departAt || s.arriveAt })), ...(r.rests || [])];
+/* 12-19 사용자: 배송하고 차에 와서 [휴식] → 휴식 = 누른 시각 ~ 차 출발, 배송 건수는 그대로.
+   s.restAt = 누른 시각(차 출발까지 휴식) · s.rests [{a,b}] = 그 P 안에서 [휴식 끝]을 눌러 끝낸 휴식 · s.rest = 배송 없이 쉬기만 한 P (도착부터 휴식, 0건) */
+const stopRests = s => { if (!s.arriveAt) return []; const e = s.departAt || (s === curStop() ? Date.now() : s.arriveAt);
+  return (s.rest ? [{ a: s.arriveAt, b: e }] : [...(s.rests || []), ...(s.restAt ? [{ a: s.restAt, b: e }] : [])]).map(z => ({ a: Math.max(z.a, s.arriveAt), b: Math.min(z.b, e) })).filter(z => z.b > z.a); };
+const restMs = s => stopRests(s).reduce((m, z) => m + z.b - z.a, 0);
+const resting = s => !!(s.rest || s.restAt);
+const restTxt = ms => { const m = Math.round(ms / 60000); return m < 1 ? Math.round(ms / 1000) + '초' : m < 60 ? m + '분' : Math.floor(m / 60) + '시간' + (m % 60 ? ' ' + m % 60 + '분' : ''); };
+const restSpans = r => [...r.stops.flatMap(stopRests), ...(r.rests || [])];
 const restIn = (r, a, b) => restSpans(r).reduce((m, x) => m + Math.max(0, Math.min(b, x.b) - Math.max(a, x.a)), 0);
 const roundCnt = r => r.stops.reduce((m, s) => m + stopCnt(r, s), 0);
 const cntRow = (c, attr) => `<div class="cnts" role="group" aria-label="배송 건수">${[1, 2, 3, 4].map(n => `<button class="cn ${c === n ? 'on' : ''}" ${attr}="${n}" aria-pressed="${c === n}">${n}</button>`).join('')}<button class="cn ${c >= 5 ? 'on' : ''}" ${attr}="more" aria-pressed="${c >= 5}">${c >= 5 ? c : '5+'}</button></div>`;
@@ -805,7 +816,7 @@ function autoMove(p) {
   snap(); s.departAt = amNear ? amNear[0] : amFar[0][0]; s.departAuto = true; homeLeft(r, s);
   amNear = null; amFar = []; save(); render(); buzz(40);
   const nd = stopCnt(r, s);
-  toast('P' + s.no + ' 끝 · 차 출발 ' + hm(s.departAt) + ' (저절로)' + (nd ? ' · 배송 ' + nd + '건' : ''), '', undo);
+  toast('P' + s.no + ' 끝 · 차 출발 ' + hm(s.departAt) + ' (저절로)' + (restMs(s) ? ' · 휴식 ' + restTxt(restMs(s)) : '') + (nd ? ' · 배송 ' + nd + '건' : ''), '', undo);
 }
 function trkPoint(lat, lng, acc, t) {
   autoMove([t, r5(lat), r5(lng), Math.round(acc)]);
@@ -841,7 +852,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-19d';
+const APPVER = '2026-12-19e';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -1389,7 +1400,7 @@ function parkIndex() {
       if (!sp) c.spots.push(sp = { lat: v.s.lat, lng: v.s.lng, n: 0, t: 0, last: '', dongs: new Map(), ms: [], hs: 0, moved: !!v.s.moved });
       sp.n++; if (v.s.arriveAt > sp.t) { sp.t = v.s.arriveAt; sp.last = v.k; if (v.s.park) sp.note = v.s.park; }
       v.items.forEach(a => { const dg = dongOf(a); if (dg) sp.dongs.set(dg, (sp.dongs.get(dg) || 0) + 1); });
-      const m = ((v.s.departAt || 0) - v.s.arriveAt) / 60000; if (v.only && m >= .5 && m < 120) { sp.ms.push(m); }   /* 한 단지만 돈 정차로만 시간을 본다 */
+      const m = ((v.s.departAt || 0) - v.s.arriveAt - restMs(v.s)) / 60000; if (v.only && m >= .5 && m < 120) { sp.ms.push(m); }   /* 한 단지만 돈 정차로만 시간을 본다 */
     });
     const hd = (P.hide || {})[c.q] || []; const n0 = c.spots.length; c.spots = c.spots.filter(x => !hd.some(h => near(h, x))); c.hidden = n0 - c.spots.length;
     c.spots.forEach(x => { x.pin = near((P.pin || {})[c.q], x); });
@@ -1505,6 +1516,7 @@ function renderDrive(r) {
         const tail = ls ? ` · ${pb(ls.no)} ${durK((ls.departAt || ls.arriveAt) - ls.arriveAt)}${n ? ' · ' + n + '건' : ''}` : (r.leftAt ? ' · ' + hm(r.leftAt) + ' 출발' : '');
         const t0 = ls ? (ls.departAt || ls.arriveAt) : r.leftAt;
         return `<div class="state drive">${IC.car}<span class="grow">운전 중${tail}${r.addresses.length ? ` · 남은 ${rem.length}건` : ''}</span>${t0 ? `<span class="t"><small>이동</small><span class="tk tbig" data-t0="${t0}" aria-label="이동 시간">${dur(Date.now() - t0)}</span></span>` : ''}</div>`; })()}
+    ${restAskCard(r)}
     <div id="pkBox">${parkCard(r)}</div>
     ${nextCntCard(r)}
     <div class="card">
@@ -1538,7 +1550,7 @@ function renderDrive(r) {
   if ($('bLeave')) $('bLeave').onclick = () => leaveDepot(r);
   $('bArrive').onclick = arrive;
   bindNextCnt(r);
-  $('pkBox')._h = parkCard(r); bindPark(r);
+  $('pkBox')._h = parkCard(r); bindPark(r); bindRestAsk(r);
 }
 function reviewList(r) {
   if (!r.addresses.length) return '<p class="muted" style="margin-top:12px">아직 주소가 없어요. 캡처를 올리거나 글자를 붙여 넣으세요. 주소 없이 기록만 해도 돼요.</p>';
@@ -1612,10 +1624,11 @@ async function arrive() {
   const pv = r.stops[r.stops.length - 1];
   const cyc = pv ? durK(s.arriveAt - pv.arriveAt) : '';
   const real = pv && pv.departAt > pv.arriveAt && (pv.departAuto || !pv.auto);   /* GPS 로 잡은 출발(departAuto)·[차 출발] 단추만 */
-  const split = real ? `머문 ${durK(pv.departAt - pv.arriveAt)} · 이동 ${durK(s.arriveAt - pv.departAt)}` : '';
+  const split = real ? `머문 ${durK(pv.departAt - pv.arriveAt - restMs(pv))} · 이동 ${durK(s.arriveAt - pv.departAt)}` : '';
+  const rst = pv ? restMs(pv) : 0, rs = rst ? `P${pv.no} 휴식 ${restTxt(rst)}` : '';
   r.stops.push(s); wide = 0; save(); render(); buzz(60);
-  flash('P' + s.no + ' 도착', pv ? `P${pv.no}부터 ${cyc}` : hms(s.arriveAt), pv ? 2600 : 1200);
-  toast('P' + s.no + ' 도착 ' + hms(s.arriveAt) + (pv ? ` · P${pv.no}부터 ${cyc}${split ? ' (' + split + ')' : ''} · ${stopCnt(r, pv)}건` : ''), '', undo);
+  flash('P' + s.no + ' 도착', rs || (pv ? `P${pv.no}부터 ${cyc}` : hms(s.arriveAt)), pv ? 2600 : 1200);
+  toast('P' + s.no + ' 도착 ' + hms(s.arriveAt) + (rs ? ' · ' + rs : '') + (pv ? ` · P${pv.no}부터 ${cyc}${split ? ' (' + split + ')' : ''} · ${stopCnt(r, pv)}건` : ''), '', undo);
   const p = await getPos();
   if (p && s.moved) return;   /* 그 사이 손으로 옮겼으면 그대로 */
   if (p) { Object.assign(s, p); save(); if (phase() !== 'drive') render(); }
@@ -1665,8 +1678,10 @@ function renderWalk(r, s) {
   const list = nearby(r, s);
   const mine = r.addresses.filter(a => a.stopId === s.id);
   const noGps = s.lat == null;
+  const t0 = s.rest ? s.arriveAt : s.restAt || s.arriveAt + restMs(s);   /* 쉬는 중이면 쉰 시간, 아니면 휴식을 뺀 머문 시간 */
   $('main').innerHTML = `
-    <div class="state walk">${pb(s.no)}<span class="grow">${s.walkHome ? '터미널 걸어서 · ' : ''}${s.rest ? '휴식 · ' + hm(s.arriveAt) + '부터' : hm(s.arriveAt) + ' 도착'}${r.addresses.length && !s.rest ? ` · 배송 ${qtySum(mine)}건` : ''}</span><span class="t"><small>${s.rest ? '쉰' : '머문'}</small><span class="tk tbig" data-t0="${s.arriveAt}" aria-label="이 P에서 흐른 시간">${dur(Date.now() - s.arriveAt)}</span></span></div>
+    <div class="state walk">${pb(s.no)}<span class="grow">${s.walkHome ? '터미널 걸어서 · ' : ''}${resting(s) ? '휴식 · ' + hm(s.rest ? s.arriveAt : s.restAt) + '부터' : hm(s.arriveAt) + ' 도착'}${r.addresses.length && !resting(s) ? ` · 배송 ${qtySum(mine)}건` : ''}</span><span class="t"><small>${resting(s) ? '쉰' : '머문'}</small><span class="tk tbig" data-t0="${t0}" aria-label="${resting(s) ? '쉰 시간' : '이 P에서 흐른 시간'}">${dur(Date.now() - t0)}</span></span></div>
+    ${restAskCard(r)}
     <p class="cnl">배송 건수 <span class="muted" style="font-weight:500">(1건이면 안 눌러도 돼요)</span></p>${cntRow(stopCnt(r, s), 'data-cn')}
     ${r.addresses.length ? '<p class="muted" style="margin:0 0 6px">배달 끝난 집을 누르세요. 다시 누르면 취소돼요.</p>' : ''}
     ${!noGps && r.addresses.length ? `<div class="chips rad" role="group" aria-label="근처 반경">${RADII.concat([99999]).map(v => `<button class="chip ${rad() === v ? 'on' : ''}" data-rad="${v}" aria-pressed="${rad() === v}">${v === 99999 ? '전체' : v + 'm'}</button>`).join('')}</div>` : ''}
@@ -1691,7 +1706,7 @@ function renderWalk(r, s) {
   document.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => toggleDone(r, s, b.dataset.ck));
   document.querySelectorAll('[data-ckall]').forEach(b => b.onclick = () => {
     const ids = list.filter(a => gkey(a) === b.dataset.ckall && a.stopId !== s.id).map(a => a.id);
-    snap(); ids.forEach(id => { const a = r.addresses.find(x => x.id === id); if (a) { a.done = true; a.doneAt = Date.now(); a.stopId = s.id; } });
+    snap(); restDeliver(s); ids.forEach(id => { const a = r.addresses.find(x => x.id === id); if (a) { a.done = true; a.doneAt = Date.now(); a.stopId = s.id; } });
     save(); render(); buzz(40); toast(ids.length + '건 배달완료', '', undo);
   });
   bindReview();
@@ -1716,19 +1731,20 @@ function renderWalk(r, s) {
     r.stops = r.stops.filter(x => x !== s); save(); render();
     toast('도착을 지웠어요' + (r.nextCnt > 1 ? ` · 건수 ${r.nextCnt}건은 그대로 뒀어요` : ''), '', undo);
   };
-  const setCnt = n => { s.cnt = n; save(); buzz(25); render(); };
+  const setCnt = n => { restDeliver(s); s.cnt = n; save(); buzz(25); render(); };
   document.querySelectorAll('[data-cn]').forEach(b => b.onclick = () => b.dataset.cn === 'more' ? pickMany(s.cnt, setCnt) : setCnt(+b.dataset.cn));
 }
 function toggleDone(r, s, id) {
   const a = r.addresses.find(x => x.id === id); if (!a) return;
   if (a.stopId === s.id) { a.done = false; a.doneAt = null; a.stopId = null; }
-  else { a.done = true; a.doneAt = Date.now(); a.stopId = s.id; buzz(30); }
+  else { restDeliver(s); a.done = true; a.doneAt = Date.now(); a.stopId = s.id; buzz(30); }
   save(); render();
 }
 function depart(auto) {
   const r = curRound(), s = curStop(r); if (!s) return;
   snap();
-  if (auto) {
+  if (auto && resting(s)) { s.departAt = Date.now(); s.auto = true; s.restAsk = true; }   /* GPS 가 차 출발을 못 잡은 휴식: 지금(다음 도착)까지로 적고 맞는지 묻는다 */
+  else if (auto) {
     /* 깜빡한 정차: 마지막 배달완료 → 도보 출발 → 도착 순서로 시각을 고른다 */
     const last = r.addresses.filter(a => a.stopId === s.id).reduce((m, a) => Math.max(m, a.doneAt || 0), 0);
     s.departAt = last || s.walkAt || s.arriveAt; s.auto = true;
@@ -1736,12 +1752,61 @@ function depart(auto) {
   homeLeft(r, s);
   save(); render(); buzz(60);
   const n = stopCnt(r, s);
-  if (!auto) toast('P' + s.no + ' 끝 ' + durK(s.departAt - s.arriveAt) + ' · 차 출발 ' + hms(s.departAt) + (n ? ' · 배송 ' + n + '건' : ''), '', undo);
+  if (!auto) toast('P' + s.no + ' 끝 ' + durK(s.departAt - s.arriveAt) + (restMs(s) ? ' (휴식 ' + restTxt(restMs(s)) + ')' : '') + ' · 차 출발 ' + hms(s.departAt) + (n ? ' · 배송 ' + n + '건' : ''), '', undo);
+}
+
+/* 쉬기만 한 P 로 적었는데 배송을 누르면 → 배송한 P, 휴식은 버튼 누른 때부터 */
+const restDeliver = s => { if (s.rest) { s.rest = false; s.restAt = s.restAt || s.arriveAt; } };
+/* 차 출발을 못 잡은 휴식: 맞는지 묻는 칸 (길 막는 창 대신 화면 위 카드) */
+const restAskStop = r => r && r.stops.filter(x => x.restAsk && x.departAt && restMs(x)).pop();
+function restAskCard(r) {
+  const s = restAskStop(r); if (!s) return '';
+  const z = stopRests(s).pop();
+  return `<div class="card rask"><b>${IC.cup}P${s.no} 휴식 ${restTxt(z.b - z.a)}, 맞나요?</b><p>${hm(z.a)} ~ ${hm(z.b)} · 차 출발을 GPS가 못 잡아서 다음 도착까지로 적었어요.</p>
+    <div class="row"><button class="btn pri" id="raOk">맞아요</button><button class="btn" id="raFix">시간 고치기</button></div></div>`;
+}
+function bindRestAsk(r) {
+  const s = restAskStop(r); if (!s || !$('raOk')) return;
+  $('raOk').onclick = () => { snap(); delete s.restAsk; save(); render(); toast('휴식 ' + restTxt(restMs(s)) + '으로 적었어요', '', undo); };
+  $('raFix').onclick = () => openRestFix(r, s, -1);
+}
+/* 휴식 시각 고치기. i = -1: 차 출발까지 쉰 휴식(끝 = 차 출발), 0~: 그 P 안에서 끝낸 휴식 */
+function openRestFix(r, s, i) {
+  const z = i < 0 ? { a: s.rest ? s.arriveAt : s.restAt, b: s.departAt } : s.rests[i]; if (!z || !z.a || !z.b) return;
+  let a = Math.max(z.a, s.arriveAt), b = z.b;
+  const nx = r.stops.filter(x => x.arriveAt > s.arriveAt).reduce((m, x) => Math.min(m, x.arriveAt), Infinity), top = i < 0 ? Math.min(nx, r.closedAt || Date.now()) : s.departAt || Date.now();
+  sheet(`<h3>P${s.no} 휴식 고치기</h3>
+    <p class="rlen" id="rfL" role="status"></p>
+    ${s.rest ? `<p class="muted" style="margin:0">시작은 도착한 시각(${hm(s.arriveAt)})이에요.</p>` : `<label class="f" for="rfA">휴식 시작</label><input id="rfA" type="time" value="${hm(a)}">`}
+    <label class="f" for="rfB">휴식 끝${i < 0 ? ' (차 출발)' : ''}</label><input id="rfB" type="time" value="${hm(b)}">
+    <div class="rst4">${[-10, -5, 5, 10].map(n => `<button class="btn" data-rm="${n}">${n < 0 ? '−' : '+'}${Math.abs(n)}분</button>`).join('')}</div>
+    <button class="btn pri full" id="rfOk" style="margin-top:12px">저장</button>
+    <button class="btn full" id="rfDel" style="margin-top:8px">휴식 아니었어요 (지우기)</button>
+    <button class="btn full" id="rfNo" style="margin-top:8px">닫기</button>`);
+  const at = (v, old) => { if (!v || v === hm(old)) return old; const [h, m] = v.split(':'), d = new Date(s.arriveAt); d.setHours(+h, +m, 0, 0); let t = d.getTime(); if (t < s.arriveAt - 43200000) t += 86400000; return t; };
+  const show = () => { $('rfL').innerHTML = b > a ? `<b>${restTxt(b - a)}</b> 쉼` : '끝이 시작보다 빨라요'; };
+  show();
+  if ($('rfA')) $('rfA').onchange = () => { a = at($('rfA').value, a); show(); };
+  $('rfB').onchange = () => { b = at($('rfB').value, b); show(); };
+  document.querySelectorAll('[data-rm]').forEach(q => q.onclick = () => { b = Math.max(a + 60000, Math.min(top, b + q.dataset.rm * 60000)); $('rfB').value = hm(b); show(); });
+  const fin = msg => { delete s.restAsk; save(); closeSheet(); render(); toast(msg, '', undo); };
+  $('rfOk').onclick = () => {
+    if (!s.rest && a < s.arriveAt - 59999) return toast(`도착(${hm(s.arriveAt)})보다 빠를 수 없어요`, 'err');
+    if (b <= a) return toast('끝 시각이 시작보다 빨라요', 'err');
+    if (b > top + 59999) return toast(`${hm(top)}보다 늦을 수 없어요`, 'err');
+    snap(); a = Math.max(a, s.arriveAt); b = Math.min(b, top);
+    if (i < 0) { if (!s.rest) s.restAt = a; s.departAt = b; s.auto = false; } else Object.assign(s.rests[i], { a, b });
+    fin(`P${s.no} 휴식 ${restTxt(b - a)}으로 적었어요`);
+  };
+  $('rfDel').onclick = () => { snap(); if (i < 0) { s.rest = false; s.restAt = null; } else { s.rests.splice(i, 1); } fin('휴식을 지웠어요'); };
+  $('rfNo').onclick = closeSheet;
 }
 
 /* ── 메모 (음성/입력) ── */
 function memoCard(s) {
-  return `<button class="restb${s.rest ? ' on' : ''}" id="bRest" aria-pressed="${!!s.rest}">${IC.cup}<span>${s.rest ? '휴식 중 — 일한 시간에서 빠져요' : '휴식 (차 세우고 쉬는 중)'}</span><small>${s.rest ? '누르면 취소' : '누르면 0건'}</small></button>
+  const on = resting(s), past = !on && restMs(s);
+  return `<div class="restw"><button class="restb${on ? ' on' : ''}" id="bRest" aria-pressed="${on}">${IC.cup}<span>${on ? '휴식 중 · 차가 움직이면 끝나요' : '휴식 (차 세우고 쉬는 중)'}</span><small>${on ? '안 움직이고 끝낼 땐 누르기' : past ? '쉰 시간 ' + restTxt(past) : '누른 때부터 세요'}</small></button>
+    ${on && !s.walkHome ? `<button class="mini restk" id="bRestK">${s.rest ? '배송도 했어요 (건수 세기)' : `배송 ${stopCnt(curRound(), s)}건은 그대로 · 배송 없이 쉬기만 했으면 누르기`}</button>` : ''}</div>
     <div class="card"><label class="f" for="memo" style="margin-top:0">현장 메모</label>
     <div class="row"><input id="memo" class="grow" value="${esc(s.memo)}" placeholder="경비실 맡김, 엘베 점검, 주차단속…">
     <button class="ib mic" id="bMemoMic" aria-label="말로 메모">${IC.mic}</button></div>
@@ -1749,7 +1814,21 @@ function memoCard(s) {
 }
 function bindMemo(s) {
   const put = t => { s.memo = t; save(); };
-  if ($('bRest')) $('bRest').onclick = () => { snap(); s.rest = !s.rest; save(); buzz(30); render(); toast(s.rest ? 'P' + s.no + ' 휴식으로 적었어요' : '휴식 취소', '', undo); };
+  if ($('bRest')) $('bRest').onclick = () => {
+    const now = Date.now(); snap();
+    if (resting(s)) {   /* 차를 안 움직이고 끝내기 (1분 안이면 잘못 누른 것으로 보고 지운다) */
+      const from = s.rest ? s.arriveAt : s.restAt, pressed = s.restAt || from, short = now - pressed < 60000;
+      s.rest = false; s.restAt = null; if (!short) (s.rests = s.rests || []).push({ a: from, b: now });
+      save(); buzz(30); render(); return toast(short ? '휴식 취소' : `휴식 끝 · ${restTxt(now - from)} (${hm(from)}~${hm(now)})`, '', undo);
+    }
+    s.restAt = now;
+    /* 도착하자마자(3분 안) 아무것도 안 하고 눌렀으면 쉬려고 세운 것 → 도착부터 휴식, 0건 */
+    const r = curRound();
+    s.rest = !s.walkHome && now - s.arriveAt < 180000 && !(s.cnt > 1) && !s.walkAt && !(s.rests || []).length && !stopN(r, s);
+    save(); buzz(30); render(); toast(`P${s.no} 휴식 시작 ${hm(now)}` + (s.rest ? ' · 배송 0건' : ` · 배송 ${stopCnt(r, s)}건은 그대로`), '', undo);
+  };
+  if ($('bRestK')) $('bRestK').onclick = () => { snap(); if (s.rest) restDeliver(s); else s.rest = true; save(); buzz(25); render(); toast(s.rest ? '쉬기만 한 P로 적었어요 · 도착부터 휴식, 배송 0건' : `배송 ${stopCnt(curRound(), s)}건 · 휴식은 ${hm(s.restAt)}부터`, '', undo); };
+  bindRestAsk(curRound());
   $('memo').oninput = e => put(e.target.value);
   document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { const v = $('memo').value; const t = v ? v + ', ' + b.dataset.q : b.dataset.q; $('memo').value = t; put(t); buzz(20); });
   $('bMemoMic').onclick = () => listen($('bMemoMic'), t => { const v = $('memo').value; const nt = v ? v + ', ' + t : t; $('memo').value = nt; put(nt); });
@@ -3793,7 +3872,8 @@ function renderRec() {
   document.querySelectorAll('[data-sm]').forEach(b => b.onclick = () => openPairMap(recDay, b.dataset.sm));
   /* 휴식 고치기: 정차를 휴식으로 / 빈 시간을 휴식으로 (되돌리기 됨) */
   document.querySelectorAll('[data-rs]').forEach(b => b.onclick = () => { const [rid, sid] = b.dataset.rs.split('|'); const r = d.rounds.find(x => x.id === rid), st = r && r.stops.find(x => x.id === sid); if (!st) return;
-    snap(); st.rest = !st.rest; save(); render(); toast(st.rest ? `${r.no}회 P${st.no} 휴식으로 적었어요` : '휴식 취소', '', undo); });
+    snap(); st.rest = !st.rest; if (!st.rest) { st.restAt = null; delete st.restAsk; } save(); render(); toast(st.rest ? `${r.no}회 P${st.no} 휴식으로 적었어요` : '휴식 취소', '', undo); });
+  document.querySelectorAll('[data-rf]').forEach(b => b.onclick = () => { const [rid, sid, i] = b.dataset.rf.split('|'); const r = d.rounds.find(x => x.id === rid), st = r && r.stops.find(x => x.id === sid); if (st) openRestFix(r, st, +i); });
   document.querySelectorAll('[data-gr],[data-gx]').forEach(b => b.onclick = () => { const [rid, a, bb] = (b.dataset.gr || b.dataset.gx).split('|'); const r = d.rounds.find(x => x.id === rid); if (!r) return;
     snap(); r.rests = (r.rests || []).filter(z => !(z.a === +a && z.b === +bb)); if (b.dataset.gr) r.rests.push({ a: +a, b: +bb }); if (!r.rests.length) delete r.rests;
     save(); render(); toast(b.dataset.gr ? '빈 시간을 휴식으로 적었어요' : '휴식 취소', '', undo); });
@@ -4072,7 +4152,7 @@ function dayCounts(k) {
 function stopTimeline(d) {
   const all = d.rounds.flatMap(r => r.stops);
   if (!all.length) return '<div class="card" style="margin-top:12px"><h2>정차</h2><p class="muted">정차 기록이 없어요.</p></div>';
-  const stay = s => s.departAt && s.departAt > s.arriveAt ? s.departAt - s.arriveAt : null;
+  const stay = s => s.departAt && s.departAt > s.arriveAt ? s.departAt - s.arriveAt - (s.rest ? 0 : restMs(s)) : null;   /* 쉬기만 한 P 는 쉰 시간, 나머지는 휴식을 뺀 머문 시간 */
   const short = ms => { const x = Math.round(ms / 1000); return x < 60 ? x + '초' : Math.round(x / 60) + '분'; };
   const maxS = Math.max(60000, ...all.map(s => stay(s) || 0));
   const body = d.rounds.map(r => {
@@ -4084,9 +4164,10 @@ function stopTimeline(d) {
       const maybeRest = long && !s.rest && !s.walkHome && !n && !stopCnt(r, s);   /* 0건인데 10분 넘게 = 쉬었나? */
       const gr = pv && (r.rests || []).some(z => z.a === pv.departAt && z.b === s.arriveAt);
       const mv = pv && pv.departAt && s.arriveAt > pv.departAt ? `<div class="tlm${gr ? ' rst' : ''}">${gr ? IC.cup : IC.car}<span>${gr ? '휴식(빈 시간)' : '이동'} ${short(s.arriveAt - pv.departAt)}${pv.lat != null && s.lat != null ? ' · ' + Math.round(dist(pv, s)) + 'm' : ''}</span></div>` : '';
-      const tags = (s.cnt != null && r.addresses.some(a => a.done) && n !== s.cnt ? ` <span class="pill ck">주소 ${n}건 · ${s.cnt > n ? (s.cnt - n) + '건 모자람' : (n - s.cnt) + '건 많음'}</span>` : '')
+      const tags = (s.cnt != null && !s.rest && r.addresses.some(a => a.done) && n !== s.cnt ? ` <span class="pill ck">주소 ${n}건 · ${s.cnt > n ? (s.cnt - n) + '건 모자람' : (n - s.cnt) + '건 많음'}</span>` : '')
         + (s.walkHome ? ' <span class="pill gp">걸어서</span>' : '') + (s.auto ? ' <span class="pill">자동 마감</span>' : '') + (s.gps ? ' <span class="pill gp">GPS</span>' : '')
-        + (s.manual ? ' <span class="pill">' + (s.est ? '추정' : '직접') + '</span>' : '') + (ck ? ' <span class="pill ck">확인 ' + ck + '건</span>' : '');
+        + (s.manual ? ' <span class="pill">' + (s.est ? '추정' : '직접') + '</span>' : '') + (ck ? ' <span class="pill ck">확인 ' + ck + '건</span>' : '') + (!s.rest && restMs(s) ? ' <span class="pill rsp">휴식 ' + restTxt(restMs(s)) + '</span>' : '');
+      const rfs = s.rest || !s.departAt ? [] : [...(s.rests || []).map((z, q) => [z.a, z.b, q]), ...(s.restAt && s.restAt < s.departAt ? [[Math.max(s.restAt, s.arriveAt), s.departAt, -1]] : [])];
       return mv + `<div class="tlr${long ? ' long' : ''}${s.rest ? ' rest' : ''}${ck ? ' ckrow' : ''}">
         <button class="tlb" data-sm="${s.id}" aria-label="${r.no}회차 P${s.no} 지도에서 보기">
           <span class="tlp" style="background:${s.rest ? '#64748B' : rcol(r)}">P${s.no}</span>
@@ -4096,6 +4177,7 @@ function stopTimeline(d) {
         </button>
         <button class="mini tle" data-se="${r.id}|${s.id}" aria-label="P${s.no} 고치기">${IC.edit}</button></div>
         ${maybeRest ? `<button class="mini tlq" data-rs="${r.id}|${s.id}">${IC.cup}0건인데 오래 있었어요 — 휴식이었나요? 누르면 휴식으로</button>` : ''}
+        ${rfs.map(z => `<button class="mini tlq off" data-rf="${r.id}|${s.id}|${z[2]}">${IC.cup}휴식 ${hm(z[0])}~${hm(z[1])} · ${restTxt(z[1] - z[0])} — 고치기</button>`).join('')}
         ${s.rest ? `<button class="mini tlq off" data-rs="${r.id}|${s.id}">휴식 아니었어요 (되돌리기)</button>` : ''}`;
     }).join('');
     return `<div class="tlh"><i style="background:${rcol(r)}"></i><b>${r.no}회차</b><span>정차 ${st.length}번${ss.length ? ' · 평균 머문 ' + short(avg) : ''}</span></div>${rows}`;
@@ -4158,7 +4240,7 @@ function dayBrief(k, d) {
     const flush = () => { if (!run) return; const o = out.get(run.c) || { h: 0, p: 0, m: 0, runs: 0, rs: new Set(), list: [] }; o.h += run.h; o.p += run.p; o.list.push(...run.list); o.m += Math.max(1, Math.round((run.t1 - run.t0 - restIn(r, run.t0, run.t1)) / 60000)); o.runs++; o.rs.add(r.no); out.set(run.c, o); run = null; };
     pc.forEach(x => {
       if (x.s.rest) { flush(); return; }   /* 휴식은 단지 시간에 안 섞는다 */
-      if (x.s.walkHome) { walkN += qtySum(x.hs) || (x.s.cnt || 0); walkM += Math.max(1, Math.round(((x.s.departAt || x.s.arriveAt) - x.s.arriveAt) / 60000)); walkP++; return; }   /* 걸어서 배달은 단지 시간에 안 섞는다 */
+      if (x.s.walkHome) { walkN += qtySum(x.hs) || (x.s.cnt || 0); walkM += Math.max(1, Math.round(((x.s.departAt || x.s.arriveAt) - x.s.arriveAt - restMs(x.s)) / 60000)); walkP++; return; }   /* 걸어서 배달은 단지 시간에 안 섞는다 */
       if (!x.c) return;
       const t1 = x.s.departAt || x.s.arriveAt;
       if (run && run.c === x.c) { run.h += qtySum(x.hs); run.p++; run.t1 = Math.max(run.t1, t1); run.list.push(...x.hs); }
@@ -4232,9 +4314,10 @@ function dayReport(d) {
     const del = pressed ? roundCnt(r) : done;   /* 정차마다 누른 건수가 있으면 그게 배송 수 */
     const zero = r.addresses.some(a => a.done) ? st.filter(x => x.cnt == null && !r.addresses.some(a => a.stopId === x.id)) : [];
     const one = st.filter(x => stopCnt(r, x) === 1).length;
-    const dwell = st.filter(x => x.departAt).map(x => (x.departAt - x.arriveAt) / 60000);
+    const net = x => x.departAt - x.arriveAt - restMs(x);   /* 휴식 뺀 머문 시간 */
+    const dwell = st.filter(x => x.departAt && !x.rest).map(x => net(x) / 60000);
     const drive = st.slice(1).map((x, i) => st[i].departAt ? (x.arriveAt - st[i].departAt) / 60000 : null).filter(x => x != null && x >= 0);
-    const long = st.filter(x => x.departAt).sort((a, b) => (b.departAt - b.arriveAt) - (a.departAt - a.arriveAt)).slice(0, 3);
+    const long = st.filter(x => x.departAt && !x.rest).sort((a, b) => net(b) - net(a)).slice(0, 3);
     return `<div style="padding:10px 0;border-top:1px solid var(--line)">
       <div class="a" style="font-weight:800">${r.no}회차 · ${hm(first)} ~ ${hm(end)} (${span}분)</div>
       <div class="metric" style="margin-top:8px"><div><b>${del}</b><span>배송</span></div><div><b>${st.length}</b><span>정차</span></div><div><b>${Math.round(del / span * 600) / 10}</b><span>시간당 배송</span></div></div>
@@ -4242,7 +4325,7 @@ function dayReport(d) {
       <p class="help">정차 한 번 평균 ${avg(dwell)}분 머묾 · 정차 사이 운전 평균 ${avg(drive)}분 · 정차당 평균 ${Math.round(del / st.length * 10) / 10}건 · 1건짜리 정차 ${one}번${r.addresses.length ? ' · 못 한 주소 ' + (r.addresses.length - done) + '건' : ''}</p>
       ${pressed && done && done !== del ? `<div class="note">누른 건수 ${del}건 · 짝지은 주소 ${done}건 — 정차 목록의 <b>모자람·많음</b> 표시를 확인해 보세요.</div>` : ''}
       ${zero.length ? `<div class="note">배달 체크가 없는 정차 ${zero.length}번 (${zero.map(x => 'P' + x.no).join(', ')}) — 근처 목록에 주소가 안 떠서 못 눌렀거나, 목록 밖 물건이었을 수 있어요.</div>` : ''}
-      ${long.length ? `<p class="help">오래 머문 정차: ${long.map(x => `P${x.no} ${mins(x.arriveAt, x.departAt)}분(${stopCnt(r, x)}건)`).join(' · ')}</p>` : ''}
+      ${long.length ? `<p class="help">오래 머문 정차: ${long.map(x => `P${x.no} ${Math.round(net(x) / 60000)}분(${stopCnt(r, x)}건)`).join(' · ')}</p>` : ''}
     </div>`;
   }).join('');
   return `<div class="card" style="margin-top:12px"><h2>이 날 분석</h2>${body}</div>`;
