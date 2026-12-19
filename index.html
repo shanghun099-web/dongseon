@@ -255,6 +255,14 @@ h2.ch{display:flex;align-items:center;gap:8px;margin-bottom:8px}h2.ch svg.i{colo
 #mvAsk p{margin:0 0 10px;font-size:17px}#mvAsk p span{display:block;font-size:14px;color:var(--sub);margin-top:2px}
 #mv.asking #pmBar,#mv.asking #mvLegend{visibility:hidden}
 .mvh{display:flex;align-items:center;gap:10px;text-align:left;min-height:52px}.mvh .grow{flex:1}
+#mvMap .spin.past{background:#fff;color:#1D4ED8;border:2.5px dashed #1D4ED8;min-width:30px;height:30px;font-size:15px;font-weight:900;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+#mvMap .spin.past.fix{border-style:solid;background:#DBEAFE;padding:0 8px}
+#mvMap .spin.past::after{content:'';position:absolute;inset:-8px}
+.pkc{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);border-radius:16px;padding:10px 12px;margin-bottom:12px;min-height:64px;box-shadow:0 2px 10px rgba(16,24,40,.07)}
+.pkc .grow{flex:1;min-width:0}.pkc b{display:block;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pkc small{display:block;font-size:14px;color:var(--sub);margin-top:2px}
+.pkp{flex:none;width:36px;height:36px;border-radius:8px;border:2.5px dashed #1D4ED8;color:#1D4ED8;font-weight:900;font-size:18px;display:flex;align-items:center;justify-content:center}
+.pkm{flex:none;display:flex;align-items:center;gap:4px;font-weight:800;color:#1D4ED8;font-size:15px}.pkm svg{width:20px;height:20px}
+.pkl{margin-top:8px}.pkl .btn{text-align:left;min-height:56px;justify-content:flex-start}.pkl small{display:block;font-weight:500;color:var(--sub);font-size:14px}.pkl .mini{margin-top:4px}
 .spin .need{position:absolute;top:-11px;right:-13px;min-width:21px;height:21px;padding:0 4px;border-radius:11px;background:#FFB020;color:#241800;border:1.5px solid #fff;font-size:12px;font-weight:900;line-height:18px;text-align:center}
 .spin .need.ok{background:#3DD68C;color:#0B2418}
 .spin .need.over{background:#DC2626;color:#fff}
@@ -530,7 +538,8 @@ if ((CFG.sameV || 0) < 2) {
   if (!CFG.same['영동대로22']) CFG.same['영동대로22'] = { to: '영동대로22', addr: '영동대로 22', name: '디에이치자이개포' };
   CFG.sameV = 2;
 }
-const save = () => localStorage.setItem(LS, JSON.stringify(S));
+let parkC = null;   /* 세운 자리 계산해 둔 것 — 기록이 바뀌면 버린다 */
+const save = () => { parkC = null; localStorage.setItem(LS, JSON.stringify(S)); };
 const saveCfg = () => { if (!PRAC) localStorage.setItem(LS_CFG, JSON.stringify(CFG)); };   /* 연습 중 바꾼 설정은 연습 끝나면 원래대로 */
 const saveMem = () => localStorage.setItem(LS_MEM, JSON.stringify(MEM));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -634,6 +643,7 @@ const IC = {
   flag: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M5 21V4h12l-2 4 2 4H5"/></svg>',
   edit: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>',
   brief: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></svg>',
+  map: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>',
   play: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg>',
   fwd: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 6v12l8-6zM12 6v12l8-6z"/></svg>',
   exit: '<svg class="i" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>',
@@ -794,6 +804,7 @@ function autoMove(p) {
 }
 function trkPoint(lat, lng, acc, t) {
   autoMove([t, r5(lat), r5(lng), Math.round(acc)]);
+  if (acc <= 60) setTimeout(parkTick, 0);
   if (!APP) glogAdd([[t, acc]]).catch(() => {});   /* APK 는 폰 안쪽 파일로 센다 (겹치지 않게) */
   if (!(acc <= 150)) return;
   const p = [t, r5(lat), r5(lng), Math.round(acc)];
@@ -825,7 +836,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-19a';
+const APPVER = '2026-12-19b';
 /* 한 번만 (12-15, 두 번째): 예전 규칙으로 GPS 가 멀쩡한 정차에 붙은 먼 주소를 남은 주소로 돌려놓는다. 되돌리기 가능.
    - 정차 중 GPS 가 3분 넘게 끊기지 않았고 (= 폰 든 기사의 걸은 길이 다 남아 있고)
    - 배달 후 캡처로 짝지은 주소(src 'after')가 그 정차의 길 점에서 GPS_NEAR(60m) 넘게 떨어져 있으면 */
@@ -1089,7 +1100,7 @@ function legendHtml(rounds) {
   const sw = c => `<i style="display:inline-block;width:18px;height:5px;border-radius:3px;background:${c};vertical-align:middle;margin-right:4px"></i>`;
   return (rounds.length ? rounds.map(r => sw(rcol(r)) + r.no + '회차').join(' &nbsp;') + '<br>' : '') +
     '실선 = 실제 간 길 (아파트 단지 안 걸음은 뺌) ·긴 점선 = 도로로 추정 · 짧은 점선 = P에서 배달한 집 · <span style="color:#B91C1C;font-weight:700">빨간 점선 = GPS 끊김</span><br>' +
-    '검정 네모 P3 = 3번째 주차 (테두리 = 회차 색) ·흰 핀 = 배달한 집 (누르면 몇 번째 주차인지) · 주황 핀 = 아직 남은 주소 · 핀 옆 숫자 = 그 주소 물건 수';
+    '검정 네모 P3 = 3번째 주차 (테두리 = 회차 색) · 흰 점선 P = 지난번 세운 자리 ·흰 핀 = 배달한 집 (누르면 몇 번째 주차인지) · 주황 핀 = 아직 남은 주소 · 핀 옆 숫자 = 그 주소 물건 수';
 }
 
 /* ═════════ 연습 모드 ═════════ */
@@ -1344,6 +1355,112 @@ function startRound(no) {
 }
 
 /* ── 운전 중: 도착 ── */
+/* ═════════ 단지마다 세운 자리 기억 (12-19 사용자) ═════════
+   따로 누를 것 없이 지난 기록에서 뽑는다: 정차 + 그 정차에서 배달한 집 → 단지별로 모음.
+   - 25m 안이면 같은 자리. 좌표는 평균이 아니라 실제로 세운 곳(손으로 고친 것 먼저, 그다음 최근) — 평균은 화단·건물 위에 찍힐 수 있다 (제미나이)
+   - 뺌: 휴식, 터미널, 위치 없음, 오차 60m 넘는 GPS(손으로 고친 건 씀), '확인' 표시 주소, 400m 넘게 떨어진 집
+   - S.park = { pin: {단지: {lat,lng}}, hide: {단지: [{lat,lng}]} } — 고정·안 보이기 (백업·되돌리기에 같이) */
+const PARK_M = 25;
+function parkIndex() {
+  const cur = curRound();
+  if (parkC && parkC.S === S && parkC.cur === cur) return parkC;
+  const alias = new Map(), all = Object.entries(S.days).sort((a, b) => a[0] < b[0] ? 1 : -1);
+  all.forEach(([, d]) => d.rounds.forEach(r => r.addresses.forEach(a => { if (a.road) alias.set(baseOf(a.addr), baseOf(a.road)); })));
+  const keyOf = a => a.road ? baseOf(a.road) : alias.get(baseOf(a.addr)) || baseOf(a.addr);
+  const cx = new Map();
+  all.forEach(([k, d]) => d.rounds.forEach(r => {
+    if (r === cur) return;
+    const by = new Map(); r.addresses.forEach(a => { if (a.done && a.stopId && !a.check) { if (!by.has(a.stopId)) by.set(a.stopId, []); by.get(a.stopId).push(a); } });
+    r.stops.forEach(s => {
+      if (s.lat == null || s.rest || s.home || s.walkHome || (s.acc > 60 && !s.moved)) return;
+      const g = new Map(); (by.get(s.id) || []).forEach(a => { if (a.lat != null && dist(a, s) > 400) return; const q = keyOf(a); if (!g.has(q)) g.set(q, []); g.get(q).push(a); });
+      g.forEach((items, q) => { if (!cx.has(q)) cx.set(q, { q, items: [], vs: [] }); const c = cx.get(q); c.items.push(...items); c.vs.push({ k, s, items, only: g.size === 1 }); });
+    });
+  }));
+  const P = S.park || {}, near = (a, b) => a && b && dist(a, b) <= PARK_M;
+  cx.forEach(c => {
+    c.name = complexTitle(c.items).big; c.spots = []; c.hidden = 0;
+    c.vs.sort((a, b) => (b.s.moved ? 1 : 0) - (a.s.moved ? 1 : 0) || b.s.arriveAt - a.s.arriveAt).forEach(v => {
+      let sp = c.spots.find(x => near(x, v.s));
+      if (!sp) c.spots.push(sp = { lat: v.s.lat, lng: v.s.lng, n: 0, t: 0, last: '', dongs: new Map(), ms: [], hs: 0, moved: !!v.s.moved });
+      sp.n++; if (v.s.arriveAt > sp.t) { sp.t = v.s.arriveAt; sp.last = v.k; if (v.s.park) sp.note = v.s.park; }
+      v.items.forEach(a => { const dg = dongOf(a); if (dg) sp.dongs.set(dg, (sp.dongs.get(dg) || 0) + 1); });
+      const m = ((v.s.departAt || 0) - v.s.arriveAt) / 60000; if (v.only && m >= .5 && m < 120) { sp.ms.push(m); }   /* 한 단지만 돈 정차로만 시간을 본다 */
+    });
+    const hd = (P.hide || {})[c.q] || []; const n0 = c.spots.length; c.spots = c.spots.filter(x => !hd.some(h => near(h, x))); c.hidden = n0 - c.spots.length;
+    c.spots.forEach(x => { x.pin = near((P.pin || {})[c.q], x); });
+    c.spots = rankSpots(c.spots, []);
+  });
+  return parkC = { S, cur, cx, keyOf };
+}
+/* 고정한 자리 → 오늘 남은 동을 많이 돈 자리 → 최근 → 자주 */
+function rankSpots(spots, left) {
+  const cover = x => left.length ? left.filter(d => x.dongs.has(d)).length / left.length : 0;
+  return spots.slice().sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || cover(b) - cover(a) || (b.last > a.last ? 1 : b.last < a.last ? -1 : 0) || b.n - a.n || b.t - a.t);
+}
+/* 남은 주소가 있는 단지마다 세운 자리 (가까운 단지부터) */
+function parkLeft(r, at) {
+  const X = parkIndex(), m = new Map();
+  remain(r).forEach(a => { const c = X.cx.get(X.keyOf(a)); if (!c || !c.spots.length) return; if (!m.has(c)) m.set(c, []); m.get(c).push(a); });
+  return [...m.entries()].map(([c, items]) => {
+    const left = items.map(dongOf).filter(Boolean), ds = at ? items.map(a => dist(at, a)).filter(x => x != null) : [];
+    return { c, items, left, spots: rankSpots(c.spots, left), m: ds.length ? Math.min(...ds) : null };
+  }).sort((a, b) => (a.m == null ? 1e9 : a.m) - (b.m == null ? 1e9 : b.m));
+}
+const dongTxt = (ds, n = 3) => { const L = [...ds].sort((a, b) => a - b); return L.slice(0, n).join('·') + (L.length > n ? ' 외 ' + (L.length - n) + '개' : '') + '동'; };
+const dayTxt = k => k === dayKey() ? '오늘' : (+k.slice(5, 7)) + '/' + (+k.slice(8));
+function herePt(r) {
+  if (trkLast && Date.now() - trkLast[0] < 180000) return { lat: trkLast[1], lng: trkLast[2] };
+  const s = r.stops.filter(x => x.lat != null).pop(); return s || startPt(r);
+}
+/* 운전 화면: 가장 가까운 단지 하나만 (운전 중 한눈에) */
+function parkCard(r) {
+  const L = parkLeft(r, herePt(r)); if (!L.length) return '';
+  const x = L[0], sp = x.spots[0], hit = [...new Set(x.left)].filter(d => sp.dongs.has(d));
+  const why = sp.pin ? '고정한 자리' : hit.length ? `${dongTxt(hit)} 갈 때 세운 자리` : x.left.length ? `오늘 ${dongTxt(new Set(x.left))}은 처음 · 이 단지에 세운 자리` : '지난번 세운 자리';
+  return `<button class="pkc" id="pkGo" data-q="${esc(x.c.q)}" aria-label="${esc(x.c.name)} 세운 자리 지도에서 보기"><span class="pkp">P</span><span class="grow"><b>${esc(x.c.name)}</b><small>${esc(why)}</small></span><span class="pkm">${IC.map}지도</span></button>`;
+}
+function bindPark(r) { if ($('pkGo')) $('pkGo').onclick = () => { const x = parkLeft(r, herePt(r)).find(z => z.c.q === $('pkGo').dataset.q); mvOpen({ title: r.no + '회차 지도', rounds: [r], at: x && x.spots[0] }); }; }
+/* 달리는 동안 가까운 단지가 바뀌면 그 칸만 바꾼다 */
+function parkTick() {
+  const r = curRound(); if (!r || view !== 'main' || document.hidden || phase() !== 'drive' || !$('pkBox')) return;
+  const h = parkCard(r); if (h !== $('pkBox')._h) { $('pkBox').innerHTML = h; $('pkBox')._h = h; bindPark(r); }
+}
+/* 지도의 지난 자리 핀 (흰 바탕 점선 P — 오늘 정차는 검정 P1·P2) */
+function parkPins(list, push) {
+  list.forEach(({ c, spots }) => spots.slice(0, 3).forEach(sp => {
+    const mk = nPin(VM, sp.lat, sp.lng, 'stop', sp.pin ? '고정 P' : 'P', 2, '', () => openSpot(c.q, sp)); mk._el.classList.add('past'); if (sp.pin) mk._el.classList.add('fix');
+    push(mk); mvPts.push({ lat: sp.lat, lng: sp.lng });
+  }));
+}
+function openSpot(q, sp) {
+  const c = parkIndex().cx.get(q); if (!c) return;
+  const ds = [...sp.dongs.entries()].sort((a, b) => a[0] - b[0]), med = sp.ms.length ? sp.ms.slice().sort((a, b) => a - b)[Math.floor((sp.ms.length - 1) / 2)] : null;
+  sheet(`<h3>${esc(c.name)} · 세운 자리</h3>
+    <p style="margin:0 0 6px"><b>${sp.n}번</b> 세움 · 마지막 ${dayTxt(sp.last)}${sp.moved ? ' · 손으로 고친 위치' : ''}${med != null ? ` · 보통 ${Math.max(1, Math.round(med))}분 머묾` : ''}</p>
+    ${ds.length ? `<p class="muted" style="margin:0 0 6px">여기서 배달한 동: ${ds.map(([d, n]) => `${d}동 ${n}집`).join(' · ')}</p>` : ''}
+    ${sp.note ? `<p style="margin:0 0 6px">적어 둔 말: <b>${esc(sp.note)}</b></p>` : ''}
+    <p class="help">지금도 세울 수 있는 자리인지는 가서 확인해 주세요 (공사·단속은 앱이 몰라요).</p>
+    <button class="btn pri full" id="spPin" style="margin-top:8px">${sp.pin ? '고정 풀기' : '이 자리로 고정 (늘 먼저 보여 주기)'}</button>
+    <button class="btn full" id="spHide" style="margin-top:8px">이 자리는 안 보이기</button>
+    <button class="btn full" id="spNo" style="margin-top:8px">닫기</button>`);
+  const at = { lat: sp.lat, lng: sp.lng }, done = msg => { save(); closeSheet(); render(); mvRefresh(); toast(msg, '', mvUndo); };
+  const pk = () => { S.park = S.park || {}; S.park.pin = S.park.pin || {}; S.park.hide = S.park.hide || {}; return S.park; };
+  $('spNo').onclick = closeSheet;
+  $('spPin').onclick = () => { snap(); if (sp.pin) delete pk().pin[q]; else pk().pin[q] = at; done(sp.pin ? '고정을 풀었어요' : c.name + ' 자리를 고정했어요'); };
+  $('spHide').onclick = () => { snap(); const x = pk(); x.hide[q] = (x.hide[q] || []).concat(at); if (sp.pin) delete x.pin[q]; done('이 자리는 이제 안 보여요'); };
+}
+/* 기록 화면: 단지별 세운 자리 목록 */
+function openParkList() {
+  const L = [...parkIndex().cx.values()].filter(c => c.spots.length || c.hidden).map(c => ({ c, n: c.spots.reduce((m, x) => m + x.n, 0) })).sort((a, b) => b.n - a.n || a.c.name.localeCompare(b.c.name, 'ko'));
+  sheet(`<h3>단지별 세운 자리</h3>
+    ${L.length ? `<p class="help" style="margin-top:0">지난 기록에서 저절로 모았어요. 누르면 지도에서 보고, 고정하거나 뺄 수 있어요.</p>` + L.map(({ c, n }) => `<div class="pkl"><button class="btn full" data-pq="${esc(c.q)}"${c.spots.length ? '' : ' disabled'}><span class="grow"><b>${esc(c.name)}</b><small>${c.spots.length ? `자리 ${c.spots.length}곳 · ${n}번 세움${c.spots[0].pin ? ' · 고정함' : ''}` : '다 안 보이기로 했어요'}</small></span></button>${c.hidden ? `<button class="mini" data-ph="${esc(c.q)}">숨긴 ${c.hidden}곳 다시 보이기</button>` : ''}</div>`).join('')
+      : '<p class="muted">아직 모인 자리가 없어요. [도착]을 누르고 그 정차에서 배달한 집을 체크하거나, 기록에서 집과 P를 이으면 모여요.</p>'}
+    <button class="btn full" id="plNo" style="margin-top:12px">닫기</button>`);
+  $('plNo').onclick = closeSheet;
+  document.querySelectorAll('[data-pq]').forEach(b => b.onclick = () => { const c = parkIndex().cx.get(b.dataset.pq); closeSheet(); mvOpen({ title: c.name, rounds: [], spots: c.q }); });
+  document.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => { snap(); delete S.park.hide[b.dataset.ph]; save(); openParkList(); toast('다시 보여요', '', undo); });
+}
 /* 다음 도착 건수 미리 고르기 (12-19 사용자: 도착 취소 뒤·2회차 들어간 뒤 건수 단추가 없다 — 건수 줄이 도착한 화면에만 있었음)
    r.nextCnt 는 다음 [도착]·[걸어서 배달]이 한 번 쓰고 지운다. 방금 떠난 P 의 건수로 잘못 누르지 않게 그건 따로 고치는 단추 */
 function nextCntCard(r) {
@@ -1384,6 +1501,7 @@ function renderDrive(r) {
         const tail = ls ? ` · ${pb(ls.no)} ${durK((ls.departAt || ls.arriveAt) - ls.arriveAt)}${n ? ' · ' + n + '건' : ''}` : (r.leftAt ? ' · ' + hm(r.leftAt) + ' 출발' : '');
         const t0 = ls ? (ls.departAt || ls.arriveAt) : r.leftAt;
         return `<div class="state drive">${IC.car}<span class="grow">운전 중${tail}${r.addresses.length ? ` · 남은 ${rem.length}건` : ''}</span>${t0 ? `<span class="t"><small>이동</small><span class="tk tbig" data-t0="${t0}" aria-label="이동 시간">${dur(Date.now() - t0)}</span></span>` : ''}</div>`; })()}
+    <div id="pkBox">${parkCard(r)}</div>
     ${nextCntCard(r)}
     <div class="card">
       <div class="row"><h2 class="grow" style="margin:0">오늘 주소</h2><span class="muted">${r.addresses.length}건</span></div>
@@ -1416,6 +1534,7 @@ function renderDrive(r) {
   if ($('bLeave')) $('bLeave').onclick = () => leaveDepot(r);
   $('bArrive').onclick = arrive;
   bindNextCnt(r);
+  $('pkBox')._h = parkCard(r); bindPark(r);
 }
 function reviewList(r) {
   if (!r.addresses.length) return '<p class="muted" style="margin-top:12px">아직 주소가 없어요. 캡처를 올리거나 글자를 붙여 넣으세요. 주소 없이 기록만 해도 돼요.</p>';
@@ -3189,7 +3308,8 @@ function mvOpen(o) {
     }
     mapAngle = 0; vScale = 1; applyMapRotation(); mvResize();
     if (!mvPickA) $('mvLegend').innerHTML = legendHtml(o.rounds || []) + '<br>두 손가락: 벌리면 확대 · 비틀면 회전 · 두 번 탭: 확대<br><b>P를 길게 눌러 끌면 주차 위치를 옮겨요</b> · 빈 곳을 길게 누르면 그 자리로 옮길 P 고르기';
-    mvDraw({ ids: (o.rounds || []).map(r => r.id), pair: !!o.pair });
+    mvDraw({ ids: (o.rounds || []).map(r => r.id), pair: !!o.pair, spots: o.spots || '' });
+    if (o.spots) $('mvLegend').innerHTML = '흰 점선 P = 지난 기록에서 세운 자리 · <b>누르면 고정하거나 뺄 수 있어요</b>';
     if (o.pair) { pmDraw(p => mvPts.push(p)); pmBar(); }
     pinsUpright();
     if (mvPickA) {
@@ -3197,12 +3317,13 @@ function mvOpen(o) {
       const c = mvPickA.lat != null ? mvPickA : (s && s.lat != null ? s : (mvPts[0] || HOME));
       VM.setZoom(18, false); VM.setCenter(LL(c.lat, c.lng));
     } else mvFit(false);
+    if (o.at) { vScale = 1; VM.setZoom(17, false); VM.setCenter(LL(o.at.lat, o.at.lng)); applyVScale(); }
     if (o.focus && PM) pmGo(o.focus);   /* 기록 화면 정차 줄에서 열면 그 P 로 */
     mvLocate(false);
   }).catch(e => { toast(e.message, 'err'); });
 }
 /* 열려 있는 큰 지도의 길·핀 그리기 (보던 자리는 안 바꾼다). 되돌리기는 S 를 통째로 바꾸므로 회차는 id 로 찾는다 */
-let mvO = { ids: [], pair: false };
+let mvO = { ids: [], pair: false, spots: '' };
 function mvDraw(o) {
   if (o) mvO = o;
   mvObjs.forEach(x => x.setMap(null)); mvObjs = []; mvPts = []; mvGen++;
@@ -3211,7 +3332,9 @@ function mvDraw(o) {
     if (sp) { if (!mvO.pair) mvObjs.push(nPin(VM, sp.lat, sp.lng, 'stop', '출발', 3)); mvPts.push({ lat: sp.lat, lng: sp.lng }); }   /* 잇기 지도는 pmDraw 가 누를 수 있는 출발을 그림 */
     const gen = mvGen; routeLines(r, VM, x => mvObjs.push(x), () => gen === mvGen, { pair: mvO.pair });
     if (!mvO.pair) roundPins(r, VM, x => mvObjs.push(x), p => mvPts.push({ lat: p.lat, lng: p.lng }));
+    if (!mvO.pair && r === curRound()) parkPins(parkLeft(r, null), x => mvObjs.push(x));
   });
+  if (mvO.spots) { const c = parkIndex().cx.get(mvO.spots); if (c) parkPins([{ c, spots: c.spots }], x => mvObjs.push(x)); }
 }
 
 /* ═════════ 주차(P) 위치 길게 눌러 옮기기 (12-19 사용자) ═════════
@@ -3635,6 +3758,7 @@ function renderRec() {
     <div id="mapbox" style="height:38vh;margin-top:12px">지도 불러오는 중…</div>
     <p class="help" style="margin:6px 0 0">${legendHtml(d.rounds)}</p>
     <button class="btn full" id="rBig" style="margin-top:8px">지도 크게 보기 (확대·회전)</button>
+    <button class="btn full" id="rPark" style="margin-top:8px">${IC.park}단지별 세운 자리</button>
     ${poolCard(recDay)}
     ${dayReport(d)}
     ${stopTimeline(d)}
@@ -3685,6 +3809,7 @@ function renderRec() {
   if ($('xMap')) $('xMap').onclick = () => openPairMap(recDay);
   if ($('dTotOk')) { const saveTot = () => { const v = parseInt($('dTot').value, 10); const dd = S.days[recDay]; if (!dd) return; const nv = v > 0 ? v : null; if ((dd.total || null) === nv) return; snap(); dd.total = nv; save(); render(); toast(nv ? `전체 수량 ${nv}개 저장했어요` : '전체 수량을 지웠어요', '', undo); };
     $('dTotOk').onclick = saveTot; $('dTot').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); saveTot(); } }; }
+  $('rPark').onclick = openParkList;
   $('rBig').onclick = () => mvOpen({ title: recDay + ' 지도', rounds: d.rounds });
   $('cAll').onclick = () => exportCSV(days.slice().reverse());
   drawRoute($('mapbox'), d.rounds);
