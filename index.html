@@ -855,10 +855,11 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-19f';
+const APPVER = '2026-12-19g';
 /* 업데이트 표시 (12-19 사용자: 업데이트되면 됐다는 표시가 있으면 좋겠다)
    고칠 때마다 NEWS 맨 위에 사용자에게 보일 말로 한 줄. 지난번 [확인] 누른 판(dongseon.ver) 뒤에 바뀐 것만 메인 화면 카드로 보여 준다 */
 const NEWS = [
+  { v: '2026-12-19g', t: '도착을 취소하면 배송 건수가 늘 1건으로 돌아가요' },
   { v: '2026-12-19f', t: '업데이트되면 이렇게 알려 줘요. 지금 판은 설정 맨 아래에서 볼 수 있어요' },
   { v: '2026-12-19e', t: '휴식 = 버튼 누른 때부터 차 출발까지. 배송 건수는 그대로 남아요' },
   { v: '2026-12-19b', t: '단지마다 지난번 세운 자리를 보여 줘요' },
@@ -1759,10 +1760,10 @@ function renderWalk(r, s) {
   $('bUndo').onclick = () => {
     const back = r.addresses.filter(a => a.stopId === s.id);
     if (!confirm('이 도착 기록을 지울까요?' + (back.length ? `\n배달완료로 누른 ${back.length}집은 남은 주소로 돌아가요.` : ''))) return;
-    snap(); if (!s.rest && s.cnt > 1) r.nextCnt = s.cnt;   /* 골라 둔 건수는 다음 도착으로 */
+    snap(); const was = s.rest ? 1 : s.cnt; delete r.nextCnt;   /* 취소하면 건수는 늘 1건부터 (12-19 사용자). 예전엔 골라 둔 건수를 다음 도착으로 넘겨서, 2건 이상 고른 때만 1로 안 돌아갔다 */
     back.forEach(a => Object.assign(a, { done: false, doneAt: null, stopId: null }));   /* 안 돌려놓으면 없는 정차에 붙은 채 목록에서 사라졌다 */
     r.stops = r.stops.filter(x => x !== s); save(); render();
-    toast('도착을 지웠어요' + (r.nextCnt > 1 ? ` · 건수 ${r.nextCnt}건은 그대로 뒀어요` : ''), '', undo);
+    toast('도착을 지웠어요' + (was > 1 ? ' · 건수는 1건으로 돌아갔어요' : ''), '', undo);
   };
   const setCnt = n => { restDeliver(s); s.cnt = n; save(); buzz(25); render(); };
   document.querySelectorAll('[data-cn]').forEach(b => b.onclick = () => b.dataset.cn === 'more' ? pickMany(s.cnt, setCnt) : setCnt(+b.dataset.cn));
