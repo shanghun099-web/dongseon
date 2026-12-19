@@ -857,10 +857,11 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-20a';
+const APPVER = '2026-12-20b';
 /* 업데이트 표시 (12-19 사용자: 업데이트되면 됐다는 표시가 있으면 좋겠다)
    고칠 때마다 NEWS 맨 위에 사용자에게 보일 말로 한 줄. 지난번 [확인] 누른 판(dongseon.ver) 뒤에 바뀐 것만 메인 화면 카드로 보여 준다 */
 const NEWS = [
+  { v: '2026-12-20b', t: '자이 집은 자동 잇기를 누르면 알려 주신 주차 자리표대로 이어져요' },
   { v: '2026-12-20a', t: '터미널에서 걸어서 배달한 집은 먼 잇기로 알리지 않아요' },
   { v: '2026-12-19i', t: '주소를 단지별로 같은 모양으로 정리했어요. 걸어갔다 온 길도 지도에 보여요' },
   { v: '2026-12-19h', t: '캡처의 배송대기 2, 2/2 를 물건 2개로 세요. 읽고 나면 집 수와 물건 수를 같이 보여 줘요' },
@@ -3138,7 +3139,8 @@ function pmGo(id) {
 function pmFar() {
   const SI = pmStops(S.days[PM.k]), out = [];
   pmAll(PM.k).forEach(a => {
-    if (a.lat == null || !pmIn(a, SI)) return; const x = SI.get(a.stopId); if (x.s.lat == null || x.s.home || x.s.walkHome) return;   /* 터미널에서 걸어간 집은 일부러 먼 것 */
+    if (a.lat == null || !pmIn(a, SI) || spotOf(a)) return;   /* 자이는 자리표가 맞고 거리는 안 맞는다 */
+    const x = SI.get(a.stopId); if (x.s.lat == null || x.s.home || x.s.walkHome) return;   /* 터미널에서 걸어간 집은 일부러 먼 것 */
     const own = dist(a, x.s); let best = null, bm = 1e9; SI.forEach(y => { if (y.s.lat == null) return; const m = dist(a, y.s); if (m < bm) { bm = m; best = y; } });
     if (best && best.s !== x.s && own - bm > 40) out.push({ a, x, own: Math.round(own), y: best, m: Math.round(bm) });
   });
@@ -3158,18 +3160,79 @@ function pmFarSheet() {
   $('ffAll').onclick = () => { go(list); closeSheet(); };
   document.querySelectorAll('[data-ff]').forEach(b => b.onclick = () => { go([list[+b.dataset.ff]]); pmFarSheet(); });
 }
+/* ═════════ 자이 주차 자리표 (12-20 사용자가 직접 알려 줌: "자이 아파트는 항상 똑같아") ═════════
+   지하라 GPS 가 100m 까지 틀린다 → 자이 집은 거리 대신 동·라인(호수 끝 두 자리)으로 어느 자리에서 배달했는지 정한다.
+   at = 차를 세우는 동, own = 그 자리에서 배달하는 [동, 라인 처음, 라인 끝] (라인이 없으면 그 동 전부). 표에 없는 동·라인은 짐작하지 않는다 */
+const PARK_TABLE = { '영동대로22': [
+  { id: '801', at: '801', own: [['801'], ['802'], ['803']] },
+  { id: '804', at: '804', own: [['804']] },
+  { id: '806', at: '806', own: [['806']] },
+  { id: '805', at: '805', own: [['805'], ['807']] },
+  { id: '808', at: '808', own: [['808']] },
+  { id: '809', at: '809', own: [['809']] },
+  { id: '810', at: '810', own: [['810']] },
+  { id: '811 1~2라인', at: '811', own: [['811', 1, 2]] },
+  { id: '811 3~6라인', at: '811', own: [['811', 3, 6]] },
+  { id: '812 1~4라인', at: '812', own: [['812', 1, 4], ['813', 1, 2]] },
+  { id: '814 1~2라인', at: '814', own: [['814', 1, 2], ['812', 5, 6]] },
+  { id: '814 3~6라인', at: '814', own: [['814', 3, 6]] }] };
+const inTable = a => !!PARK_TABLE[baseOf(a.addr)];
+function spotOf(a) {
+  const T = PARK_TABLE[baseOf(a.addr)], dg = dongOf(a); if (!T || !dg) return null;
+  const h = hoNum(a), ln = h.length >= 3 ? +h.slice(-2) : 0;
+  return T.find(x => x.own.some(o => o[0] === dg && (o[1] == null || (ln >= o[1] && ln <= o[2])))) || null;
+}
+/* 동의 자리: 지도에서 찾아 기억한 동 위치 → 없으면 그 동으로 찾은 집 */
+function dongPos(base, dg) {
+  const m = MEM['d:' + base + '|' + dg]; if (m && m.lat != null) return m;
+  for (const k of Object.keys(S.days)) { const a = pmAll(k).find(x => x.lat != null && baseOf(x.addr) === base && dongOf(x) === dg && String(x.found || '').endsWith(dg + '동')); if (a) return a; }
+  return null;
+}
+/* 자리표대로 짝 정하기 → { pairs: [{ a, r, s }], left: [못 정한 집] }
+   ① 같은 자리 집이 이미 이어진 P 가 하나면 그 P ② 나머지 자리는 아직 집이 안 이어진 P 와 한 자리에 하나씩, 전체 거리가 가장 짧게
+   ③ 811·814 처럼 한 동에 자리가 둘인데 어느 P 인지 가릴 수 없으면 (누른 건수로도) 안 잇는다 */
+function tablePairs(k) {
+  const d = S.days[k], SI = pmStops(d), all = pmAll(k), pairs = [], left = [];
+  Object.keys(PARK_TABLE).forEach(base => {
+    const mine = all.filter(a => baseOf(a.addr) === base), by = new Map(), used = new Set(all.filter(a => pmIn(a, SI)).map(a => a.stopId));
+    mine.filter(a => !pmIn(a, SI)).forEach(a => { const t = spotOf(a); if (!t) return left.push(a); if (!by.has(t)) by.set(t, []); by.get(t).push(a); });
+    const open = [];
+    by.forEach((hs, t) => {
+      const on = [...new Set(mine.filter(a => pmIn(a, SI) && spotOf(a) === t).map(a => a.stopId))];
+      if (on.length === 1) { const x = SI.get(on[0]); hs.forEach(a => pairs.push({ a, r: x.r, s: x.s })); }
+      else if (on.length) left.push(...hs);
+      else { const p = dongPos(base, t.at); if (p) open.push({ t, hs, p, n: qtySum(hs) }); else left.push(...hs); }
+    });
+    const FAR = 100, cand = [...SI.values()].filter(x => x.s.lat != null && !used.has(x.s.id) && !x.s.rest && !x.s.home && !x.s.walkHome && open.some(o => dist(o.p, x.s) <= FAR));
+    const miss = (o, x) => x.s.cnt != null && x.s.cnt !== o.n ? 1 : 0, cost = (o, x) => { const m = dist(o.p, x.s); return m > FAR ? 1e6 : m + miss(o, x) * 3; };
+    /* 자리마다 P 하나 (안 고르면 +FAR) — 자리 수가 12개를 안 넘어 모두 따져 본다 */
+    let st = new Map([[0, { c: 0, pick: [] }]]);
+    cand.forEach(x => { const nx = new Map(st); st.forEach((v, mask) => open.forEach((o, i) => { if (mask & (1 << i)) return; const c = v.c + cost(o, x) - FAR, q = mask | (1 << i); if (cost(o, x) >= 1e6) return; if (!nx.has(q) || c < nx.get(q).c) nx.set(q, { c, pick: v.pick.concat([[i, x]]) }); })); st = nx; });
+    const best = [...st.values()].sort((a, b) => a.c - b.c)[0], got = new Map(best.pick);
+    open.forEach((o, i) => {   /* ③ 쌍둥이 자리 */
+      const j = open.findIndex((z, n) => n > i && z.t.at === o.t.at); if (j < 0) return;
+      const x = got.get(i), y = got.get(j); if (!x && !y) return;
+      if (x && y && miss(o, x) + miss(open[j], y) !== miss(o, y) + miss(open[j], x)) { if (miss(o, x) + miss(open[j], y) > miss(o, y) + miss(open[j], x)) { got.set(i, y); got.set(j, x); } return; }
+      got.delete(i); got.delete(j);
+    });
+    open.forEach((o, i) => { const x = got.get(i); if (x) o.hs.forEach(a => pairs.push({ a, r: x.r, s: x.s })); else left.push(...o.hs); });
+  });
+  return { pairs, left };
+}
 function pmAuto() {
-  const d = S.days[PM.k], SI = pmStops(d), all = pmAll(PM.k);
-  const free = all.filter(a => a.lat != null && !pmIn(a, SI));
+  const d = S.days[PM.k], SI = pmStops(d), all = pmAll(PM.k), T = tablePairs(PM.k);
+  const free = all.filter(a => a.lat != null && !pmIn(a, SI) && !inTable(a));   /* 자이는 위의 자리표로만 */
   /* 집마다 가장 가까운 P (150m 안). 예전엔 누른 건수만큼 채우느라 꽉 찬 P 를 건너뛰고 먼 P 로 이어 이상했다 (12-17 909동 → 106m P11, 바로 옆 P14 29m) */
   snap(); let n = 0;
   free.forEach(a => {
     let best = null, bm = 151; SI.forEach(x => { if (x.s.lat == null) return; const m = dist(a, x.s); if (m < bm) { bm = m; best = x; } });
     if (best) { pmBind(a, best.r, best.s); a.auto = true; n++; }
   });
-  if (!n) return toast('주차한 곳 150m 안에 이을 집이 없어요');
+  T.pairs.forEach(x => { pmBind(x.a, x.r, x.s); x.a.auto = true; });
+  const tn = T.pairs.length, rest = T.left.length ? ` · 자이 ${T.left.length}집은 어느 자리인지 몰라 남겼어요` : '';
+  if (!n && !tn) return toast(rest ? rest.slice(3) : '주차한 곳 150m 안에 이을 집이 없어요');
   PM.sel.clear(); PM.focus = null;
-  pmRefresh(`가까운 P에 ${n}집 이었어요 — 틀린 선은 집 핀을 골라 다른 P를 누르세요`);
+  pmRefresh([n ? `가까운 P에 ${n}집` : '', tn ? `자이는 자리표대로 ${tn}집` : ''].filter(Boolean).join(', ') + ' 이었어요' + (rest || ' — 틀린 선은 집 핀을 골라 다른 P를 누르세요'));
 }
 /* 새 P 시간 추정: ① 그 자리 50m 안 GPS 점이 모인 때 (다른 정차와 안 겹치게) ② 없으면 돌아가는 길이 가장 짧은 앞뒤 P 사이에 거리 비례 */
 const pmRoundAt = (d, t) => d.rounds.find(r => { const st = r.stops, end = r.closedAt || (st.length ? (st[st.length - 1].departAt || st[st.length - 1].arriveAt) : 0); return t >= (r.startedAt || 0) - 600000 && t <= end + 600000; });
