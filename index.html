@@ -857,10 +857,11 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-20b';
+const APPVER = '2026-12-20c';
 /* 업데이트 표시 (12-19 사용자: 업데이트되면 됐다는 표시가 있으면 좋겠다)
    고칠 때마다 NEWS 맨 위에 사용자에게 보일 말로 한 줄. 지난번 [확인] 누른 판(dongseon.ver) 뒤에 바뀐 것만 메인 화면 카드로 보여 준다 */
 const NEWS = [
+  { v: '2026-12-20c', t: '자이 주차 자리표에 812동 5~8라인, 813동 3~6라인, 815동을 넣었어요' },
   { v: '2026-12-20b', t: '자이 집은 자동 잇기를 누르면 알려 주신 주차 자리표대로 이어져요' },
   { v: '2026-12-20a', t: '터미널에서 걸어서 배달한 집은 먼 잇기로 알리지 않아요' },
   { v: '2026-12-19i', t: '주소를 단지별로 같은 모양으로 정리했어요. 걸어갔다 온 길도 지도에 보여요' },
@@ -3174,8 +3175,11 @@ const PARK_TABLE = { '영동대로22': [
   { id: '811 1~2라인', at: '811', own: [['811', 1, 2]] },
   { id: '811 3~6라인', at: '811', own: [['811', 3, 6]] },
   { id: '812 1~4라인', at: '812', own: [['812', 1, 4], ['813', 1, 2]] },
-  { id: '814 1~2라인', at: '814', own: [['814', 1, 2], ['812', 5, 6]] },
-  { id: '814 3~6라인', at: '814', own: [['814', 3, 6]] }] };
+  { id: '814 1~2라인', at: '814', own: [['814', 1, 2], ['812', 5, 8]] },
+  { id: '814 3~6라인', at: '814', own: [['814', 3, 6]] },
+  { id: '813 3~6라인', at: '813', own: [['813', 3, 6]] },
+  { id: '815 1~2라인', at: '815', own: [['815', 1, 2]] },
+  { id: '815 3~4라인', at: '815', own: [['815', 3, 4]] }] };
 const inTable = a => !!PARK_TABLE[baseOf(a.addr)];
 function spotOf(a) {
   const T = PARK_TABLE[baseOf(a.addr)], dg = dongOf(a); if (!T || !dg) return null;
@@ -3190,7 +3194,7 @@ function dongPos(base, dg) {
 }
 /* 자리표대로 짝 정하기 → { pairs: [{ a, r, s }], left: [못 정한 집] }
    ① 같은 자리 집이 이미 이어진 P 가 하나면 그 P ② 나머지 자리는 아직 집이 안 이어진 P 와 한 자리에 하나씩, 전체 거리가 가장 짧게
-   ③ 811·814 처럼 한 동에 자리가 둘인데 어느 P 인지 가릴 수 없으면 (누른 건수로도) 안 잇는다 */
+   ③ 811·814·815 처럼 한 동에 자리가 둘인데 어느 P 인지 가릴 수 없으면 (누른 건수로도) 안 잇는다 */
 function tablePairs(k) {
   const d = S.days[k], SI = pmStops(d), all = pmAll(k), pairs = [], left = [];
   Object.keys(PARK_TABLE).forEach(base => {
@@ -3203,9 +3207,11 @@ function tablePairs(k) {
       else if (on.length) left.push(...hs);
       else { const p = dongPos(base, t.at); if (p) open.push({ t, hs, p, n: qtySum(hs) }); else left.push(...hs); }
     });
+    /* P 가 다른 동에 30m 넘게 더 가까우면 그 자리가 아니다 (12-18 P22: 812동 앞 16m 인데 65m 떨어진 813동 자리로 이으려 했다) */
+    const ats = [...new Set(PARK_TABLE[base].map(t => t.at))].map(g => dongPos(base, g)).filter(Boolean), nearM = new Map(), nearest = x => { if (!nearM.has(x)) nearM.set(x, Math.min(...ats.map(p => dist(p, x.s)))); return nearM.get(x); };
     const FAR = 100, cand = [...SI.values()].filter(x => x.s.lat != null && !used.has(x.s.id) && !x.s.rest && !x.s.home && !x.s.walkHome && open.some(o => dist(o.p, x.s) <= FAR));
-    const miss = (o, x) => x.s.cnt != null && x.s.cnt !== o.n ? 1 : 0, cost = (o, x) => { const m = dist(o.p, x.s); return m > FAR ? 1e6 : m + miss(o, x) * 3; };
-    /* 자리마다 P 하나 (안 고르면 +FAR) — 자리 수가 12개를 안 넘어 모두 따져 본다 */
+    const miss = (o, x) => x.s.cnt != null && x.s.cnt !== o.n ? 1 : 0, cost = (o, x) => { const m = dist(o.p, x.s); return m > FAR || m - nearest(x) > 30 ? 1e6 : m + miss(o, x) * 3; };
+    /* 자리마다 P 하나 (안 고르면 +FAR) — 자리 수가 15개를 안 넘어 모두 따져 본다 */
     let st = new Map([[0, { c: 0, pick: [] }]]);
     cand.forEach(x => { const nx = new Map(st); st.forEach((v, mask) => open.forEach((o, i) => { if (mask & (1 << i)) return; const c = v.c + cost(o, x) - FAR, q = mask | (1 << i); if (cost(o, x) >= 1e6) return; if (!nx.has(q) || c < nx.get(q).c) nx.set(q, { c, pick: v.pick.concat([[i, x]]) }); })); st = nx; });
     const best = [...st.values()].sort((a, b) => a.c - b.c)[0], got = new Map(best.pick);
