@@ -893,10 +893,11 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-22e';
+const APPVER = '2026-12-23a';
 /* 업데이트 표시 (12-19 사용자: 업데이트되면 됐다는 표시가 있으면 좋겠다)
    고칠 때마다 NEWS 맨 위에 사용자에게 보일 말로 한 줄. 지난번 [확인] 누른 판(dongseon.ver) 뒤에 바뀐 것만 메인 화면 카드로 보여 준다 */
 const NEWS = [
+  { v: '2026-12-23a', t: '폰도우미에 저장해 둔 어제·그제 목록을 다시 보내면, 어느 날 목록인지와 그날 이미 넣었는지를 먼저 알려 줘요' },
   { v: '2026-12-22d', t: '폰도우미 [🚚 동선앱으로 보내기]가 한 번에 와요. 확인 화면에 폰도우미가 맞춰 본 결과(대기 34 ✓ 등)가 같이 나와요' },
   { v: '2026-12-22b', t: '폰도우미에서 [동선앱으로 보내기]로 1차분·2차분을 나눠 보낼 수 있어요. 같은 집이라도 차수가 다르면 따로 더하고, 차수별 개수와 합계를 보여 줘요' },
   { v: '2026-12-22a', t: '캡처를 읽으면 목록을 먼저 보여 줘요. 개수와 주소를 고치고 [넣기]를 누르면 시작해요' },
@@ -2193,6 +2194,10 @@ function textList(items, L = []) {
    d.pdb = 그날 넣은 차수들 [{kd, no, at, qty, houses}] → 텍스트 올리기·하루 맞춰 보기에 차수별 개수와 합계 */
 const PD_HEAD = /^\s*\[폰도우미\s*(\d{1,2})차분\s*·\s*([^\]]+)\]([^\n]*)\n?/;   /* 머리줄 끝 '| …' = 폰도우미가 확인한 것 (대기 34 ✓ · 앞 차수 5개 뺌) */
 const pdbOf = k => (S.days[k] && S.days[k].pdb) || [];
+/* 폰도우미에 저장해 둔 지난 날 목록을 다시 보냈을 때 (12-23): 어느 날 것인지, 그날 이미 넣었는지 먼저 알려 준다 */
+const pdOld = (pd, k) => { const d = pd ? pd.at.slice(0, 5) : '', md = d.replace(/^0?(\d+)-0?(\d+)$/, '$1월 $2일'); if (!pd || !/^\d\d-\d\d$/.test(d) || d === k.slice(5)) return '';
+  const was = Object.keys(S.days).some(x => x !== k && pdbOf(x).some(b => b.kd === pd.kd));
+  return `<div class="note${was ? ' err' : ''}">${md} 목록이에요. ${was ? '그날 이미 넣었어요. 넣으면 ' : '넣으면 '}${k === dayKey() ? '오늘' : k.slice(5).replace(/^0?(\d+)-0?(\d+)$/, '$1월 $2일')} 기록으로 들어가요.</div>`; };
 function openPaste(o = {}) {
   sheet(`<h3>텍스트 올리기</h3><p class="help" style="margin-top:0">복사한 글자를 통째로 넣어도 돼요. 주소와 개수만 골라요. 이름·전화번호는 버려요.</p>
     <div class="btns" style="margin:0 0 8px"><button class="btn" id="pClip">${IC.brief}붙여넣기</button><button class="btn" id="pFile">${IC.up}파일 열기</button></div>
@@ -2207,7 +2212,7 @@ function openPaste(o = {}) {
     const { L, same } = textList(got.items), q = qtySum(L), any = v0.trim(); pdL = L;
     const pb = pd ? pdbOf(dk()) : [], again = pd && pb.some(b => b.kd === pd.kd), prev = pb.filter(b => !pd || b.kd !== pd.kd);
     const pdNote = !pd || !L.length ? '' : (pd.info ? `<div class="note${/⚠/.test(pd.info) ? ' err' : /✓/.test(pd.info) ? ' pass' : ''}">폰도우미 확인: ${esc(pd.info)}</div>` : '') + `<p class="help">📦 폰도우미 ${pd.no}차분 · 앞 차수와 같은 집이어도 새 물건이라 따로 더해요${prev.length ? `<br>오늘: ${prev.map(b => b.no + '차분 ' + b.qty).join(' + ')} + <b>${pd.no}차분 ${q}</b> = ${prev.reduce((n, b) => n + b.qty, q)}개` : ''}</p>`
-      + (again ? `<div class="note err">이 ${pd.no}차분은 이미 넣었어요. 또 넣어도 개수는 늘지 않아요.</div>` : '');
+      + (again ? `<div class="note err">이 ${pd.no}차분은 이미 넣었어요. 또 넣어도 개수는 늘지 않아요.</div>` : '') + (again ? '' : pdOld(pd, dk()));
     $('pV').innerHTML = !any ? '' : (L.length ? `<p class="sum">${pd ? pd.no + '차분 · ' : ''}${L.length}집 · 물건 ${q}개</p>${pdNote}${same ? `<p class="help">같은 집이 또 적힌 ${same}줄은 한 번만 넣어요.</p>` : ''}
       <div class="txl">${L.map(a => `<div><span>${esc(a.addr)}${a.bld ? ' ' + esc(a.bld) : ''}${a.detail ? ' ' + esc(a.detail) : ''}${a.ai ? ` <span class="pill ${a.ai > 1 ? 'ck' : 'gp'}">${a.ai > 1 ? 'AI가 고침 · 확인' : 'AI가 찾음'}</span>` : ''}</span><b>${qtyOf(a)}개</b></div>`).join('')}</div>` : '<div class="note err">주소를 못 찾았어요. "양재대로31길 12" 처럼 도로명과 번지가 있어야 해요.</div>')
       + (got.skip.length && !aiDone ? `<button class="btn full" id="pAI" style="margin-top:8px">${IC.redo}AI로 뺀 줄 ${got.skip.length}개 다시 찾기</button><p class="help">뺀 줄만 보내요. 전화번호·비밀번호는 지우고 보내요.</p>` : '')
