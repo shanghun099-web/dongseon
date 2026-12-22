@@ -221,6 +221,7 @@ h2.ch{display:flex;align-items:center;gap:8px;margin-bottom:8px}h2.ch svg.i{colo
 .bc.bslow{background:#FFF7ED}.bc.bslow small{color:#C2410C}
 .bul{margin:4px 0 0 18px;padding:0;font-size:15px;line-height:1.55}.bul li{margin-bottom:8px}
 .note{background:var(--orange-bg);color:#7C2D12;border-radius:12px;padding:10px 12px;font-size:14px;margin:8px 0}
+.note.pass{background:var(--green-bg);color:var(--green)}
 .err{background:var(--red-bg);color:#7F1D1D}
 
 /* 지도 */
@@ -892,7 +893,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-22d';
+const APPVER = '2026-12-22e';
 /* 업데이트 표시 (12-19 사용자: 업데이트되면 됐다는 표시가 있으면 좋겠다)
    고칠 때마다 NEWS 맨 위에 사용자에게 보일 말로 한 줄. 지난번 [확인] 누른 판(dongseon.ver) 뒤에 바뀐 것만 메인 화면 카드로 보여 준다 */
 const NEWS = [
@@ -2205,7 +2206,7 @@ function openPaste(o = {}) {
     got = parseText(pd ? v0.replace(PD_HEAD, '') : v0); got.items = got.items.concat(ai); if (pd) got.items.forEach(x => { x.kd = pd.kd; });
     const { L, same } = textList(got.items), q = qtySum(L), any = v0.trim(); pdL = L;
     const pb = pd ? pdbOf(dk()) : [], again = pd && pb.some(b => b.kd === pd.kd), prev = pb.filter(b => !pd || b.kd !== pd.kd);
-    const pdNote = !pd || !L.length ? '' : (pd.info ? `<div class="note${/⚠/.test(pd.info) ? ' err' : ''}">폰도우미 확인: ${esc(pd.info)}</div>` : '') + `<p class="help">📦 폰도우미 ${pd.no}차분 · 앞 차수와 같은 집이어도 새 물건이라 따로 더해요${prev.length ? `<br>오늘: ${prev.map(b => b.no + '차분 ' + b.qty).join(' + ')} + <b>${pd.no}차분 ${q}</b> = ${prev.reduce((n, b) => n + b.qty, q)}개` : ''}</p>`
+    const pdNote = !pd || !L.length ? '' : (pd.info ? `<div class="note${/⚠/.test(pd.info) ? ' err' : /✓/.test(pd.info) ? ' pass' : ''}">폰도우미 확인: ${esc(pd.info)}</div>` : '') + `<p class="help">📦 폰도우미 ${pd.no}차분 · 앞 차수와 같은 집이어도 새 물건이라 따로 더해요${prev.length ? `<br>오늘: ${prev.map(b => b.no + '차분 ' + b.qty).join(' + ')} + <b>${pd.no}차분 ${q}</b> = ${prev.reduce((n, b) => n + b.qty, q)}개` : ''}</p>`
       + (again ? `<div class="note err">이 ${pd.no}차분은 이미 넣었어요. 또 넣어도 개수는 늘지 않아요.</div>` : '');
     $('pV').innerHTML = !any ? '' : (L.length ? `<p class="sum">${pd ? pd.no + '차분 · ' : ''}${L.length}집 · 물건 ${q}개</p>${pdNote}${same ? `<p class="help">같은 집이 또 적힌 ${same}줄은 한 번만 넣어요.</p>` : ''}
       <div class="txl">${L.map(a => `<div><span>${esc(a.addr)}${a.bld ? ' ' + esc(a.bld) : ''}${a.detail ? ' ' + esc(a.detail) : ''}${a.ai ? ` <span class="pill ${a.ai > 1 ? 'ck' : 'gp'}">${a.ai > 1 ? 'AI가 고침 · 확인' : 'AI가 찾음'}</span>` : ''}</span><b>${qtyOf(a)}개</b></div>`).join('')}</div>` : '<div class="note err">주소를 못 찾았어요. "양재대로31길 12" 처럼 도로명과 번지가 있어야 해요.</div>')
