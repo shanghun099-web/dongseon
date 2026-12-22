@@ -892,7 +892,7 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-22b';
+const APPVER = '2026-12-22c';
 /* 업데이트 표시 (12-19 사용자: 업데이트되면 됐다는 표시가 있으면 좋겠다)
    고칠 때마다 NEWS 맨 위에 사용자에게 보일 말로 한 줄. 지난번 [확인] 누른 판(dongseon.ver) 뒤에 바뀐 것만 메인 화면 카드로 보여 준다 */
 const NEWS = [
@@ -963,10 +963,15 @@ async function fixFarOnce() {
   if (n) { save(); render(); toast(`가지 않은 정차에 붙어 있던 주소 ${n}건을 '남은 주소'로 돌려놨어요`, '', undo); }
 }
 setTimeout(fixFarOnce, 1500);
+/* 12-22 폰도우미 시험: 공유로 목록이 막 들어온 순간 새 판으로 다시 불러와서 확인 창이 사라졌다
+   → 창(시트)이 열려 있거나 공유를 받은 지 1분이 안 됐으면 이번엔 안 바꾼다 (다음에 앞으로 올 때 다시 봄) */
+let gotShareAt = 0;
+const updBusy = () => document.hidden || curRound() || !navigator.onLine || $('sheet').classList.contains('open') || Date.now() - gotShareAt < 60000;
 async function checkUpdate() {
-  if (document.hidden || curRound() || !navigator.onLine) return;
+  if (updBusy()) return;
   try {
     const v = await newestVer();
+    if (updBusy()) return;
     /* 더 새 판일 때만, 그리고 같은 판으로는 한 번만 (인터넷 쪽에 옛 판이 남아 있어도 계속 다시 불러오지 않게) */
     const tried = sessionStorage.getItem('dongseon.upd');
     if (v > APPVER && tried !== v && !curRound()) { sessionStorage.setItem('dongseon.upd', v); toast('새 판으로 바꾸는 중…'); setTimeout(() => goNew(v), 600); }
@@ -2435,6 +2440,7 @@ async function takeNative() {
   if (blobs.length || texts.length) takeIncoming(blobs, texts);
 }
 async function takeIncoming(blobs, texts) {
+  gotShareAt = Date.now();
   const files = [], gpx = [];
   for (const { b, name } of blobs) {
     if (/^image\//.test(b.type) && !/\.gpx$/i.test(name)) files.push(new File([b], name || 'shared.jpg', { type: b.type }));
