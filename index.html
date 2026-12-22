@@ -245,7 +245,7 @@ h2.ch{display:flex;align-items:center;gap:8px;margin-bottom:8px}h2.ch svg.i{colo
 #mvAngle svg{width:18px;height:18px}
 .mvside{position:absolute;right:10px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px}
 .mvside .mvb{width:52px;height:52px;padding:0}
-#mvLegend{position:absolute;left:10px;right:76px;bottom:calc(10px + var(--safe-b));background:rgba(255,255,255,.94);border-radius:12px;padding:8px 10px;font-size:13px;color:var(--sub);box-shadow:0 1px 4px rgba(15,23,42,.15)}
+#mvLegend{position:absolute;left:calc(10px + env(safe-area-inset-left,0px));right:76px;bottom:calc(66px + var(--safe-b));max-height:58vh;overflow:auto;touch-action:pan-y;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 14px;font-size:14px;color:var(--text);box-shadow:0 4px 16px rgba(15,23,42,.2)}
 #mvCross{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none}
 #mvCross::before,#mvCross::after{content:'';position:absolute;background:var(--red);border-radius:2px;box-shadow:0 0 0 2px #fff}
 #mvCross::before{left:21px;top:0;width:3px;height:44px}
@@ -277,11 +277,37 @@ h2.ch{display:flex;align-items:center;gap:8px;margin-bottom:8px}h2.ch svg.i{colo
 #pracBar[hidden]{display:none!important}
 #mvAsk{position:absolute;left:0;right:0;bottom:0;z-index:6;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -6px 18px rgba(16,24,40,.18);padding:14px calc(14px + env(safe-area-inset-right,0px)) calc(14px + var(--safe-b)) calc(14px + env(safe-area-inset-left,0px))}
 #mvAsk p{margin:0 0 10px;font-size:17px}#mvAsk p span{display:block;font-size:14px;color:var(--sub);margin-top:2px}
-#mv.asking #pmBar,#mv.asking #mvLegend{visibility:hidden}
+#mv.asking #pmBar,#mv.asking #mvLegend,#mv.asking #mvLegB{visibility:hidden}
 .mvh{display:flex;align-items:center;gap:10px;text-align:left;min-height:52px}.mvh .grow{flex:1}
 #mvMap .spin.past{background:#fff;color:#1D4ED8;border:2.5px dashed #1D4ED8;min-width:30px;height:30px;font-size:15px;font-weight:900;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 #mvMap .spin.past.fix{border-style:solid;background:#DBEAFE;padding:0 8px}
 #mvMap .spin.past::after{content:'';position:absolute;inset:-8px}
+/* 지난 P 켜고 끄기 (12-23 사용자: 기록이 적을 때 지난 자리가 다 떠서 지도가 어지럽다) — 평소엔 꺼 둠 */
+#mvPark{position:absolute;left:calc(10px + env(safe-area-inset-left,0px));top:calc(66px + env(safe-area-inset-top,0px));padding:0 14px 0 10px;z-index:2}
+#mvPark .pkp{width:26px;height:26px;font-size:14px;border-width:2px;border-radius:6px}
+#mvPark.on{background:#1D4ED8;border-color:#1D4ED8;color:#fff}
+#mvPark.on .pkp{background:#fff}
+#mvPark.on .pkp,#mvLegB.on .lgq{color:#1D4ED8}
+/* 지도 설명 접고 펴기 (12-23 사용자: 자리를 너무 많이 차지한다) — 평소엔 접어 두고 왼쪽 아래 단추만 */
+#mvLegB{position:absolute;left:calc(10px + env(safe-area-inset-left,0px));bottom:calc(10px + var(--safe-b));padding:0 14px 0 10px;z-index:2}
+#mvLegB .lgq{width:26px;height:26px;border-radius:50%;border:2px solid currentColor;font-size:15px;font-weight:900;line-height:1;display:flex;align-items:center;justify-content:center}
+#mvLegB.on{background:#1D4ED8;border-color:#1D4ED8;color:#fff}
+#mvLegB.on .lgq{background:#fff;border-color:#fff}
+/* 설명 안: 그림 + 짧은 이름 */
+.lg{font-size:15px;line-height:1.3;word-break:keep-all;color:var(--text)}
+.lg h4{margin:12px 0 4px;font-size:13px;font-weight:800;color:var(--sub)}.lg h4:first-child{margin-top:0}
+.lgg{display:grid;grid-template-columns:repeat(auto-fill,minmax(7.8em,1fr));gap:0 8px}
+.lgi{display:flex;align-items:center;gap:8px;min-height:33px;font-weight:600;white-space:nowrap}
+.lgc{flex:none;width:36px;height:32px;display:flex;align-items:center;justify-content:center}
+.lgc .pin{zoom:.75;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))}
+.lgc .spin.pk{min-width:32px;height:26px;padding:0 3px;font-size:13px}
+.lgc .pkp{width:27px;height:27px;font-size:15px;border-width:2px;border-radius:7px}
+.lgl{width:34px;height:10px;fill:none}
+.lg p{margin:4px 0 0;font-size:13px;color:var(--sub)}
+.lgh{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,15em),1fr));gap:6px 16px}
+.lgt b{display:block;font-size:14px}.lgt span{display:block;font-size:14px;color:var(--sub)}
+.lgr{display:flex;flex-wrap:wrap;gap:4px 14px;margin-bottom:10px;font-weight:700}.lgr span{display:flex;align-items:center;gap:6px}.lgr i{width:20px;height:6px;border-radius:3px}.lgr+h4{margin-top:0}
+#mvLegend.solo{bottom:calc(10px + var(--safe-b))}
 .pkc{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);border-radius:16px;padding:10px 12px;margin-bottom:12px;min-height:64px;box-shadow:0 2px 10px rgba(16,24,40,.07)}
 .pkc .grow{flex:1;min-width:0}.pkc b{display:block;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pkc small{display:block;font-size:14px;color:var(--sub);margin-top:2px}
 .pkp{flex:none;width:36px;height:36px;border-radius:8px;border:2.5px dashed #1D4ED8;color:#1D4ED8;font-weight:900;font-size:18px;display:flex;align-items:center;justify-content:center}
@@ -312,7 +338,7 @@ h2.ch{display:flex;align-items:center;gap:8px;margin-bottom:8px}h2.ch svg.i{colo
 #mvPick .btns{display:flex;gap:8px}
 #mvPick .btn{flex:1;min-height:56px}
 #mvPick .btn.pri{flex:2}
-@media (max-height:500px){ #mvPick p{display:none} #mvPick .btn{min-height:48px} #mvLegend{display:none} }
+@media (max-height:500px){ #mvPick p{display:none} #mvPick .btn{min-height:48px} #mvLegend{max-height:calc(100vh - 190px)} }
 #mapbox{position:relative;z-index:0;isolation:isolate;height:52vh;min-height:300px;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#E2E8F0;display:flex;align-items:center;justify-content:center;color:var(--sub);text-align:center;padding:0}
 /* 배송 핀: 말핀(factory1)과 같은 물방울 핀. 뾰족한 끝이 좌표에 닿고, 주황 = 남음, 초록 = 다 배달 */
 #mapbox div:has(> .pin),#mvMap div:has(> .pin){overflow:visible !important}
@@ -532,13 +558,15 @@ body.prac #top{background:#9A3412;box-shadow:0 2px 10px rgba(154,52,18,.3)}
     <div id="mvTitle"></div>
     <button class="mvb" id="mvAngle" hidden aria-label="지도를 북쪽으로 돌리기"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 3l4 9h-8z" fill="currentColor"/><path d="M12 12v9"/></svg><span id="mvAngleT">0°</span> 북쪽으로</button>
   </div>
+  <button class="mvb" id="mvPark" hidden><span class="pkp" aria-hidden="true">P</span><span id="mvParkT"></span></button>
   <div class="mvside">
     <button class="mvb" id="mvIn" aria-label="확대"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
     <button class="mvb" id="mvOut" aria-label="축소"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
     <button class="mvb" id="mvFitB" aria-label="핀 전체 보기"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <button class="mvb" id="mvMeB" aria-label="내 위치로"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   </div>
-  <div id="mvLegend">주황 핀 = 남은 주소 · 초록 = 다 배달 · 검은 네모 = 정차 순서<br>파란 실선 = 실제 간 길 · 회색 점선 = 도로로 추정한 길 · 보라 점선 = 단지 안 걸은 길(추정)<br>두 손가락: 벌리면 확대 · 비틀면 회전 · 두 번 탭: 확대</div>
+  <button class="mvb" id="mvLegB" aria-controls="mvLegend" hidden><span class="lgq" aria-hidden="true">?</span><span id="mvLegT"></span></button>
+  <div id="mvLegend"></div>
   <div id="pmBar" hidden></div>
   <div id="mvPick" hidden>
     <p>지도를 움직여 빨간 십자를 실제 배달하는 건물에 맞추세요</p>
@@ -893,10 +921,12 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-23a';
+const APPVER = '2026-12-23b';
 /* 업데이트 표시 (12-19 사용자: 업데이트되면 됐다는 표시가 있으면 좋겠다)
    고칠 때마다 NEWS 맨 위에 사용자에게 보일 말로 한 줄. 지난번 [확인] 누른 판(dongseon.ver) 뒤에 바뀐 것만 메인 화면 카드로 보여 준다 */
 const NEWS = [
+  { v: '2026-12-23b', t: '지도 설명을 그림으로 새로 만들었어요. 왼쪽 아래 [설명 보기]를 누르면 펴지고, 다시 누르면 접혀요' },
+  { v: '2026-12-23b', t: '지도에서 지난번 세운 자리(점선 P)를 껐다 켤 수 있어요. 평소엔 꺼져 있고, 왼쪽 위 [지난 P 보기]를 누르면 나와요' },
   { v: '2026-12-23a', t: '폰도우미에 저장해 둔 어제·그제 목록을 다시 보내면, 어느 날 목록인지와 그날 이미 넣었는지를 먼저 알려 줘요' },
   { v: '2026-12-22d', t: '폰도우미 [🚚 동선앱으로 보내기]가 한 번에 와요. 확인 화면에 폰도우미가 맞춰 본 결과(대기 34 ✓ 등)가 같이 나와요' },
   { v: '2026-12-22b', t: '폰도우미에서 [동선앱으로 보내기]로 1차분·2차분을 나눠 보낼 수 있어요. 같은 집이라도 차수가 다르면 따로 더하고, 차수별 개수와 합계를 보여 줘요' },
@@ -1209,12 +1239,18 @@ function roundPins(r, m, push, onPt) {
   });
   r.stops.forEach(s => { if (s.lat == null) return; const mk = nPin(m, s.lat, s.lng, 'stop', 'P' + s.no, 3); mk._el.classList.add('pk'); mk._el.dataset.sid = s.id; mk._el.style.setProperty('--pc', rcol(r)); push(mk); onPt(s); });
 }
-/* 지도 아래 설명: 지금 그린 회차만 색으로 */
-function legendHtml(rounds) {
-  const sw = c => `<i style="display:inline-block;width:18px;height:5px;border-radius:3px;background:${c};vertical-align:middle;margin-right:4px"></i>`;
-  return (rounds.length ? rounds.map(r => sw(rcol(r)) + r.no + '회차').join(' &nbsp;') + '<br>' : '') +
-    '실선 = 실제 간 길 (아파트 단지 안 걸음은 뺌) ·긴 점선 = 도로로 추정 · 짧은 점선 = P에서 배달한 집 · <span style="color:#B91C1C;font-weight:700">빨간 점선 = GPS 끊김</span><br>' +
-    '검정 네모 P3 = 3번째 주차 (테두리 = 회차 색) · 흰 점선 P = 지난번 세운 자리 ·흰 핀 = 배달한 집 (누르면 몇 번째 주차인지) · 주황 핀 = 아직 남은 주소 · 핀 옆 숫자 = 그 주소 물건 수';
+/* 지도 설명 (12-23 사용자: 글씨가 엉망 — 줄글 대신 지도에 나오는 그림 그대로 + 짧은 이름). hand = 손가락 쓰는 법까지 (큰 지도만) */
+function legendHtml(rounds, hand) {
+  const col = rounds.length ? rcol(rounds[0]) : RC[0];
+  const pin = (cls, t, n) => `<span class="pin ${cls}" style="--pc:${col}"><svg viewBox="0 0 26 40"><path d="M5.64 21.17A11 11 0 1 1 20.36 21.17L13 39Z"/></svg><b>${t}</b>${n ? `<span class="cnt">${n}</span>` : ''}</span>`;
+  const line = (c, dash, w = 5) => `<svg class="lgl" viewBox="0 0 34 10"><path d="M3 5H31" stroke="${c}" stroke-width="${w}" stroke-linecap="${dash === '7 6' ? 'butt' : 'round'}"${dash ? ` stroke-dasharray="${dash}"` : ''}/></svg>`;
+  const it = (ic, t) => `<div class="lgi"><span class="lgc" aria-hidden="true">${ic}</span><span>${t}</span></div>`;
+  const tip = (a, b) => `<div class="lgt"><b>${a}</b><span>${b}</span></div>`;
+  return `<div class="lg">${rounds.length > 1 ? `<div class="lgr">${rounds.map(r => `<span><i style="background:${rcol(r)}"></i>${r.no}회차</span>`).join('')}</div>` : ''}
+    <h4>핀</h4><div class="lgg">${it(pin('', '1'), '남은 집')}${it(pin('done rd', ''), '배달한 집')}${it(pin('', '1', '2'), '물건 2개')}${it(`<span class="spin pk" style="--pc:${col}">P3</span>`, '오늘 주차')}${it('<span class="pkp">P</span>', '지난 주차')}</div>
+    <h4>선</h4><div class="lgg">${it(line(col, ''), '실제 간 길')}${it(line(col, '7 6', 4), '추정한 길')}${it(line(col, '1 6', 4), 'P에서 배달')}${it(line('#DC2626', '1 8'), 'GPS 끊김')}</div>
+    <p>단지 안에서 걸은 길은 안 그려요.</p>
+    ${hand ? `<h4>손가락</h4><div class="lgh">${tip('핀 누르기', '자세히 보기')}${tip('두 손가락', '벌려 확대 · 비틀어 회전')}${tip('P 길게 눌러 끌기', '주차 위치 옮기기')}${tip('빈 곳 길게 누르기', '여기로 옮길 P 고르기')}</div>` : ''}</div>`;
 }
 
 /* ═════════ 연습 모드 ═════════ */
@@ -1537,7 +1573,7 @@ function parkCard(r) {
   const why = sp.pin ? '고정한 자리' : hit.length ? `${dongTxt(hit)} 갈 때 세운 자리` : x.left.length ? `오늘 ${dongTxt(new Set(x.left))}은 처음 · 이 단지에 세운 자리` : '지난번 세운 자리';
   return `<button class="pkc" id="pkGo" data-q="${esc(x.c.q)}" aria-label="${esc(x.c.name)} 세운 자리 지도에서 보기"><span class="pkp">P</span><span class="grow"><b>${esc(x.c.name)}</b><small>${esc(why)}</small></span><span class="pkm">${IC.map}지도</span></button>`;
 }
-function bindPark(r) { if ($('pkGo')) $('pkGo').onclick = () => { const x = parkLeft(r, herePt(r)).find(z => z.c.q === $('pkGo').dataset.q); mvOpen({ title: r.no + '회차 지도', rounds: [r], at: x && x.spots[0] }); }; }
+function bindPark(r) { if ($('pkGo')) $('pkGo').onclick = () => { const x = parkLeft(r, herePt(r)).find(z => z.c.q === $('pkGo').dataset.q); mvOpen({ title: r.no + '회차 지도', rounds: [r], at: x && x.spots[0], parkQ: x ? x.c.q : '' }); }; }
 /* 달리는 동안 가까운 단지가 바뀌면 그 칸만 바꾼다 */
 function parkTick() {
   const r = curRound(); if (!r || view !== 'main' || document.hidden || phase() !== 'drive' || !$('pkBox')) return;
@@ -3989,7 +4025,7 @@ function mvOpen(o) {
   $('mv').hidden = false; syncBack(); document.body.style.overflow = 'hidden';
   $('mvTitle').textContent = o.title || '';
   mvPickA = o.pick || null; mvPickR = o.round || null;
-  $('mvCross').hidden = $('mvPick').hidden = !mvPickA; $('mvLegend').hidden = !!mvPickA || !!o.pair; $('pmBar').hidden = !o.pair;
+  $('mvCross').hidden = $('mvPick').hidden = !mvPickA; mvLeg(o); $('pmBar').hidden = !o.pair;
   naver_().then(() => {
     if (!VM) {
       VM = new naver.maps.Map('mvMap', {
@@ -4007,8 +4043,8 @@ function mvOpen(o) {
       }
     }
     mapAngle = 0; vScale = 1; applyMapRotation(); mvResize();
-    if (!mvPickA) $('mvLegend').innerHTML = legendHtml(o.rounds || []) + '<br>두 손가락: 벌리면 확대 · 비틀면 회전 · 두 번 탭: 확대<br><b>P를 길게 눌러 끌면 주차 위치를 옮겨요</b> · 빈 곳을 길게 누르면 그 자리로 옮길 P 고르기';
-    mvDraw({ ids: (o.rounds || []).map(r => r.id), pair: !!o.pair, spots: o.spots || '' });
+    if (!mvPickA) $('mvLegend').innerHTML = legendHtml(o.rounds || [], true);
+    mvDraw({ ids: (o.rounds || []).map(r => r.id), pair: !!o.pair, spots: o.spots || '', parkQ: o.parkQ || '' });
     if (o.spots) $('mvLegend').innerHTML = '흰 점선 P = 지난 기록에서 세운 자리 · <b>누르면 고정하거나 뺄 수 있어요</b>';
     if (o.pair) { pmDraw(p => mvPts.push(p)); pmBar(); }
     pinsUpright();
@@ -4026,14 +4062,21 @@ function mvOpen(o) {
 let mvO = { ids: [], pair: false, spots: '' };
 function mvDraw(o) {
   if (o) mvO = o;
+  let past = 0;   /* 지난 자리(점선 P) 수 — 있을 때만 켜고 끄는 단추가 보인다 */
   mvObjs.forEach(x => x.setMap(null)); mvObjs = []; mvPts = []; mvGen++;
   Object.values(S.days).flatMap(d => d.rounds).filter(r => mvO.ids.includes(r.id)).forEach(r => {
     const sp = startPt(r);
     if (sp) { if (!mvO.pair) mvObjs.push(nPin(VM, sp.lat, sp.lng, 'stop', '출발', 3)); mvPts.push({ lat: sp.lat, lng: sp.lng }); }   /* 잇기 지도는 pmDraw 가 누를 수 있는 출발을 그림 */
     const gen = mvGen; routeLines(r, VM, x => mvObjs.push(x), () => gen === mvGen, { pair: mvO.pair });
     if (!mvO.pair) roundPins(r, VM, x => mvObjs.push(x), p => mvPts.push({ lat: p.lat, lng: p.lng }));
-    if (!mvO.pair && r === curRound()) parkPins(parkLeft(r, null), x => mvObjs.push(x));
+    if (!mvO.pair && r === curRound()) {
+      const L = parkLeft(r, null); past = L.reduce((n, x) => n + Math.min(3, x.spots.length), 0);
+      /* 꺼져 있으면 안 그린다. 운전 화면의 P 칸을 눌러서 왔으면 누른 그 자리 하나만 */
+      parkPins(CFG.parkShow ? L : L.filter(x => x.c.q === mvO.parkQ).map(x => ({ c: x.c, spots: x.spots.slice(0, 1) })), x => mvObjs.push(x));
+    }
   });
+  $('mvPark').hidden = !past || !!mvPickA; $('mvPark').classList.toggle('on', !!CFG.parkShow);
+  $('mvParkT').textContent = CFG.parkShow ? '지난 P 숨기기' : `지난 P ${past}곳 보기`;
   if (mvO.spots) { const c = parkIndex().cx.get(mvO.spots); if (c) parkPins([{ c, spots: c.spots }], x => mvObjs.push(x)); }
 }
 
@@ -4111,6 +4154,16 @@ function mvAskEnd(back) {
   if (m.tmp) m.mk.setMap(null);
   else { if (!(PM && PM.focus === m.id)) m.mk._el.classList.remove('sel'); if (back && m.from) m.mk.setPosition(LL(m.from.lat, m.from.lng)); }
 }
+$('mvPark').onclick = () => { CFG.parkShow = !CFG.parkShow; mvO.parkQ = ''; saveCfg(); buzz(15); mvRefresh(); };
+/* 지도 설명: 회차 지도 = 단추로 접고 편다(기억) · 단지별 세운 자리 = 한 줄이라 늘 보임 · 잇기 지도와 위치 고치기 = 없음 */
+let mvLegK = '';
+function mvLeg(o) {
+  if (o) mvLegK = mvPickA || o.pair ? '' : o.spots ? 'solo' : 'btn';
+  const on = !!CFG.legShow;
+  $('mvLegB').hidden = mvLegK !== 'btn'; $('mvLegB').classList.toggle('on', on); $('mvLegT').textContent = on ? '설명 숨기기' : '설명 보기';
+  $('mvLegend').classList.toggle('solo', mvLegK === 'solo'); $('mvLegend').hidden = !(mvLegK === 'solo' || (mvLegK === 'btn' && on));
+}
+$('mvLegB').onclick = () => { CFG.legShow = !CFG.legShow; saveCfg(); buzz(15); mvLeg(); };
 function mvRefresh() { if (PM) { pmDraw(); pmBar(); } else if (!$('mv').hidden && VM) mvDraw(); pinsUpright(); }
 const mvUndo = () => { if (PM) return pmUndo(); undo(); mvRefresh(); };
 function moveStop(id, p, back) {
@@ -4456,7 +4509,7 @@ function renderRec() {
     ${dayBrief(recDay, d)}
     ${dayTotalCard(recDay, d)}
     <div id="mapbox" style="height:38vh;margin-top:12px">지도 불러오는 중…</div>
-    <p class="help" style="margin:6px 0 0">${legendHtml(d.rounds)}</p>
+    <div style="margin:12px 0 0">${legendHtml(d.rounds)}</div>
     <button class="btn full" id="rBig" style="margin-top:8px">지도 크게 보기 (확대·회전)</button>
     <button class="btn full" id="rPark" style="margin-top:8px">${IC.park}단지별 세운 자리</button>
     ${poolCard(recDay)}
