@@ -921,10 +921,12 @@ async function trkSync() {
 document.addEventListener('visibilitychange', trkSync);
 /* 새 판 저절로 받기: 폰 앱(APK)은 화면을 다시 불러와야 고친 판이 뜬다 (12-15: 고친 지 한참 지나도 옛 판이 떠 있었음).
    앱을 앞으로 가져올 때마다 올라간 판의 번호를 보고, 다르면 — 회차 중이 아닐 때만 — 다시 불러온다. 회차 중이면 마감 뒤 다음에 연 때 바뀐다 */
-const APPVER = '2026-12-23b';
+const APPVER = '2026-12-24a';
 /* 업데이트 표시 (12-19 사용자: 업데이트되면 됐다는 표시가 있으면 좋겠다)
    고칠 때마다 NEWS 맨 위에 사용자에게 보일 말로 한 줄. 지난번 [확인] 누른 판(dongseon.ver) 뒤에 바뀐 것만 메인 화면 카드로 보여 준다 */
 const NEWS = [
+  { v: '2026-12-24a', t: '폰도우미에서 모아 둔 목록 여러 개를 한 번에 받을 수 있어요. 차수별 개수와 합계를 보고 [넣기] 한 번이면 돼요' },
+  { v: '2026-12-24a', t: '1회차에서 남은 집을 2회차로 넘기면 하루 합계에 두 번 세던 것을 고쳤어요' },
   { v: '2026-12-23b', t: '지도 설명을 그림으로 새로 만들었어요. 왼쪽 아래 [설명 보기]를 누르면 펴지고, 다시 누르면 접혀요' },
   { v: '2026-12-23b', t: '지도에서 지난번 세운 자리(점선 P)를 껐다 켤 수 있어요. 평소엔 꺼져 있고, 왼쪽 위 [지난 P 보기]를 누르면 나와요' },
   { v: '2026-12-23a', t: '폰도우미에 저장해 둔 어제·그제 목록을 다시 보내면, 어느 날 목록인지와 그날 이미 넣었는지를 먼저 알려 줘요' },
@@ -2230,6 +2232,15 @@ function textList(items, L = []) {
    d.pdb = 그날 넣은 차수들 [{kd, no, at, qty, houses}] → 텍스트 올리기·하루 맞춰 보기에 차수별 개수와 합계 */
 const PD_HEAD = /^\s*\[폰도우미\s*(\d{1,2})차분\s*·\s*([^\]]+)\]([^\n]*)\n?/;   /* 머리줄 끝 '| …' = 폰도우미가 확인한 것 (대기 34 ✓ · 앞 차수 5개 뺌) */
 const pdbOf = k => (S.days[k] && S.days[k].pdb) || [];
+/* 12-24 사용자: 두 번 모은 목록을 한 번에 넣고 싶다 → 글 하나에 머리줄이 여러 개. 차수마다 {pd, body} 로 나눈다 (머리줄 앞 글자는 pd = null) */
+const pdSplit = v => { const out = []; let cur = { pd: null, body: '' };
+  v.split('\n').forEach(l => { const m = l.match(PD_HEAD);
+    if (m) { if (cur.pd || cur.body.trim()) out.push(cur); cur = { pd: { no: +m[1], at: m[2].trim(), kd: 'P' + m[1] + '@' + m[2].trim(), info: ((m[3] || '').split('|')[1] || '').trim() }, body: '' }; }
+    else cur.body += l + '\n'; });
+  if (cur.pd || cur.body.trim()) out.push(cur); return out; };
+/* 이미 넣은 차수를 또 넣을 때: 그날 어느 회차에든 들어 있는 집은 뺀다 (1회차에서 배달한 집이 2회차에 또 들어가지 않게) */
+const pdNew = (items, k) => { const all = S.days[k] ? pmAll(k) : []; return items.flatMap(expandUnits).filter(x => { if (!x.kd) return true;
+  const z = tidy({ addr: String(x.addr).trim(), detail: String(x.detail || '').trim() }); return !all.some(a => (a.kq || {})[x.kd] && sameHouse(a, z)); }); };
 /* 폰도우미에 저장해 둔 지난 날 목록을 다시 보냈을 때 (12-23): 어느 날 것인지, 그날 이미 넣었는지 먼저 알려 준다 */
 const pdOld = (pd, k) => { const d = pd ? pd.at.slice(0, 5) : '', md = d.replace(/^0?(\d+)-0?(\d+)$/, '$1월 $2일'); if (!pd || !/^\d\d-\d\d$/.test(d) || d === k.slice(5)) return '';
   const was = Object.keys(S.days).some(x => x !== k && pdbOf(x).some(b => b.kd === pd.kd));
@@ -2240,16 +2251,22 @@ function openPaste(o = {}) {
     <textarea id="pT" aria-label="붙여 넣을 주소" placeholder="양재대로31길 12 101호&#10;양재대로55길 12 121동 106호 2개"></textarea>
     <div id="pV" class="txp" aria-live="polite"></div>
     <button class="btn pri full" id="pGo" style="margin-top:12px" disabled>주소를 넣어 주세요</button>`);
-  let got = { items: [], skip: [] }, tm = 0, ai = [], aiDone = false, pd = null, pdL = [];   /* ai = AI 가 뺀 줄에서 더 찾은 집 (글자를 고치면 지움) / pd = 폰도우미 차분 */
+  let got = { items: [], skip: [] }, tm = 0, ai = [], aiDone = false, pds = [];   /* ai = AI 가 뺀 줄에서 더 찾은 집 (글자를 고치면 지움) / pds = 폰도우미 차수들 (qty·houses = 그 차수 것만) */
   const dk = () => o.pool || Object.keys(S.days).find(k => S.days[k].rounds.includes(o.round || curRound())) || dayKey();
   const show = () => {
-    const v0 = $('pT').value, m = v0.match(PD_HEAD); pd = m ? { no: +m[1], at: m[2].trim(), kd: 'P' + m[1] + '@' + m[2].trim(), info: ((m[3] || '').split('|')[1] || '').trim() } : null;
-    got = parseText(pd ? v0.replace(PD_HEAD, '') : v0); got.items = got.items.concat(ai); if (pd) got.items.forEach(x => { x.kd = pd.kd; });
-    const { L, same } = textList(got.items), q = qtySum(L), any = v0.trim(); pdL = L;
-    const pb = pd ? pdbOf(dk()) : [], again = pd && pb.some(b => b.kd === pd.kd), prev = pb.filter(b => !pd || b.kd !== pd.kd);
-    const pdNote = !pd || !L.length ? '' : (pd.info ? `<div class="note${/⚠/.test(pd.info) ? ' err' : /✓/.test(pd.info) ? ' pass' : ''}">폰도우미 확인: ${esc(pd.info)}</div>` : '') + `<p class="help">📦 폰도우미 ${pd.no}차분 · 앞 차수와 같은 집이어도 새 물건이라 따로 더해요${prev.length ? `<br>오늘: ${prev.map(b => b.no + '차분 ' + b.qty).join(' + ')} + <b>${pd.no}차분 ${q}</b> = ${prev.reduce((n, b) => n + b.qty, q)}개` : ''}</p>`
-      + (again ? `<div class="note err">이 ${pd.no}차분은 이미 넣었어요. 또 넣어도 개수는 늘지 않아요.</div>` : '') + (again ? '' : pdOld(pd, dk()));
-    $('pV').innerHTML = !any ? '' : (L.length ? `<p class="sum">${pd ? pd.no + '차분 · ' : ''}${L.length}집 · 물건 ${q}개</p>${pdNote}${same ? `<p class="help">같은 집이 또 적힌 ${same}줄은 한 번만 넣어요.</p>` : ''}
+    const v0 = $('pT').value, parts = pdSplit(v0); got = { items: [], skip: [] }; pds = parts.filter(p => p.pd).map(p => p.pd); const lastPd = pds[pds.length - 1];
+    parts.forEach(p => { const g = parseText(p.body); if (p.pd) g.items.forEach(x => { x.kd = p.pd.kd; }); got.items.push(...g.items); got.skip.push(...g.skip); });
+    if (lastPd) ai.forEach(x => { x.kd = lastPd.kd; }); got.items = got.items.concat(ai);
+    pds.forEach(p => { const l = textList(got.items.filter(x => x.kd === p.kd)).L; p.qty = qtySum(l); p.houses = l.length; });
+    const { L, same } = textList(got.items), q = qtySum(L), any = v0.trim();
+    const pb = pds.length ? pdbOf(dk()) : [], isIn = p => pb.some(b => b.kd === p.kd), prev = pb.filter(b => !pds.some(p => p.kd === b.kd)), many = pds.length > 1;
+    const okCls = t => /⚠/.test(t) ? ' err' : /✓/.test(t) ? ' pass' : '';
+    const pdNote = !pds.length || !L.length ? '' : pds.map(p => p.info ? `<div class="note${okCls(p.info)}">${many ? p.no + '차분' : '폰도우미'} 확인: ${esc(p.info)}</div>` : '').join('')
+      + `<p class="help">📦 폰도우미 ${pds.map(p => p.no + '차분').join(' + ')} · ${many ? '' : '앞 차수와 '}같은 집이어도 새 물건이라 따로 더해요${prev.length || many ? `<br>오늘: ${prev.map(b => b.no + '차분 ' + b.qty + ' + ').join('')}${pds.map(p => `<b>${p.no}차분 ${p.qty}</b>`).join(' + ')} = ${prev.concat(pds).reduce((n, b) => n + b.qty, 0)}개` : ''}</p>`
+      + (many ? '<p class="help">나눠서 배송해도 돼요. 1회차를 마감할 때 남은 집을 [다음 회차로 넘기기] 하면 2회차에 그대로 나와요.</p>' : '')
+      + pds.map(p => isIn(p) ? `<div class="note err">이 ${p.no}차분은 이미 넣었어요. 또 넣어도 개수는 늘지 않아요.</div>` : '').join('')
+      + [...new Set(pds.filter(p => !isIn(p)).map(p => pdOld(p, dk())))].join('');
+    $('pV').innerHTML = !any ? '' : (L.length ? `<p class="sum">${pds.length ? pds.map(p => p.no).join('·') + '차분 · ' : ''}${L.length}집 · 물건 ${q}개</p>${pdNote}${same ? `<p class="help">같은 집이 또 적힌 ${same}줄은 한 번만 넣어요.</p>` : ''}
       <div class="txl">${L.map(a => `<div><span>${esc(a.addr)}${a.bld ? ' ' + esc(a.bld) : ''}${a.detail ? ' ' + esc(a.detail) : ''}${a.ai ? ` <span class="pill ${a.ai > 1 ? 'ck' : 'gp'}">${a.ai > 1 ? 'AI가 고침 · 확인' : 'AI가 찾음'}</span>` : ''}</span><b>${qtyOf(a)}개</b></div>`).join('')}</div>` : '<div class="note err">주소를 못 찾았어요. "양재대로31길 12" 처럼 도로명과 번지가 있어야 해요.</div>')
       + (got.skip.length && !aiDone ? `<button class="btn full" id="pAI" style="margin-top:8px">${IC.redo}AI로 뺀 줄 ${got.skip.length}개 다시 찾기</button><p class="help">뺀 줄만 보내요. 전화번호·비밀번호는 지우고 보내요.</p>` : '')
       + (got.skip.length ? `<details><summary>주소가 아니어서 뺀 줄 ${got.skip.length}개 보기</summary><div class="txl">${got.skip.map(x => `<div><span>${esc(x)}</span></div>`).join('')}</div></details>` : '');
@@ -2279,9 +2296,9 @@ function openPaste(o = {}) {
   };
   $('pGo').onclick = () => {
     clearTimeout(tm); show(); if (!got.items.length || $('pGo').disabled) return;
-    const items = got.items, b = pd && { kd: pd.kd, no: pd.no, at: pd.at, qty: qtySum(pdL), houses: pdL.length }; closeSheet();
-    const pdSay = () => { if (!b) return ''; const k = dk(), d = S.days[k]; if (!d) return ''; d.pdb = pdbOf(k).filter(x => x.kd !== b.kd).concat(b).sort((x, y) => x.no - y.no); save();
-      return `${b.no}차분 넣음 · 오늘 ` + (d.pdb.length > 1 ? d.pdb.map(x => x.no + '차분 ' + x.qty).join(' + ') + ' = ' + d.pdb.reduce((n, x) => n + x.qty, 0) + '개' : b.qty + '개') + ' · '; };
+    const items = pdNew(got.items, dk()), bs = pds.map(p => ({ kd: p.kd, no: p.no, at: p.at, qty: p.qty, houses: p.houses })); closeSheet();
+    const pdSay = () => { if (!bs.length) return ''; const k = dk(), d = S.days[k]; if (!d) return ''; d.pdb = pdbOf(k).filter(x => !bs.some(b => b.kd === x.kd)).concat(bs).sort((x, y) => x.no - y.no); save();
+      return `${bs.map(b => b.no + '차분').join('·')} 넣음 · 오늘 ` + (d.pdb.length > 1 ? d.pdb.map(x => x.no + '차분 ' + x.qty).join(' + ') + ' = ' + d.pdb.reduce((n, x) => n + x.qty, 0) + '개' : bs[0].qty + '개') + ' · '; };
     if (o.round) { const n = addAddresses(items, 'paste', o.round); const t = pdSay(); if (t) toast(t, '', null, '', 6000); return afterRoundCap(o.round, items, n); }
     if (o.pool) { const n = addToPool(o.pool, items); return toast(pdSay() + `새로 넣은 주소 ${n}건 · ` + capSay(items, pmAll(o.pool)), '', null, '', 6000); }
     if (!curRound() && o.start) startRound(o.start);
@@ -3090,7 +3107,7 @@ function openCloseRound() {
   $('crGo').onclick = () => {
     snap();
     const opt = (document.querySelector('[name=cr]:checked') || {}).value;
-    if (opt === 'carry') S.carry = rem.map(a => ({ addr: a.addr, detail: a.detail, src: a.src, status: a.status, lat: a.lat, lng: a.lng, found: a.found, fixed: a.fixed, qty: a.qty, invs: a.invs, capq: a.capq, kq: a.kq, ku: a.ku, bld: a.bld, raw: a.raw }));
+    if (opt === 'carry') S.carry = rem.map(a => ({ addr: a.addr, detail: a.detail, src: a.src, status: a.status, lat: a.lat, lng: a.lng, found: a.found, fixed: a.fixed, qty: a.qty, invs: a.invs, capq: a.capq, kq: a.kq, ku: a.ku, bld: a.bld, raw: a.raw, from: a.id }));
     const os = curStop(r); if (os && !os.departAt) { os.departAt = Date.now(); if (!os.walkAt) os.walkAt = os.arriveAt; homeLeft(r, os); }
     r.closedAt = Date.now(); r.end = hm(r.closedAt); if (!r.start) r.start = hm(r.startedAt); S.cur = null; save(); closeSheet(); view = 'main'; render(); buzz(80);
     toast(r.no + '회차를 마감했어요', '', undo);
@@ -3418,7 +3435,8 @@ function bindPool(k) {
 let PM = null;
 /* 한 주소 줄에 물건이 여러 개 (12-17 사용자: 양재대로3길 63 물품 2개 …) — a.qty, 없으면 1 */
 const qtyOf = a => a.qty > 1 ? a.qty : 1, qtySum = l => l.reduce((m, a) => m + qtyOf(a), 0);
-const pmAll = k => { const d = S.days[k]; return (d.pool || []).concat(d.rounds.flatMap(r => r.addresses)); };
+/* 앞 회차에서 못 하고 넘긴 집(from = 앞 회차 것의 id)은 넘어간 쪽만 센다 — 둘 다 세면 하루 합계가 늘어난다 (12-24) */
+const pmAll = k => { const d = S.days[k], all = (d.pool || []).concat(d.rounds.flatMap(r => r.addresses)), moved = new Set(all.map(a => a.from).filter(Boolean)); return moved.size ? all.filter(a => a.done || !moved.has(a.id)) : all; };
 const pmStops = d => { const m = new Map(); d.rounds.forEach(r => r.stops.forEach(s => m.set(s.id, { r, s }))); return m; };
 const pmOrder = d => d.rounds.flatMap(r => r.stops.map(s => ({ r, s }))).sort((a, b) => a.s.arriveAt - b.s.arriveAt);
 const pmIn = (a, SI) => a.done && SI.has(a.stopId);
